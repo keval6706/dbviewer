@@ -7,7 +7,7 @@
   "private": true,
   "license": "UNLICENSED",
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.146.0"
   },
   "categories": [
     "Other"
@@ -321,20 +321,21 @@
     "test:e2e:installed": "npm run package && node test/e2e/runInstalled.mjs"
   },
   "devDependencies": {
-    "@mantine/core": "^9.9.0",
-    "@mantine/dates": "^9.9.0",
-    "@mantine/form": "^9.9.0",
-    "@mantine/hooks": "^9.9.0",
-    "@mantine/notifications": "^9.9.0",
-    "@tabler/icons-react": "^3.56.0",
+    "@mantine/code-highlight": "^9.9.1",
+    "@mantine/core": "^9.9.1",
+    "@mantine/dates": "^9.9.1",
+    "@mantine/form": "^9.9.1",
+    "@mantine/hooks": "^9.9.1",
+    "@mantine/notifications": "^9.9.1",
+    "@tabler/icons-react": "^3.57.0",
     "@types/mocha": "^10.0.10",
-    "@types/node": "^22.20.8",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/sql.js": "^1.16.1",
     "@types/ssh2": "^1.15.6",
-    "@types/vscode": "^1.90.0",
+    "@types/vscode": "^1.146.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "dayjs": "^1.11.23",

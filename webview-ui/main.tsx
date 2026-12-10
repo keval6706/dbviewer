@@ -1,6 +1,7 @@
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import '@mantine/dates/styles.css';
+import '@mantine/code-highlight/styles.css';
 import './styles.css';
 import { setNonce } from 'get-nonce';
 import { createRoot } from 'react-dom/client';

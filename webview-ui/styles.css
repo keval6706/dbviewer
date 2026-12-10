@@ -136,3 +136,28 @@ body {
   border-radius: 2px;
   outline: none;
 }
+
+/* JSON in grid cells uses the same colors as Mantine's JsonViewer. */
+.json-inline .j-key { color: var(--mantine-color-violet-4); }
+.json-inline .j-string { color: var(--mantine-color-teal-4); }
+.json-inline .j-number { color: var(--mantine-color-blue-4); }
+.json-inline .j-boolean { color: var(--mantine-color-orange-4); }
+.json-inline .j-null { color: var(--mantine-color-red-4); }
+.json-inline .j-punct { color: var(--vscode-descriptionForeground); }
+body.vscode-light .json-inline .j-key, body.vscode-high-contrast-light .json-inline .j-key { color: var(--mantine-color-violet-7); }
+body.vscode-light .json-inline .j-string, body.vscode-high-contrast-light .json-inline .j-string { color: var(--mantine-color-teal-8); }
+body.vscode-light .json-inline .j-number, body.vscode-high-contrast-light .json-inline .j-number { color: var(--mantine-color-blue-7); }
+body.vscode-light .json-inline .j-boolean, body.vscode-high-contrast-light .json-inline .j-boolean { color: var(--mantine-color-orange-7); }
+body.vscode-light .json-inline .j-null, body.vscode-high-contrast-light .json-inline .j-null { color: var(--mantine-color-red-7); }
+.cell.json { position: relative; padding-right: 30px; }
+.cell-view-button {
+  all: unset; box-sizing: border-box;
+  position: absolute; right: 3px; top: 3px; height: 19px; padding: 0 5px;
+  font-size: 10px; line-height: 19px; border-radius: 3px; cursor: pointer;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+  opacity: 0;
+}
+.grid-row:hover .cell-view-button, .cell-view-button:focus-visible { opacity: 1; }
+.cell-view-button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+.json-viewer { background: var(--vscode-textCodeBlock-background); padding: 6px; border-radius: 4px; }

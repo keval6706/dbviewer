@@ -34,6 +34,9 @@ import { ExportMenu } from './ExportMenu';
 import { Grid, type GridRow } from './Grid';
 import { PreviewDialog } from './PreviewDialog';
 import { RowDrawer } from './RowDrawer';
+import { editorKind } from './columnKinds';
+import { isJsonText, parseJson } from './jsonText';
+import { JsonViewerDialog } from './JsonViewerDialog';
 import { post, useHostMessages } from './vscode';
 
 type Preview = { readonly statements: readonly string[]; readonly error: string | null } | null;
@@ -95,6 +98,7 @@ function useTableState() {
 export function TableView() {
   const s = useTableState();
   const [drawer, setDrawer] = useState<{ mode: 'new' } | { mode: 'edit'; row: number } | null>(null);
+  const [jsonCell, setJsonCell] = useState<{ row: number; col: number } | null>(null);
   const { page, edits, editing } = s;
 
   const columns = useMemo(() => page?.result.columns ?? [], [page]);
@@ -167,6 +171,12 @@ export function TableView() {
     if (!editable || rows[row]?.state === 'deleted') return;
     if (BINARY.test(columnInfo(col)?.dataType ?? '')) {
       notify('info', 'Binary columns cannot be edited here.');
+      return;
+    }
+    // JSON gets the full viewer, with an Edit tab, instead of the small popover.
+    const info = columnInfo(col);
+    if ((info && editorKind(info) === 'json') || isJsonText(rows[row]?.cells[col])) {
+      setJsonCell({ row, col });
       return;
     }
     s.setEditing({ row, col });
@@ -359,6 +369,25 @@ export function TableView() {
         renderEditor={renderEditor}
         onCellActivate={activate}
         onRowActivate={editRow}
+        onCellView={(row, col) => setJsonCell({ row, col })}
+      />
+      <JsonViewerDialog
+        opened={jsonCell !== null}
+        title={jsonCell ? columns[jsonCell.col] : ''}
+        dataType={jsonCell ? columnInfo(jsonCell.col)?.dataType : undefined}
+        text={jsonCell ? String(rows[jsonCell.row]?.cells[jsonCell.col] ?? '') : ''}
+        onClose={() => setJsonCell(null)}
+        onSave={
+          jsonCell && editable && rows[jsonCell.row]?.state !== 'deleted'
+            ? (text) => {
+                const { row, col } = jsonCell;
+                const current = rows[row]?.cells[col];
+                const unchanged = typeof current === 'string' && JSON.stringify(parseJson(current)?.value) === text;
+                if (!unchanged) commit(row, col, text);
+                setJsonCell(null);
+              }
+            : undefined
+        }
       />
       <RowDrawer
         opened={drawer !== null}

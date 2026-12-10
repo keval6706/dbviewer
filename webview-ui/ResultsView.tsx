@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import type { HostMessage } from '../src/shared/protocol';
 import { ExportMenu } from './ExportMenu';
 import { Grid } from './Grid';
+import { isJsonText } from './jsonText';
+import { JsonViewerDialog } from './JsonViewerDialog';
 import { post, useHostMessages } from './vscode';
 
 type ResultsMessage = Extract<HostMessage, { type: 'queryResults' }>;
@@ -45,11 +47,13 @@ export function ResultsView() {
   const [state, setState] = useState<ResultsMessage | null>(null);
   const [active, setActive] = useState('0');
   const [cancelling, setCancelling] = useState(false);
+  const [jsonCell, setJsonCell] = useState<{ row: number; col: number } | null>(null);
   const elapsed = useElapsed(Boolean(state?.running));
 
   useHostMessages((message) => {
     if (message.type !== 'queryResults') return;
     setState(message);
+    setJsonCell(null);
     if (!message.running) {
       setCancelling(false);
       // Show the last result that returned rows, which is usually the one people want.
@@ -128,7 +132,12 @@ export function ResultsView() {
         </Tabs>
       )}
       {result && result.columns.length > 0 ? (
-        <Grid columns={result.columns} rows={result.rows.map((cells, i) => ({ key: String(i), cells }))} />
+        <Grid
+          columns={result.columns}
+          rows={result.rows.map((cells, i) => ({ key: String(i), cells }))}
+          onCellView={(row, col) => setJsonCell({ row, col })}
+          onCellActivate={(row, col) => isJsonText(result.rows[row]?.[col]) && setJsonCell({ row, col })}
+        />
       ) : (
         result && (
           <Text size="sm" c="dimmed" p="md">
@@ -136,6 +145,12 @@ export function ResultsView() {
           </Text>
         )
       )}
+      <JsonViewerDialog
+        opened={jsonCell !== null && Boolean(result)}
+        title={jsonCell && result ? result.columns[jsonCell.col] : ''}
+        text={jsonCell && result ? String(result.rows[jsonCell.row]?.[jsonCell.col] ?? '') : ''}
+        onClose={() => setJsonCell(null)}
+      />
     </Stack>
   );
 }

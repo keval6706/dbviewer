@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CellValue } from '../src/shared/types';
+import { isJsonText, tokenizeJson } from './jsonText';
 
 export const ROW_HEIGHT = 26;
 const OVERSCAN = 12;
@@ -29,6 +30,21 @@ export interface GridProps {
   readonly onCellActivate?: (rowIndex: number, colIndex: number) => void;
   /** Double-click on the row number. */
   readonly onRowActivate?: (rowIndex: number) => void;
+  /** Opens the JSON viewer for a cell holding a JSON object or array. */
+  readonly onCellView?: (rowIndex: number, colIndex: number) => void;
+}
+
+/** One-line, syntax-colored JSON for a grid cell. */
+function JsonInline({ text }: { readonly text: string }) {
+  return (
+    <span className="json-inline">
+      {tokenizeJson(text).map((token, i) => (
+        <span key={i} className={`j-${token.kind}`}>
+          {token.text}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function formatCell(value: CellValue): string {
@@ -132,15 +148,31 @@ export function Grid(props: GridProps) {
                 const changed = row.changed?.has(col) ? ' changed' : '';
                 const isDefault = row.defaults?.has(col) ?? false;
                 const text = isDefault ? 'DEFAULT' : formatCell(value);
+                const json = !isDefault && !editor && isJsonText(value);
                 return (
                   <div
                     key={col}
                     role="gridcell"
-                    className={`cell${value === null || isDefault ? ' null' : ''}${changed}${editor ? ' editing' : ''}`}
+                    className={`cell${value === null || isDefault ? ' null' : ''}${changed}${editor ? ' editing' : ''}${json ? ' json' : ''}`}
                     title={editor ? undefined : text}
                     onDoubleClick={() => props.onCellActivate?.(index, col)}
                   >
-                    {editor ?? text}
+                    {editor ?? (json ? <JsonInline text={text} /> : text)}
+                    {json && props.onCellView && (
+                      <button
+                        type="button"
+                        className="cell-view-button"
+                        title="View JSON"
+                        aria-label="View JSON"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onCellView?.(index, col);
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        {'{ }'}
+                      </button>
+                    )}
                   </div>
                 );
               })}

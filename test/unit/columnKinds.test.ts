@@ -42,3 +42,26 @@ describe('splitTimestamp', () => {
     expect(splitTimestamp('2026-11-02 10:01')).toEqual({ base: '2026-11-02 10:01:00', fraction: '', zone: '' });
   });
 });
+
+describe('JSON cells', () => {
+  it('recognises JSON objects and arrays only', async () => {
+    const { isJsonText } = await import('../../webview-ui/jsonText');
+    expect(isJsonText('{"a":1}')).toBe(true);
+    expect(isJsonText(' [1,2]')).toBe(true);
+    expect(isJsonText('{nope')).toBe(false);
+    expect(isJsonText('"text"')).toBe(false);
+    expect(isJsonText(12)).toBe(false);
+  });
+
+  it('tokenizes JSON for coloring without losing characters', async () => {
+    const { tokenizeJson } = await import('../../webview-ui/jsonText');
+    const text = '{"plan": "pro", "seats": 3, "trial": false, "owner": null, "tags": ["a"]}';
+    const tokens = tokenizeJson(text);
+    expect(tokens.map((t) => t.text).join('')).toBe(text);
+    expect(tokens.find((t) => t.text === '"plan"')?.kind).toBe('key');
+    expect(tokens.find((t) => t.text === '"pro"')?.kind).toBe('string');
+    expect(tokens.find((t) => t.text === '3')?.kind).toBe('number');
+    expect(tokens.find((t) => t.text === 'false')?.kind).toBe('boolean');
+    expect(tokens.find((t) => t.text === 'null')?.kind).toBe('null');
+  });
+});
