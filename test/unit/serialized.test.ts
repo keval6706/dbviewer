@@ -53,9 +53,11 @@ describe('SerializedAdapter', () => {
     const controller = new AbortController();
     const slow = adapter.query('slow', [], { maxRows: 1 });
     const queued = adapter.query('queued', [], { maxRows: 1, signal: controller.signal });
+    // Attach the expectation now: the cancel rejects at once, before the slow query ends.
+    const cancelled = expect(queued).rejects.toThrow(/cancelled/);
     controller.abort();
     await slow;
-    await expect(queued).rejects.toThrow(/cancelled/);
+    await cancelled;
     expect(log).toEqual(['start slow', 'end slow']);
   });
 

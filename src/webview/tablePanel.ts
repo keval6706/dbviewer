@@ -90,9 +90,8 @@ export class TablePanel {
     if (existing) {
       existing.panel.reveal();
       if (target.query) {
-        existing.query = target.query;
-        existing.offset = 0;
-        void existing.load();
+        // Let the webview load it: it refuses while the user has unsaved edits in the grid.
+        existing.post({ type: 'applyQuery', query: target.query });
       }
       return;
     }
@@ -261,17 +260,27 @@ export class TablePanel {
       this.post({ type: 'tableError', error: 'Give the filter a name of at most 60 characters.' });
       return;
     }
-    const query = validateTableQuery(rawQuery, this.columns);
-    const others = this.savedFilters().filter((f) => f.name !== name);
-    const list = [...others, { name, query }].slice(-MAX_SAVED_FILTERS);
-    await this.state.update(SAVED_FILTERS_KEY, { ...this.allSavedFilters(), [tableKey(this.target)]: list });
-    await this.load();
+    try {
+      const query = validateTableQuery(rawQuery, this.columns);
+      const others = this.savedFilters().filter((f) => f.name !== name);
+      await this.storeSavedFilters([...others, { name, query }].slice(-MAX_SAVED_FILTERS));
+    } catch (error) {
+      this.post({ type: 'tableError', error: errorMessage(error) });
+    }
   }
 
   private async deleteFilter(rawName: unknown): Promise<void> {
-    const list = this.savedFilters().filter((f) => f.name !== rawName);
+    try {
+      await this.storeSavedFilters(this.savedFilters().filter((f) => f.name !== rawName));
+    } catch (error) {
+      this.post({ type: 'tableError', error: errorMessage(error) });
+    }
+  }
+
+  /** Stores the list and sends it to the webview without reloading rows, so unsaved edits survive. */
+  private async storeSavedFilters(list: readonly SavedFilter[]): Promise<void> {
     await this.state.update(SAVED_FILTERS_KEY, { ...this.allSavedFilters(), [tableKey(this.target)]: list });
-    await this.load();
+    this.post({ type: 'savedFilters', filters: list });
   }
 
   /** Opens the referenced table filtered to the row this foreign key points at. */
@@ -286,12 +295,24 @@ export class TablePanel {
         ? { column, op: 'isNull', value: '' }
         : { column, op: 'eq', value: typeof value === 'object' ? JSON.stringify(value) : String(value) };
     });
+    const table: TableRef = { schema: fk.refSchema, name: fk.refTable };
+    let query: TableQuery;
+    try {
+      // The referenced columns must exist, or the filter would silently match nothing.
+      const refColumns = await (await this.adapter()).listColumns(table);
+      query = validateTableQuery({ filters, search: '', where: '' }, refColumns);
+    } catch (error) {
+      const message = `Cannot follow ${fk.name} to ${fk.refTable}: ${errorMessage(error)}`;
+      log.warn(message);
+      void vscode.window.showErrorMessage(message);
+      return;
+    }
     TablePanel.show(this.extensionUri, this.manager, this.state, {
       connectionId: this.target.connectionId,
       database: this.target.database,
-      table: { schema: fk.refSchema, name: fk.refTable },
+      table,
       kind: 'table',
-      query: { filters, search: '', where: '' },
+      query,
     });
   }
 

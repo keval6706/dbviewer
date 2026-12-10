@@ -14,7 +14,7 @@ import {
   IconTable,
   IconTrash,
 } from '@tabler/icons-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ForeignKeyLink, HostMessage, TablePage, TableQuery } from '../src/shared/protocol';
 import type { CellValue } from '../src/shared/types';
 import { CellEditor } from './CellEditor';
@@ -59,6 +59,8 @@ function useTableState() {
   const [preview, setPreview] = useState<Preview>(null);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
+  /** A query the host asked to show (e.g. a followed foreign key); applied through load(). */
+  const [requestedQuery, setRequestedQuery] = useState<{ query: TableQuery } | null>(null);
 
   useHostMessages((message: HostMessage) => {
     switch (message.type) {
@@ -73,6 +75,13 @@ function useTableState() {
       case 'tableError':
         setLoadError(message.error);
         setBusy(false);
+        break;
+      case 'savedFilters':
+        // Only the saved list changed: keep the rows and any unsaved edits.
+        setPage((p) => (p ? { ...p, savedFilters: message.filters } : p));
+        break;
+      case 'applyQuery':
+        setRequestedQuery({ query: message.query });
         break;
       case 'editPreview':
         setPreview({ statements: message.statements, error: message.error });
@@ -94,6 +103,7 @@ function useTableState() {
   return {
     page, loadError, setLoadError, edits, setEdits, editing, setEditing,
     selected, setSelected, preview, setPreview, busy, setBusy, saving, setSaving,
+    requestedQuery, setRequestedQuery,
   };
 }
 
@@ -138,6 +148,13 @@ export function TableView() {
     post({ type: 'loadPage', offset, sort, query });
   };
 
+  // Apply a query the host asked for, through load() so pending edits are never discarded.
+  useEffect(() => {
+    if (!s.requestedQuery) return;
+    s.setRequestedQuery(null);
+    load(0, page?.sort ?? null, s.requestedQuery.query);
+  }, [s.requestedQuery]);
+
   /** Foreign key per column index, for cells that link to the referenced row. */
   const links = useMemo(() => {
     const map = new Map<number, ForeignKeyLink>();
@@ -157,6 +174,11 @@ export function TableView() {
     const values = fk.columns.map((c) => cells[columns.indexOf(c)] ?? null);
     if (values.some((v) => v === null)) {
       notify('info', 'This row does not point to another row (the key is NULL).');
+      return;
+    }
+    // A self-reference reloads this tab, which would discard the unsaved edits.
+    if (count > 0 && page && fk.refTable === page.table.name && fk.refSchema === page.table.schema) {
+      notify('info', 'Save or discard your changes first.');
       return;
     }
     post({ type: 'followForeignKey', name: fk.name, values });

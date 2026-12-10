@@ -75,7 +75,11 @@ export class PostgresAdapter implements DatabaseAdapter {
     await client.connect();
     if (this.options.readOnly) {
       // The server then rejects any write, including ones hidden in functions or CTEs.
-      await client.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
+      // If that fails, refuse to connect rather than run without it, and close the socket.
+      await client.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY').catch(async (error: unknown) => {
+        await client.end().catch(() => undefined);
+        throw error;
+      });
     }
     this.client = client;
   }

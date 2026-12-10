@@ -27,6 +27,7 @@ export interface FilterBarProps {
   readonly columns: readonly ColumnInfo[];
   readonly query: TableQuery;
   readonly saved: readonly SavedFilter[];
+  /** Disables buttons while a page loads; the text inputs stay usable so typing is never lost. */
   readonly disabled: boolean;
   readonly onChange: (query: TableQuery) => void;
   readonly onSave: (name: string, query: TableQuery) => void;
@@ -47,18 +48,31 @@ export function FilterBar({ columns, query, saved, disabled, onChange, onSave, o
   const [saveName, setSaveName] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // What this bar last sent, so the answer to it does not overwrite text typed since.
+  const [sentSearch, setSentSearch] = useState<string | null>(null);
+  const [sentWhere, setSentWhere] = useState<string | null>(null);
+
   // Follow the host's query (e.g. after following a foreign key or applying a saved filter).
   if (query.search !== seenSearch) {
     setSeenSearch(query.search);
-    setSearch(query.search);
+    if (query.search !== sentSearch) setSearch(query.search);
+    setSentSearch(null);
   }
   if (query.where !== seenWhere) {
     setSeenWhere(query.where);
-    setWhere(query.where);
+    if (query.where !== sentWhere) setWhere(query.where);
+    setSentWhere(null);
     if (query.where) setWhereOpen(true);
   }
 
-  const applySearch = useDebouncedCallback((text: string) => onChange({ ...query, search: text }), 400);
+  const applySearch = useDebouncedCallback((text: string) => {
+    setSentSearch(text);
+    onChange({ ...query, search: text });
+  }, 400);
+  const applyWhere = () => {
+    setSentWhere(where);
+    onChange({ ...query, where });
+  };
   const columnNames = columns.map((c) => c.name);
 
   return (
@@ -69,7 +83,6 @@ export function FilterBar({ columns, query, saved, disabled, onChange, onSave, o
           placeholder="Search all columns"
           leftSection={<IconSearch size={14} />}
           value={search}
-          disabled={disabled}
           onChange={(e) => {
             setSearch(e.currentTarget.value);
             applySearch(e.currentTarget.value);
@@ -165,11 +178,10 @@ export function FilterBar({ columns, query, saved, disabled, onChange, onSave, o
             styles={{ input: { fontFamily: 'var(--vscode-editor-font-family)' } }}
             placeholder="e.g. created_at > now() - interval '7 days' AND status <> 'cancelled'"
             value={where}
-            disabled={disabled}
             onChange={(e) => setWhere(e.currentTarget.value)}
-            onKeyDown={(e) => e.key === 'Enter' && onChange({ ...query, where })}
+            onKeyDown={(e) => e.key === 'Enter' && applyWhere()}
           />
-          <Button size="compact-sm" disabled={disabled || where === query.where} onClick={() => onChange({ ...query, where })}>
+          <Button size="compact-sm" disabled={disabled || where === query.where} onClick={applyWhere}>
             Apply
           </Button>
         </Group>

@@ -66,7 +66,11 @@ export class MysqlAdapter implements DatabaseAdapter {
     connection.on('error', markDead);
     connection.on('end', markDead);
     if (this.options.readOnly) {
-      await connection.query('SET SESSION TRANSACTION READ ONLY');
+      // If that fails, refuse to connect rather than run without it, and close the socket.
+      await connection.query('SET SESSION TRANSACTION READ ONLY').catch(async (error: unknown) => {
+        await connection.end().catch(() => undefined);
+        throw error;
+      });
     }
     this.connectionHandle = connection;
   }

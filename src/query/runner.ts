@@ -64,6 +64,11 @@ export class QueryRunner {
       return;
     }
     const title = editor.document.isUntitled ? config.name : vscode.workspace.asRelativePath(editor.document.uri);
+    const blocked = this.transactions.blockedStatement(editor.document, statements);
+    if (blocked) {
+      ResultsPanel.for(this.extensionUri, editor.document.uri, title).show([], blocked);
+      return;
+    }
     const guard = await guardStatements(config, statements);
     if (!guard.run) {
       if (guard.error) {
@@ -77,16 +82,25 @@ export class QueryRunner {
     const database = this.editors.database(editor.document);
 
     const results: QueryResult[] = [];
+    const manual = this.transactions.isManual(editor.document);
     try {
-      const adapter = await this.transactions.adapterFor(editor.document, connectionId, database);
       // Statements run one at a time so each gets its own result tab and errors point at one statement.
       for (const sql of statements) {
+        // Asked per statement: in manual mode a statement may have ended the transaction (COMMIT,
+        // or MySQL DDL), and the next one must start a new transaction rather than autocommit.
+        const adapter = await this.transactions.adapterFor(editor.document, connectionId, database, sql, manual);
         log.trace(`Running on "${config.name}": ${sql}`);
-        const result = await adapter.query(sql, [], { maxRows: maxRows(), signal, timeoutMs: queryTimeoutMs() });
+        let result: QueryResult;
+        try {
+          result = await adapter.query(sql, [], { maxRows: maxRows(), signal, timeoutMs: queryTimeoutMs() });
+        } catch (error) {
+          this.transactions.noteStatement(editor.document, sql, false);
+          throw error;
+        }
         log.info(`Statement on "${config.name}" finished in ${result.durationMs.toFixed(0)} ms (${result.columns.length ? `${result.rows.length} rows${result.truncated ? ', limited' : ''}` : `${result.affectedRows ?? 0} affected`})`);
         results.push(result);
-        this.transactions.noteStatement(editor.document);
-        await this.history?.record({ sql, connectionId, database, result });
+        this.transactions.noteStatement(editor.document, sql, true);
+        await this.recordHistory({ sql, connectionId, database, result });
       }
       if (panel.isCurrent(signal)) {
         panel.show(results, null);
@@ -104,10 +118,19 @@ export class QueryRunner {
       log.warn(`Statement on "${config.name}" failed: ${errorMessage(error)}`);
       const failed = statements[results.length];
       if (failed) {
-        await this.history?.record({ sql: failed, connectionId, database, error: errorMessage(error) });
+        await this.recordHistory({ sql: failed, connectionId, database, error: errorMessage(error) });
       }
       const where = statements.length > 1 ? ` (statement ${results.length + 1} of ${statements.length})` : '';
       panel.show(results, `${errorMessage(error)}${where}\n\n${failed ?? ''}`);
+    }
+  }
+
+  /** Saves a history entry. Best effort: a storage failure must never fail or relabel the run. */
+  private async recordHistory(entry: Parameters<QueryHistory['record']>[0]): Promise<void> {
+    try {
+      await this.history?.record(entry);
+    } catch (error) {
+      log.warn(`Could not save query history: ${errorMessage(error)}`);
     }
   }
 }

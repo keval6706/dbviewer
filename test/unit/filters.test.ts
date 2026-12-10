@@ -24,6 +24,34 @@ describe('buildFilterWhere', () => {
     expect(built.params).toEqual(['10', '%50!%!_off!!%', '1', '2', '3']);
   });
 
+  it('includes NULL values for "not equal" and "does not contain"', () => {
+    const pg = buildFilterWhere('postgres', columns, {
+      ...none,
+      filters: [
+        { column: 'email', op: 'neq', value: 'a' },
+        { column: 'email', op: 'notContains', value: 'b' },
+        { column: 'id', op: 'lt', value: '3' },
+      ],
+    });
+    expect(pg.text).toBe(
+      `("email" <> $1 OR "email" IS NULL) AND (CAST("email" AS TEXT) NOT ILIKE $2 ESCAPE '!' OR "email" IS NULL) AND "id" < $3`,
+    );
+    expect(pg.params).toEqual(['a', '%b%', '3']);
+    const my = buildFilterWhere('mysql', columns, { ...none, filters: [{ column: 'email', op: 'notContains', value: 'x' }] });
+    expect(my.text).toBe("(LOWER(CAST(`email` AS CHAR)) NOT LIKE LOWER(?) ESCAPE '!' OR `email` IS NULL)");
+  });
+
+  it('allows PostgreSQL jsonb ? operators but rejects placeholders per dialect', () => {
+    for (const where of ["data ? 'k'", "data ?| array['a','b']", "data ?& array['a']"]) {
+      expect(buildFilterWhere('postgres', columns, { ...none, where }).text).toBe(`(\n${where}\n)`);
+    }
+    expect(() => buildFilterWhere('postgres', columns, { ...none, where: 'id = $2' })).toThrow(/placeholders/);
+    expect(buildFilterWhere('postgres', columns, { ...none, where: "email = '$1'" }).text).toContain("'$1'");
+    expect(() => buildFilterWhere('sqlite', columns, { ...none, where: 'id = ?' })).toThrow(/placeholders/);
+    expect(buildFilterWhere('sqlite', columns, { ...none, where: "email = '?'" }).text).toContain("'?'");
+    expect(() => buildFilterWhere('mysql', columns, { ...none, where: 'id = ?' })).toThrow(/placeholders/);
+  });
+
   it('searches every non-binary column, case-insensitively, per dialect', () => {
     const my = buildFilterWhere('mysql', columns, { ...none, search: 'Ann' });
     expect(my.text).toBe("(LOWER(CAST(`id` AS CHAR)) LIKE LOWER(?) ESCAPE '!' OR LOWER(CAST(`email` AS CHAR)) LIKE LOWER(?) ESCAPE '!')");

@@ -106,12 +106,25 @@ export class SqliteAdapter implements DatabaseAdapter {
   async listForeignKeys(table: TableRef): Promise<ForeignKeyInfo[]> {
     const result = this.run('SELECT id, "table", "from", "to", on_update, on_delete FROM pragma_foreign_key_list(?) ORDER BY id, seq', [table.name]);
     const byId = new Map<number, { refTable: string; columns: string[]; refColumns: string[]; upd: string; del: string }>();
+    const parentKeys = new Map<string, string[]>();
+    // A missing "to" column means the parent's primary key, in key order.
+    const parentKey = (parent: string): string[] => {
+      const cached = parentKeys.get(parent);
+      if (cached) return cached;
+      const keys = this.run('SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk', [parent]).rows.map(([name]) => String(name));
+      parentKeys.set(parent, keys);
+      return keys;
+    };
     for (const [id, refTable, from, to, upd, del] of result.rows) {
       const key = Number(id);
       const entry = byId.get(key) ?? { refTable: String(refTable), columns: [], refColumns: [], upd: String(upd), del: String(del) };
       entry.columns.push(String(from));
-      // A missing "to" column means the parent's primary key.
-      entry.refColumns.push(to === null ? '(primary key)' : String(to));
+      if (to === null) {
+        const keys = parentKey(entry.refTable);
+        entry.refColumns.push(keys[entry.columns.length - 1] ?? '(primary key)');
+      } else {
+        entry.refColumns.push(String(to));
+      }
       byId.set(key, entry);
     }
     return [...byId].map(([id, e]) => ({

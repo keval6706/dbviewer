@@ -35,6 +35,22 @@ function likeClause(dialect: Dialect, column: string, ph: string, negate: boolea
     : `LOWER(${asText(dialect, column)}) ${not}LIKE LOWER(${ph}) ESCAPE '!'`;
 }
 
+/**
+ * Placeholders would be filled with the filter values. MySQL's driver formats "?" client-side, even
+ * inside strings, so the whole text counts there. PostgreSQL uses "$1"; its "?", "?|" and "?&" are
+ * jsonb operators and must stay allowed.
+ */
+function hasPlaceholder(dialect: Dialect, where: string, blanked: string): boolean {
+  switch (dialect) {
+    case 'mysql':
+      return where.includes('?');
+    case 'sqlite':
+      return blanked.includes('?');
+    default:
+      return /\$\d/.test(blanked);
+  }
+}
+
 /** Validates untrusted query input from the webview. Throws with a message for the user. */
 export function validateTableQuery(raw: unknown, columns: readonly ColumnInfo[]): TableQuery {
   if (raw === undefined || raw === null) {
@@ -82,8 +98,15 @@ export function buildFilterWhere(dialect: Dialect, columns: readonly ColumnInfo[
         parts.push(`${col} IS NOT NULL`);
         break;
       case 'contains':
+        parts.push(likeClause(dialect, f.column, next(`%${escapeLike(f.value)}%`), false));
+        break;
       case 'notContains':
-        parts.push(likeClause(dialect, f.column, next(`%${escapeLike(f.value)}%`), f.op === 'notContains'));
+        // Empty (NULL) values do not contain the text, so they match.
+        parts.push(`(${likeClause(dialect, f.column, next(`%${escapeLike(f.value)}%`), true)} OR ${col} IS NULL)`);
+        break;
+      case 'neq':
+        // "Not equal to x" includes empty (NULL) values, as users expect.
+        parts.push(`(${col} <> ${next(f.value)} OR ${col} IS NULL)`);
         break;
       case 'startsWith':
         parts.push(likeClause(dialect, f.column, next(`${escapeLike(f.value)}%`), false));
@@ -99,7 +122,7 @@ export function buildFilterWhere(dialect: Dialect, columns: readonly ColumnInfo[
         break;
       }
       default: {
-        const sign = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' }[f.op];
+        const sign = { eq: '=', gt: '>', gte: '>=', lt: '<', lte: '<=' }[f.op];
         parts.push(`${col} ${sign} ${next(f.value)}`);
       }
     }
@@ -120,8 +143,7 @@ export function buildFilterWhere(dialect: Dialect, columns: readonly ColumnInfo[
     if (blanked.includes(';')) {
       throw new Error('The WHERE condition cannot contain a semicolon.');
     }
-    // Placeholders would be filled with the filter values; MySQL's driver even fills "?" inside strings.
-    if ((dialect === 'mysql' ? where : blanked).includes('?') || (dialect === 'postgres' && /\$\d/.test(blanked))) {
+    if (hasPlaceholder(dialect, where, blanked)) {
       throw new Error('The WHERE condition cannot contain parameter placeholders (? or $1). Write the values directly.');
     }
     // New lines keep a trailing "-- comment" from swallowing the rest of the statement.

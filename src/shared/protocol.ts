@@ -109,6 +109,10 @@ export type HostMessage =
   | { readonly type: 'queryResults'; readonly title: string; readonly results: readonly QueryResult[]; readonly error: string | null; readonly running: boolean }
   | { readonly type: 'tablePage'; readonly page: TablePage }
   | { readonly type: 'tableError'; readonly error: string }
+  /** The table's saved filters changed; the grid and any unsaved edits stay as they are. */
+  | { readonly type: 'savedFilters'; readonly filters: readonly SavedFilter[] }
+  /** Show the table with this query (e.g. a followed foreign key); the webview loads it unless edits are pending. */
+  | { readonly type: 'applyQuery'; readonly query: TableQuery }
   | { readonly type: 'editPreview'; readonly statements: readonly string[]; readonly error: string | null }
   | { readonly type: 'editApplied'; readonly ok: boolean; readonly message: string }
   | { readonly type: 'connectionForm'; readonly values: ConnectionFormValues; readonly isNew: boolean; readonly hasPassword: boolean; readonly hasSshSecret: boolean }
