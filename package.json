@@ -1,0 +1,251 @@
+{
+  "name": "data-studio",
+  "displayName": "Data Studio",
+  "description": "Browse, query and edit PostgreSQL, MySQL and SQLite databases inside VS Code.",
+  "version": "0.1.0",
+  "publisher": "internal",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:sql"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "dataStudio",
+          "title": "Data Studio",
+          "icon": "media/database.svg"
+        }
+      ]
+    },
+    "views": {
+      "dataStudio": [
+        {
+          "id": "dataStudio.connections",
+          "name": "Connections"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "dataStudio.connections",
+        "contents": "No connections yet.\n[Add Connection](command:dataStudio.addConnection)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "dataStudio.addConnection",
+        "title": "Add Connection",
+        "category": "Data Studio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dataStudio.editConnection",
+        "title": "Edit Connection",
+        "category": "Data Studio",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "dataStudio.removeConnection",
+        "title": "Remove Connection",
+        "category": "Data Studio",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "dataStudio.connect",
+        "title": "Connect",
+        "category": "Data Studio",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "dataStudio.disconnect",
+        "title": "Disconnect",
+        "category": "Data Studio",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "dataStudio.refresh",
+        "title": "Refresh",
+        "category": "Data Studio",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dataStudio.openTable",
+        "title": "Open Table",
+        "category": "Data Studio",
+        "icon": "$(table)"
+      },
+      {
+        "command": "dataStudio.newQuery",
+        "title": "New Query",
+        "category": "Data Studio",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "dataStudio.runQuery",
+        "title": "Run Query",
+        "category": "Data Studio",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dataStudio.runSelection",
+        "title": "Run Selected SQL",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.selectConnection",
+        "title": "Select Connection for Editor",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.runRange",
+        "title": "Run Statement",
+        "category": "Data Studio"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "dataStudio.runSelection",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorLangId == sql"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "dataStudio.addConnection",
+          "when": "view == dataStudio.connections",
+          "group": "navigation"
+        },
+        {
+          "command": "dataStudio.refresh",
+          "when": "view == dataStudio.connections",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "dataStudio.newQuery",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
+          "group": "inline"
+        },
+        {
+          "command": "dataStudio.connect",
+          "when": "view == dataStudio.connections && viewItem == connection.disconnected",
+          "group": "1_conn"
+        },
+        {
+          "command": "dataStudio.disconnect",
+          "when": "view == dataStudio.connections && viewItem == connection.connected",
+          "group": "1_conn"
+        },
+        {
+          "command": "dataStudio.editConnection",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
+          "group": "2_manage"
+        },
+        {
+          "command": "dataStudio.removeConnection",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
+          "group": "2_manage"
+        },
+        {
+          "command": "dataStudio.openTable",
+          "when": "view == dataStudio.connections && viewItem == table",
+          "group": "inline"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "dataStudio.runQuery",
+          "when": "editorLangId == sql",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "dataStudio.openTable",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.editConnection",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.removeConnection",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.connect",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.disconnect",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.runRange",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Data Studio",
+      "properties": {
+        "dataStudio.pageSize": {
+          "type": "number",
+          "default": 200,
+          "minimum": 10,
+          "maximum": 5000,
+          "description": "Rows loaded per page when opening a table."
+        },
+        "dataStudio.maxQueryRows": {
+          "type": "number",
+          "default": 10000,
+          "minimum": 100,
+          "description": "Maximum rows kept from a single query result."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p webview-ui",
+    "test": "vitest run test/unit",
+    "test:integration": "vitest run test/integration",
+    "package": "npm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies --skip-license --allow-missing-repository",
+    "test:e2e": "node esbuild.mjs && node test/e2e/runTest.mjs"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@types/ssh2": "^1.15.6",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "mocha": "^12.0.3",
+    "mysql2": "^3.26.6",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0",
+    "ssh2": "^1.17.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

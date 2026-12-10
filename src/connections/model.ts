@@ -1,0 +1,145 @@
+import type { Dialect } from '../shared/types';
+
+export type SshAuth = 'password' | 'privateKey';
+
+export interface SshConfig {
+  readonly host: string;
+  readonly port: number;
+  readonly user: string;
+  readonly auth: SshAuth;
+  /** Used when auth is privateKey. */
+  readonly privateKeyPath: string;
+}
+
+/** Saved connection settings. Passwords are never stored here; they live in SecretStorage. */
+export interface ConnectionConfig {
+  readonly id: string;
+  readonly name: string;
+  readonly dialect: Dialect;
+  readonly host: string;
+  readonly port: number;
+  readonly user: string;
+  readonly database: string;
+  readonly ssl: boolean;
+  /** With SSL on, check the server certificate against trusted CAs. */
+  readonly sslVerify: boolean;
+  /** SQLite only. */
+  readonly filePath: string;
+  readonly ssh: SshConfig | null;
+}
+
+/** Secrets kept per connection in VS Code SecretStorage. */
+export interface ConnectionSecrets {
+  readonly password: string;
+  /** SSH password, or the passphrase of the private key. */
+  readonly sshSecret: string;
+}
+
+export const DEFAULT_PORTS: Readonly<Record<Dialect, number>> = {
+  postgres: 5432,
+  mysql: 3306,
+  sqlite: 0,
+};
+
+export type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly errors: string[] };
+
+const DIALECTS: readonly Dialect[] = ['postgres', 'mysql', 'sqlite'];
+
+function str(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function port(record: Record<string, unknown>, key: string, fallback: number): number {
+  const value = record[key];
+  if (value === undefined || value === '' || value === null) {
+    return fallback;
+  }
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isInteger(n) ? n : Number.NaN;
+}
+
+function validPort(n: number): boolean {
+  return Number.isInteger(n) && n >= 1 && n <= 65535;
+}
+
+function validateSsh(raw: unknown, errors: string[]): SshConfig | null {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  if (typeof raw !== 'object') {
+    errors.push('SSH settings are malformed');
+    return null;
+  }
+  const record = raw as Record<string, unknown>;
+  const auth = record.auth === 'privateKey' ? 'privateKey' : 'password';
+  const ssh: SshConfig = {
+    host: str(record, 'host'),
+    port: port(record, 'port', 22),
+    user: str(record, 'user'),
+    auth,
+    privateKeyPath: str(record, 'privateKeyPath'),
+  };
+  if (!ssh.host) errors.push('SSH host is required');
+  if (!validPort(ssh.port)) errors.push('SSH port must be between 1 and 65535');
+  if (!ssh.user) errors.push('SSH user is required');
+  if (auth === 'privateKey' && !ssh.privateKeyPath) errors.push('SSH private key file is required');
+  return ssh;
+}
+
+/** Validates untrusted form or storage input into a ConnectionConfig. */
+export function validateConnection(input: unknown): ValidationResult<ConnectionConfig> {
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, errors: ['Connection settings are missing'] };
+  }
+  const record = input as Record<string, unknown>;
+  const errors: string[] = [];
+  const dialect = record.dialect as Dialect;
+  if (!DIALECTS.includes(dialect)) {
+    return { ok: false, errors: ['Choose a database type'] };
+  }
+
+  const id = str(record, 'id');
+  const name = str(record, 'name');
+  if (!id) errors.push('Connection id is missing');
+  if (!name) errors.push('Name is required');
+
+  if (dialect === 'sqlite') {
+    const filePath = str(record, 'filePath');
+    if (!filePath) errors.push('Database file is required');
+    const value: ConnectionConfig = {
+      id, name, dialect, host: '', port: 0, user: '', database: '', ssl: false, sslVerify: true, filePath, ssh: null,
+    };
+    return errors.length ? { ok: false, errors } : { ok: true, value };
+  }
+
+  const value: ConnectionConfig = {
+    id,
+    name,
+    dialect,
+    host: str(record, 'host'),
+    port: port(record, 'port', DEFAULT_PORTS[dialect]),
+    user: str(record, 'user'),
+    database: str(record, 'database'),
+    ssl: record.ssl === true,
+    // Verification is on unless explicitly turned off, including for connections saved before this setting existed.
+    sslVerify: record.sslVerify !== false,
+    filePath: '',
+    ssh: validateSsh(record.ssh, errors),
+  };
+  if (!value.host) errors.push('Host is required');
+  if (!validPort(value.port)) errors.push('Port must be between 1 and 65535');
+  if (!value.user) errors.push('User is required');
+  if (dialect === 'postgres' && !value.database) errors.push('Database is required for PostgreSQL');
+  return errors.length ? { ok: false, errors } : { ok: true, value };
+}
+
+export function describeConnection(config: ConnectionConfig): string {
+  if (config.dialect === 'sqlite') {
+    return config.filePath;
+  }
+  const via = config.ssh ? ` via ${config.ssh.host}` : '';
+  const tls = config.ssl ? (config.sslVerify ? ' (TLS)' : ' (TLS, unverified)') : '';
+  const db = config.database ? `/${config.database}` : '';
+  return `${config.user}@${config.host}:${config.port}${db}${via}${tls}`;
+}

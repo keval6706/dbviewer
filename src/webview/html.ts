@@ -1,0 +1,58 @@
+import { randomBytes } from 'node:crypto';
+import * as vscode from 'vscode';
+import type { HostMessage, WebviewKind, WebviewMessage } from '../shared/protocol';
+
+export function webviewOptions(extensionUri: vscode.Uri): vscode.WebviewPanelOptions & vscode.WebviewOptions {
+  return {
+    enableScripts: true,
+    retainContextWhenHidden: true,
+    localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist')],
+  };
+}
+
+/** Page shell for the shared React bundle, locked down with a nonce-based CSP. */
+export function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri, kind: WebviewKind): string {
+  const nonce = randomBytes(16).toString('base64');
+  const script = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview.js'));
+  const style = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview.css'));
+  const csp = [
+    "default-src 'none'",
+    `style-src ${webview.cspSource}`,
+    `script-src 'nonce-${nonce}'`,
+    `font-src ${webview.cspSource}`,
+  ].join('; ');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="${style}">
+</head>
+<body data-kind="${kind}">
+<div id="root"></div>
+<script nonce="${nonce}" src="${script}"></script>
+</body>
+</html>`;
+}
+
+/** Typed wrapper so panels only send and receive protocol messages. */
+export function bindPanel(
+  panel: vscode.WebviewPanel,
+  onMessage: (message: WebviewMessage) => void | Promise<void>,
+): { post: (message: HostMessage) => void; disposable: vscode.Disposable } {
+  const disposable = panel.webview.onDidReceiveMessage((raw: unknown) => {
+    if (typeof raw !== 'object' || raw === null || typeof (raw as { type?: unknown }).type !== 'string') {
+      return;
+    }
+    void Promise.resolve(onMessage(raw as WebviewMessage)).catch((error: unknown) => {
+      void vscode.window.showErrorMessage(`Data Studio: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  });
+  return {
+    post: (message) => {
+      void panel.webview.postMessage(message);
+    },
+    disposable,
+  };
+}

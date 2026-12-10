@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { CellValue } from '../src/shared/types';
+
+export const ROW_HEIGHT = 26;
+const OVERSCAN = 12;
+const MIN_COL = 60;
+const MAX_INITIAL_COL = 320;
+
+export interface GridRow {
+  readonly key: string;
+  readonly cells: readonly CellValue[];
+  readonly state?: 'deleted' | 'inserted';
+  /** Columns with unsaved changes in this row. */
+  readonly changed?: ReadonlySet<number>;
+  /** Columns of a new row that will use the database default. */
+  readonly defaults?: ReadonlySet<number>;
+}
+
+export interface GridProps {
+  readonly columns: readonly string[];
+  readonly rows: readonly GridRow[];
+  readonly rowNumberOffset?: number;
+  readonly sort?: { readonly column: string; readonly descending: boolean } | null;
+  readonly onSort?: (column: string) => void;
+  readonly selectedRow?: number | null;
+  readonly onSelectRow?: (index: number) => void;
+  /** Render an inline editor for the cell, or null to show the value. */
+  readonly renderEditor?: (rowIndex: number, colIndex: number) => ReactNode | null;
+  readonly onCellActivate?: (rowIndex: number, colIndex: number) => void;
+}
+
+export function formatCell(value: CellValue): string {
+  if (value === null) return 'NULL';
+  return typeof value === 'string' ? value : String(value);
+}
+
+function initialWidths(columns: readonly string[], rows: readonly GridRow[]): number[] {
+  const sample = rows.slice(0, 50);
+  return columns.map((name, i) => {
+    const longest = sample.reduce((max, r) => Math.max(max, formatCell(r.cells[i] ?? null).length), name.length);
+    return Math.min(MAX_INITIAL_COL, Math.max(MIN_COL, longest * 7.5 + 24));
+  });
+}
+
+/** Virtualized grid: only rows in view are rendered, so large results stay fast. */
+export function Grid(props: GridProps) {
+  const { columns, rows } = props;
+  const scroller = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewport, setViewport] = useState(600);
+  const [widths, setWidths] = useState<number[] | null>(null);
+  const colWidths = useMemo(
+    () => (widths && widths.length === columns.length ? widths : initialWidths(columns, rows)),
+    [widths, columns, rows],
+  );
+
+  // When a new row is appended (for example "+ Row"), bring it into view.
+  const previousCount = useRef(rows.length);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && rows.length > previousCount.current && rows[rows.length - 1]?.state === 'inserted') {
+      el.scrollTop = el.scrollHeight;
+    }
+    previousCount.current = rows.length;
+  }, [rows]);
+
+  const onScroll = useCallback(() => {
+    const el = scroller.current;
+    if (el) {
+      setScrollTop(el.scrollTop);
+      setViewport(el.clientHeight);
+    }
+  }, []);
+
+  const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const last = Math.min(rows.length, Math.ceil((scrollTop + viewport) / ROW_HEIGHT) + OVERSCAN);
+  const template = `56px ${colWidths.map((w) => `${w}px`).join(' ')}`;
+
+  const startResize = (index: number, startX: number) => {
+    const startWidth = colWidths[index];
+    const move = (e: MouseEvent) => {
+      const next = [...colWidths];
+      next[index] = Math.max(MIN_COL, startWidth + e.clientX - startX);
+      setWidths(next);
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
+  return (
+    <div className="grid-scroll" ref={scroller} onScroll={onScroll} role="grid" aria-rowcount={rows.length}>
+      <div className="grid-header" style={{ gridTemplateColumns: template }} role="row">
+        <div className="cell rownum" />
+        {columns.map((name, i) => {
+          const sorted = props.sort?.column === name;
+          return (
+            <div key={`${name}-${i}`} className="cell header" role="columnheader" title={name}>
+              <button
+                className="header-label"
+                disabled={!props.onSort}
+                onClick={() => props.onSort?.(name)}
+              >
+                {name}
+                {sorted ? (props.sort?.descending ? ' ▼' : ' ▲') : ''}
+              </button>
+              <span className="resizer" onMouseDown={(e) => startResize(i, e.clientX)} />
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ height: rows.length * ROW_HEIGHT, position: 'relative' }}>
+        {rows.slice(first, last).map((row, offset) => {
+          const index = first + offset;
+          const classes = ['grid-row', row.state ?? '', props.selectedRow === index ? 'selected' : ''].join(' ');
+          return (
+            <div
+              key={row.key}
+              className={classes}
+              role="row"
+              style={{ gridTemplateColumns: template, top: index * ROW_HEIGHT }}
+              onClick={() => props.onSelectRow?.(index)}
+            >
+              <div className="cell rownum">{row.state === 'inserted' ? '+' : (props.rowNumberOffset ?? 0) + index + 1}</div>
+              {row.cells.map((value, col) => {
+                const editor = props.renderEditor?.(index, col);
+                const changed = row.changed?.has(col) ? ' changed' : '';
+                const isDefault = row.defaults?.has(col) ?? false;
+                const text = isDefault ? 'DEFAULT' : formatCell(value);
+                return (
+                  <div
+                    key={col}
+                    role="gridcell"
+                    className={`cell${value === null || isDefault ? ' null' : ''}${changed}`}
+                    title={editor ? undefined : text}
+                    onDoubleClick={() => props.onCellActivate?.(index, col)}
+                  >
+                    {editor ?? text}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

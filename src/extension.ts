@@ -1,0 +1,137 @@
+import * as vscode from 'vscode';
+import { SqlCompletionProvider } from './completion/provider';
+import { SchemaCache } from './completion/schemaCache';
+import { ConnectionManager } from './connections/manager';
+import { ConnectionStore } from './connections/store';
+import { RunCodeLensProvider } from './query/codeLens';
+import { EditorConnections } from './query/editorConnections';
+import { QueryRunner } from './query/runner';
+import { KnownHosts } from './ssh/knownHosts';
+import { ExplorerProvider, type ExplorerNode } from './tree/explorer';
+import { errorMessage } from './util/errors';
+import { ConnectionPanel } from './webview/connectionPanel';
+import { TablePanel } from './webview/tablePanel';
+
+type ConnectionNode = Extract<ExplorerNode, { type: 'connection' }>;
+type TableNode = Extract<ExplorerNode, { type: 'table' }>;
+
+let manager: ConnectionManager | undefined;
+
+/** Returned from activate() so the extension-host tests can drive the extension directly. */
+export interface DataStudioApi {
+  readonly store: ConnectionStore;
+  readonly manager: ConnectionManager;
+  readonly editors: EditorConnections;
+}
+
+/** Wraps a command so failures show a message instead of disappearing. */
+function safe<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) => Promise<void> {
+  return async (...args: A) => {
+    try {
+      await fn(...args);
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Data Studio: ${errorMessage(error)}`);
+    }
+  };
+}
+
+export function activate(context: vscode.ExtensionContext): DataStudioApi {
+  const extensionUri = context.extensionUri;
+  const store = new ConnectionStore(context.globalState, context.secrets);
+  const knownHosts = new KnownHosts(context.globalState);
+  manager = new ConnectionManager(
+    store,
+    vscode.Uri.joinPath(extensionUri, 'dist', 'sql-wasm.wasm').fsPath,
+    knownHosts.verify,
+  );
+  const connections = manager;
+  const explorer = new ExplorerProvider(connections);
+  const editors = new EditorConnections(context.workspaceState, connections);
+  const runner = new QueryRunner(extensionUri, connections, editors);
+  const cache = new SchemaCache(connections);
+  const codeLensChanged = new vscode.EventEmitter<void>();
+  const codeLens = new RunCodeLensProvider(editors, connections, codeLensChanged.event);
+
+  const sqlSelector: vscode.DocumentSelector = [{ language: 'sql' }];
+  const command = (id: string, fn: (...args: never[]) => unknown) =>
+    vscode.commands.registerCommand(id, safe(fn as (...args: unknown[]) => unknown));
+
+  context.subscriptions.push(
+    connections,
+    explorer,
+    editors,
+    codeLensChanged,
+    vscode.window.registerTreeDataProvider('dataStudio.connections', explorer),
+    vscode.languages.registerCodeLensProvider(sqlSelector, codeLens),
+    vscode.languages.registerCompletionItemProvider(sqlSelector, new SqlCompletionProvider(connections, editors, cache), '.', ' ', '"', '`'),
+
+    command('dataStudio.addConnection', () => ConnectionPanel.show(extensionUri, connections)),
+    command('dataStudio.editConnection', (node: ConnectionNode) => ConnectionPanel.show(extensionUri, connections, node.config)),
+    command('dataStudio.removeConnection', async (node: ConnectionNode) => {
+      const answer = await vscode.window.showWarningMessage(
+        `Remove the connection "${node.config.name}"? Its saved password is deleted too. The database itself is not touched.`,
+        { modal: true },
+        'Remove',
+      );
+      if (answer === 'Remove') {
+        await connections.disconnect(node.config.id);
+        await store.remove(node.config.id);
+        explorer.refresh();
+      }
+    }),
+    command('dataStudio.connect', async (node: ConnectionNode) => {
+      await connections.adapter(node.config.id);
+      explorer.refresh();
+    }),
+    command('dataStudio.disconnect', async (node: ConnectionNode) => {
+      await connections.disconnect(node.config.id);
+      cache.clear(node.config.id);
+    }),
+    command('dataStudio.refresh', () => {
+      cache.clear();
+      explorer.refresh();
+    }),
+    command('dataStudio.openTable', (node: TableNode) =>
+      TablePanel.show(extensionUri, connections, { connectionId: node.connectionId, table: node.table, kind: node.kind }),
+    ),
+    command('dataStudio.newQuery', async (node?: ConnectionNode) => {
+      const document = await vscode.workspace.openTextDocument({ language: 'sql', content: '' });
+      if (node) {
+        await editors.set(document, node.config.id);
+        codeLensChanged.fire();
+      }
+      await vscode.window.showTextDocument(document);
+    }),
+    command('dataStudio.selectConnection', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (editor) {
+        await editors.pick(editor.document);
+        codeLensChanged.fire();
+      }
+    }),
+    command('dataStudio.runQuery', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (editor) {
+        await runner.run(editor, editor.selection.isEmpty ? 'all' : 'selectionOrStatement');
+      }
+    }),
+    command('dataStudio.runSelection', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (editor) {
+        await runner.run(editor, 'selectionOrStatement');
+      }
+    }),
+    command('dataStudio.runRange', async (uri: vscode.Uri, start: number, end: number) => {
+      const editor = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === uri.toString());
+      if (editor && Number.isInteger(start) && Number.isInteger(end)) {
+        await runner.run(editor, { start, end });
+      }
+    }),
+  );
+  return { store, manager: connections, editors };
+}
+
+export async function deactivate(): Promise<void> {
+  await manager?.dispose();
+  manager = undefined;
+}

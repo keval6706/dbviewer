@@ -1,0 +1,25 @@
+# Throwaway databases for integration tests only. Credentials are test values.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ds_test
+      POSTGRES_PASSWORD: ds_test_pw
+      POSTGRES_DB: ds_test
+    ports: ["55432:5432"]
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ds_test_root_pw
+      MYSQL_USER: ds_test
+      MYSQL_PASSWORD: ds_test_pw
+      MYSQL_DATABASE: ds_test
+    ports: ["53306:3306"]
+  ssh:
+    image: linuxserver/openssh-server:latest
+    environment:
+      USER_NAME: ds_test
+      USER_PASSWORD: ds_test_pw
+      PASSWORD_ACCESS: "true"
+      DOCKER_MODS: linuxserver/mods:openssh-server-ssh-tunnel
+    ports: ["52222:2222"]
