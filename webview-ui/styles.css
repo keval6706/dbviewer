@@ -67,15 +67,16 @@ body {
 .grid-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
 .grid-header, .grid-row { display: grid; min-width: max-content; }
 .grid-header {
-  position: sticky; top: 0; z-index: 2;
+  position: sticky; top: 0; z-index: 4;
   background: var(--vscode-editorGroupHeader-tabsBackground, var(--vscode-editor-background));
   border-bottom: 1px solid var(--vscode-panel-border);
 }
-.grid-row { position: absolute; left: 0; right: 0; height: 26px; }
-.grid-row:hover { background: var(--vscode-list-hoverBackground); }
-.grid-row.selected { background: var(--vscode-list-inactiveSelectionBackground); }
+/* Row colors go through --row-bg so the pinned row-number cell can paint the same color on an opaque base. */
+.grid-row { position: absolute; left: 0; right: 0; height: 26px; --row-bg: transparent; background: var(--row-bg); }
+.grid-row:hover { --row-bg: var(--vscode-list-hoverBackground); }
+.grid-row.selected { --row-bg: var(--vscode-list-inactiveSelectionBackground); }
 .grid-row.deleted .cell:not(.rownum) { text-decoration: line-through; opacity: 0.55; }
-.grid-row.inserted { background: var(--vscode-diffEditor-insertedLineBackground, rgba(80, 160, 80, 0.12)); }
+.grid-row.inserted { --row-bg: var(--vscode-diffEditor-insertedLineBackground, rgba(80, 160, 80, 0.12)); }
 .cell {
   height: 26px; line-height: 25px; padding: 0 8px;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -84,7 +85,17 @@ body {
 }
 .cell.null { color: var(--vscode-descriptionForeground); font-style: italic; }
 .cell.changed { background: var(--vscode-diffEditor-insertedTextBackground, rgba(255, 200, 0, 0.18)); }
-.cell.rownum { text-align: right; color: var(--vscode-editorLineNumber-foreground); position: sticky; left: 0; background: inherit; z-index: 1; }
+/* Pinned when scrolling sideways: it must be opaque, or the cells scrolling under it show through. */
+.cell.rownum {
+  text-align: right; color: var(--vscode-editorLineNumber-foreground);
+  position: sticky; left: 0; z-index: 2;
+  background: linear-gradient(var(--row-bg, transparent), var(--row-bg, transparent)), var(--vscode-editor-background);
+  box-shadow: 1px 0 0 var(--vscode-panel-border);
+}
+.grid-header .cell.rownum {
+  z-index: 3;
+  background: var(--vscode-editorGroupHeader-tabsBackground, var(--vscode-editor-background));
+}
 .cell.header { position: relative; padding: 0; font-weight: 600; }
 .header-label {
   all: unset; box-sizing: border-box; display: block; width: 100%; height: 100%;
