@@ -25,19 +25,21 @@ export class SchemaCache {
     }
   }
 
-  schemas(connectionId: string): Promise<string[]> {
-    return this.cached(`${connectionId}|schemas`, async () => (await this.manager.adapter(connectionId)).listSchemas());
-  }
-
-  tables(connectionId: string, schema: string): Promise<TableInfo[]> {
-    return this.cached(`${connectionId}|tables|${schema}`, async () =>
-      (await this.manager.adapter(connectionId)).listTables(schema),
+  schemas(connectionId: string, database?: string): Promise<string[]> {
+    return this.cached(`${connectionId}|${database ?? ''}|schemas`, async () =>
+      (await this.manager.adapter(connectionId, database)).listSchemas(),
     );
   }
 
-  columns(connectionId: string, schema: string, table: string): Promise<ColumnInfo[]> {
-    return this.cached(`${connectionId}|columns|${schema}|${table}`, async () =>
-      (await this.manager.adapter(connectionId)).listColumns({ schema, name: table }),
+  tables(connectionId: string, database: string | undefined, schema: string): Promise<TableInfo[]> {
+    return this.cached(`${connectionId}|${database ?? ''}|tables|${schema}`, async () =>
+      (await this.manager.adapter(connectionId, database)).listTables(schema),
+    );
+  }
+
+  columns(connectionId: string, database: string | undefined, schema: string, table: string): Promise<ColumnInfo[]> {
+    return this.cached(`${connectionId}|${database ?? ''}|columns|${schema}|${table}`, async () =>
+      (await this.manager.adapter(connectionId, database)).listColumns({ schema, name: table }),
     );
   }
 

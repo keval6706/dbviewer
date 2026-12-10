@@ -1,7 +1,7 @@
 import { readFile, stat, writeFile, rename } from 'node:fs/promises';
 import initSqlJs, { type Database, type SqlValue } from 'sql.js';
 import type { CellValue, ColumnInfo, QueryResult, SqlStatement, TableRef } from '../shared/types';
-import type { DatabaseAdapter, QueryOptions, TableInfo } from './types';
+import type { ConstraintInfo, DatabaseAdapter, ForeignKeyInfo, IndexInfo, QueryOptions, SchemaObjects, TableInfo, TriggerInfo } from './types';
 import { toCellRow } from './values';
 import { rowMissingError } from '../sql/dialect';
 
@@ -72,6 +72,68 @@ export class SqliteAdapter implements DatabaseAdapter {
       nullable: Number(notNull) === 0,
       isPrimaryKey: Number(pk) > 0,
       defaultValue: dflt === null ? null : String(dflt),
+    }));
+  }
+
+  async listDatabases(): Promise<string[]> {
+    return ['main'];
+  }
+
+  async listSchemaObjects(): Promise<SchemaObjects> {
+    return { routines: [], sequences: [], types: [] };
+  }
+
+  async listIndexes(table: TableRef): Promise<IndexInfo[]> {
+    const list = this.run('SELECT name, "unique", origin FROM pragma_index_list(?)', [table.name]);
+    return list.rows.map(([name, unique, origin]) => {
+      const columns = this.run('SELECT name FROM pragma_index_info(?) ORDER BY seqno', [String(name)]).rows.map(([c]) =>
+        c === null ? '<expression>' : String(c),
+      );
+      const sql = this.run("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?", [String(name)]).rows[0]?.[0];
+      return {
+        name: String(name),
+        columns,
+        unique: Number(unique) === 1,
+        primary: origin === 'pk',
+        method: 'btree',
+        definition: sql ? String(sql) : `${origin === 'pk' ? 'PRIMARY KEY' : origin === 'u' ? 'UNIQUE' : 'INDEX'} (${columns.join(', ')})`,
+      };
+    });
+  }
+
+  async listForeignKeys(table: TableRef): Promise<ForeignKeyInfo[]> {
+    const result = this.run('SELECT id, "table", "from", "to", on_update, on_delete FROM pragma_foreign_key_list(?) ORDER BY id, seq', [table.name]);
+    const byId = new Map<number, { refTable: string; columns: string[]; refColumns: string[]; upd: string; del: string }>();
+    for (const [id, refTable, from, to, upd, del] of result.rows) {
+      const key = Number(id);
+      const entry = byId.get(key) ?? { refTable: String(refTable), columns: [], refColumns: [], upd: String(upd), del: String(del) };
+      entry.columns.push(String(from));
+      // A missing "to" column means the parent's primary key.
+      entry.refColumns.push(to === null ? '(primary key)' : String(to));
+      byId.set(key, entry);
+    }
+    return [...byId].map(([id, e]) => ({
+      name: `fk_${table.name}_${id}`,
+      columns: e.columns,
+      refSchema: 'main',
+      refTable: e.refTable,
+      refColumns: e.refColumns,
+      onUpdate: e.upd,
+      onDelete: e.del,
+    }));
+  }
+
+  async listConstraints(): Promise<ConstraintInfo[]> {
+    // SQLite keeps CHECK constraints only inside the CREATE TABLE text; they are visible in the table's DDL.
+    return [];
+  }
+
+  async listTriggers(table: TableRef): Promise<TriggerInfo[]> {
+    const result = this.run("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name", [table.name]);
+    return result.rows.map(([name, sql]) => ({
+      name: String(name),
+      when: /\b((?:BEFORE|AFTER|INSTEAD\s+OF)\s+(?:INSERT|UPDATE|DELETE)\b)/i.exec(String(sql ?? ''))?.[1]?.toUpperCase() ?? '',
+      definition: String(sql ?? ''),
     }));
   }
 

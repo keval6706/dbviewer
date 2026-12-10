@@ -9,6 +9,7 @@ import { QueryRunner } from './query/runner';
 import { KnownHosts } from './ssh/knownHosts';
 import { ExplorerProvider, type ExplorerNode } from './tree/explorer';
 import { initLog, log, showError, showLog } from './util/log';
+import { copyName, openQueryEditor, showDefinition, toQueryTarget } from './commands/queryCommands';
 import { ConnectionPanel } from './webview/connectionPanel';
 import { TablePanel } from './webview/tablePanel';
 
@@ -22,6 +23,7 @@ export interface DataStudioApi {
   readonly store: ConnectionStore;
   readonly manager: ConnectionManager;
   readonly editors: EditorConnections;
+  readonly explorer: ExplorerProvider;
 }
 
 /** Wraps a command so failures show a message instead of disappearing. */
@@ -95,16 +97,22 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       explorer.refresh();
     }),
     command('dataStudio.openTable', (node: TableNode) =>
-      TablePanel.show(extensionUri, connections, { connectionId: node.connectionId, table: node.table, kind: node.kind }),
+      TablePanel.show(extensionUri, connections, { ...node.scope, table: node.table, kind: node.kind }),
     ),
-    command('dataStudio.newQuery', async (node?: ConnectionNode) => {
-      const document = await vscode.workspace.openTextDocument({ language: 'sql', content: '' });
-      if (node) {
-        await editors.set(document, node.config.id);
-        codeLensChanged.fire();
-      }
-      await vscode.window.showTextDocument(document);
+    command('dataStudio.newQuery', async (arg?: unknown) => {
+      await openQueryEditor(connections, editors, toQueryTarget(arg));
+      codeLensChanged.fire();
     }),
+    command('dataStudio.selectTop', async (arg?: unknown) => {
+      const target = toQueryTarget(arg);
+      const editor = await openQueryEditor(connections, editors, target);
+      codeLensChanged.fire();
+      if (editor && target?.table) {
+        await runner.run(editor, 'all');
+      }
+    }),
+    command('dataStudio.showDefinition', (node: unknown) => showDefinition(node)),
+    command('dataStudio.copyName', (node: unknown) => copyName(node)),
     command('dataStudio.selectConnection', async () => {
       const editor = vscode.window.activeTextEditor;
       if (editor) {
@@ -131,7 +139,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       }
     }),
   );
-  return { store, manager: connections, editors };
+  return { store, manager: connections, editors, explorer };
 }
 
 export async function deactivate(): Promise<void> {

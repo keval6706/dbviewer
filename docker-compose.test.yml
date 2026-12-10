@@ -9,6 +9,8 @@ services:
     ports: ["55432:5432"]
   mysql:
     image: mysql:8.4
+    # Lets the test user create triggers and routines while binary logging is on.
+    command: ["--log-bin-trust-function-creators=1"]
     environment:
       MYSQL_ROOT_PASSWORD: ds_test_root_pw
       MYSQL_USER: ds_test

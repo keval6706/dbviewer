@@ -24,6 +24,21 @@ function useVsCodeScheme(): Scheme {
   return scheme;
 }
 
+const INPUTS = [
+  'InputWrapper',
+  'TextInput',
+  'PasswordInput',
+  'NumberInput',
+  'Textarea',
+  'JsonInput',
+  'Select',
+  'MultiSelect',
+  'Autocomplete',
+  'DateInput',
+  'DateTimePicker',
+  'TimeInput',
+] as const;
+
 const theme = createTheme({
   fontFamily: 'var(--vscode-font-family)',
   fontFamilyMonospace: 'var(--vscode-editor-font-family)',
@@ -34,6 +49,10 @@ const theme = createTheme({
   cursorType: 'pointer',
   focusRing: 'never',
   components: {
+    // Descriptions go under the input, so fields side by side stay aligned whatever their hints.
+    ...Object.fromEntries(
+      INPUTS.map((name) => [name, { defaultProps: { inputWrapperOrder: ['label', 'input', 'description', 'error'] } }]),
+    ),
     Tooltip: { defaultProps: { withArrow: true, openDelay: 400 } },
     Modal: { defaultProps: { centered: true, overlayProps: { backgroundOpacity: 0.45 } } },
   },

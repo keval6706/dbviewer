@@ -12,6 +12,12 @@ function fakeAdapter(log: string[]): DatabaseAdapter {
     listSchemas: async () => [],
     listTables: async () => [],
     listColumns: async () => [],
+    listDatabases: async () => [],
+    listSchemaObjects: async () => ({ routines: [], sequences: [], types: [] }),
+    listIndexes: async () => [],
+    listForeignKeys: async () => [],
+    listConstraints: async () => [],
+    listTriggers: async () => [],
     query: async (sql) => {
       log.push(`start ${sql}`);
       await delay(sql === 'slow' ? 30 : 1);

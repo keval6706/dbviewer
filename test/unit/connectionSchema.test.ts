@@ -63,9 +63,10 @@ describe('parseConnectionForm', () => {
     expect(errorsFor({ port }).port).toMatch(message);
   });
 
-  it('requires a database for Postgres but not MySQL', () => {
-    expect(errorsFor({ database: '' }).database).toBe('Database is required');
+  it('treats the database as optional, since every database on the server is listed', () => {
+    expect(errorsFor({ database: '' }).database).toBeUndefined();
     expect(errorsFor({ dialect: 'mysql', database: '' }).database).toBeUndefined();
+    expect(errorsFor({ database: 'x'.repeat(300) }).database).toMatch(/at most/);
   });
 
   it('checks SQLite paths and ignores network fields', () => {

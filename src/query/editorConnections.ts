@@ -1,5 +1,10 @@
 import * as vscode from 'vscode';
-import type { ConnectionManager } from '../connections/manager';
+import { effectiveDatabase, type ConnectionManager } from '../connections/manager';
+
+interface Binding {
+  readonly id: string;
+  readonly database?: string;
+}
 
 const STATE_KEY = 'dataStudio.editorConnections.v1';
 
@@ -26,12 +31,18 @@ export class EditorConnections implements vscode.Disposable {
   }
 
   get(document: vscode.TextDocument): string | undefined {
-    const id = this.mapping()[document.uri.toString()];
+    const id = this.binding(document)?.id;
     return id && this.manager.store.get(id) ? id : undefined;
   }
 
-  async set(document: vscode.TextDocument, connectionId: string): Promise<void> {
-    await this.state.update(STATE_KEY, { ...this.mapping(), [document.uri.toString()]: connectionId });
+  /** The PostgreSQL database the document runs against; undefined means the connection's default. */
+  database(document: vscode.TextDocument): string | undefined {
+    return this.get(document) ? this.binding(document)?.database : undefined;
+  }
+
+  async set(document: vscode.TextDocument, connectionId: string, database?: string): Promise<void> {
+    const value: Binding = database ? { id: connectionId, database } : { id: connectionId };
+    await this.state.update(STATE_KEY, { ...this.mapping(), [document.uri.toString()]: value });
     this.updateStatus();
   }
 
@@ -56,12 +67,43 @@ export class EditorConnections implements vscode.Disposable {
     if (!picked) {
       return undefined;
     }
-    await this.set(document, picked.id);
+    const database = await this.pickDatabase(picked.id);
+    if (database === null) {
+      return undefined;
+    }
+    await this.set(document, picked.id, database);
     return picked.id;
   }
 
-  private mapping(): Record<string, string> {
-    return this.state.get<Record<string, string>>(STATE_KEY, {});
+  /** For PostgreSQL, asks which database on the server to use. Null when the user cancels. */
+  private async pickDatabase(connectionId: string): Promise<string | undefined | null> {
+    const config = this.manager.config(connectionId);
+    if (config.dialect !== 'postgres') {
+      return undefined;
+    }
+    const fallback = effectiveDatabase(config);
+    const databases = await this.manager
+      .adapter(connectionId)
+      .then((adapter) => adapter.listDatabases())
+      .catch(() => [fallback]);
+    if (databases.length <= 1) {
+      return databases[0] ?? fallback;
+    }
+    const picked = await vscode.window.showQuickPick(
+      databases.map((name) => ({ label: name, description: name === fallback ? 'default' : undefined })),
+      { placeHolder: `Which database on ${config.name}?` },
+    );
+    return picked ? picked.label : null;
+  }
+
+  private binding(document: vscode.TextDocument): Binding | undefined {
+    const raw = this.mapping()[document.uri.toString()];
+    // Version 0.1 stored a bare connection id.
+    return typeof raw === 'string' ? { id: raw } : raw;
+  }
+
+  private mapping(): Record<string, string | Binding> {
+    return this.state.get<Record<string, string | Binding>>(STATE_KEY, {});
   }
 
   private updateStatus(): void {
@@ -72,7 +114,8 @@ export class EditorConnections implements vscode.Disposable {
     }
     const id = this.get(document);
     const config = id ? this.manager.store.get(id) : undefined;
-    this.statusItem.text = config ? `$(database) ${config.name}` : '$(database) Select connection';
+    const database = config ? effectiveDatabase(config, this.database(document)) : '';
+    this.statusItem.text = config ? `$(database) ${config.name}${database ? ` / ${database}` : ''}` : '$(database) Select connection';
     this.statusItem.tooltip = 'Data Studio: connection used to run this file';
     this.statusItem.show();
   }

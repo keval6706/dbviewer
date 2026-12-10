@@ -130,7 +130,6 @@ export function validateConnection(input: unknown): ValidationResult<ConnectionC
   if (!value.host) errors.push('Host is required');
   if (!validPort(value.port)) errors.push('Port must be between 1 and 65535');
   if (!value.user) errors.push('User is required');
-  if (dialect === 'postgres' && !value.database) errors.push('Database is required for PostgreSQL');
   return errors.length ? { ok: false, errors } : { ok: true, value };
 }
 

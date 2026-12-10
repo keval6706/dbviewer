@@ -1,17 +1,51 @@
 import * as vscode from 'vscode';
-import type { ConnectionManager } from '../connections/manager';
+import type { DatabaseAdapter, TableKind } from '../adapters/types';
+import { effectiveDatabase, type ConnectionManager } from '../connections/manager';
 import { describeConnection, type ConnectionConfig } from '../connections/model';
-import type { ColumnInfo, TableRef } from '../shared/types';
+import type { TableRef } from '../shared/types';
 import { errorMessage } from '../util/errors';
+import { tableFolders } from './tableObjects';
+
+/** Which connection, and for PostgreSQL which database, a node belongs to. */
+export interface Scope {
+  readonly connectionId: string;
+  /** PostgreSQL only; undefined means the connection's default database. */
+  readonly database?: string;
+}
 
 export type ExplorerNode =
   | { readonly type: 'connection'; readonly config: ConnectionConfig }
-  | { readonly type: 'schema'; readonly connectionId: string; readonly schema: string }
-  | { readonly type: 'table'; readonly connectionId: string; readonly table: TableRef; readonly kind: 'table' | 'view' }
-  | { readonly type: 'column'; readonly connectionId: string; readonly column: ColumnInfo }
+  | { readonly type: 'database'; readonly scope: Scope; readonly name: string; readonly isDefault: boolean }
+  | { readonly type: 'schema'; readonly scope: Scope; readonly schema: string }
+  | { readonly type: 'table'; readonly scope: Scope; readonly table: TableRef; readonly kind: TableKind }
+  | {
+      readonly type: 'folder';
+      readonly id: string;
+      readonly label: string;
+      readonly icon: string;
+      /** Children are loaded with the parent, so expanding a folder never queries again. */
+      readonly items: readonly ExplorerNode[];
+    }
+  | {
+      readonly type: 'leaf';
+      readonly id: string;
+      readonly label: string;
+      readonly description?: string;
+      readonly tooltip?: string;
+      readonly icon: string;
+      /** SQL shown by "Show Definition", when known. */
+      readonly definition?: string;
+      /** Expandable leaves (enum values, composite fields). */
+      readonly children?: readonly ExplorerNode[];
+    }
   | { readonly type: 'message'; readonly text: string; readonly isError: boolean };
 
 const DIALECT_LABEL = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlite: 'SQLite' } as const;
+const KIND_ICON: Readonly<Record<TableKind, string>> = { table: 'table', view: 'eye', materializedView: 'layers', foreignTable: 'link-external' };
+
+function scopeKey(scope: Scope): string {
+  return `${scope.connectionId}/${scope.database ?? ''}`;
+}
 
 export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<ExplorerNode | undefined>();
@@ -35,26 +69,45 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
     switch (node.type) {
       case 'connection':
         return this.connectionItem(node.config);
+      case 'database': {
+        const item = new vscode.TreeItem(node.name, vscode.TreeItemCollapsibleState.Collapsed);
+        item.id = `db:${scopeKey(node.scope)}`;
+        item.iconPath = new vscode.ThemeIcon('database');
+        item.description = node.isDefault ? 'default' : undefined;
+        item.contextValue = 'database';
+        return item;
+      }
       case 'schema': {
         const item = new vscode.TreeItem(node.schema, vscode.TreeItemCollapsibleState.Collapsed);
+        item.id = `schema:${scopeKey(node.scope)}/${node.schema}`;
         item.iconPath = new vscode.ThemeIcon('symbol-namespace');
         item.contextValue = 'schema';
         return item;
       }
       case 'table': {
         const item = new vscode.TreeItem(node.table.name, vscode.TreeItemCollapsibleState.Collapsed);
-        item.iconPath = new vscode.ThemeIcon(node.kind === 'view' ? 'eye' : 'table');
+        item.id = `table:${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`;
+        item.iconPath = new vscode.ThemeIcon(KIND_ICON[node.kind]);
         item.contextValue = 'table';
-        item.description = node.kind === 'view' ? 'view' : undefined;
+        item.tooltip = `${node.table.schema}.${node.table.name}`;
         item.command = { command: 'dataStudio.openTable', title: 'Open Table', arguments: [node] };
         return item;
       }
-      case 'column': {
-        const c = node.column;
-        const item = new vscode.TreeItem(c.name, vscode.TreeItemCollapsibleState.None);
-        item.description = `${c.dataType}${c.nullable ? '' : ' not null'}`;
-        item.iconPath = new vscode.ThemeIcon(c.isPrimaryKey ? 'key' : 'symbol-field');
-        item.contextValue = 'column';
+      case 'folder': {
+        const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Collapsed);
+        item.id = node.id;
+        item.iconPath = new vscode.ThemeIcon(node.icon);
+        item.contextValue = 'folder';
+        return item;
+      }
+      case 'leaf': {
+        const collapsible = node.children?.length ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None;
+        const item = new vscode.TreeItem(node.label, collapsible);
+        item.id = node.id;
+        item.description = node.description;
+        item.tooltip = node.tooltip ?? node.definition;
+        item.iconPath = new vscode.ThemeIcon(node.icon);
+        item.contextValue = node.definition ? 'object.withDefinition' : 'object';
         return item;
       }
       case 'message': {
@@ -82,39 +135,101 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
 
   private async loadChildren(node: ExplorerNode): Promise<ExplorerNode[]> {
     switch (node.type) {
-      case 'connection': {
-        const id = node.config.id;
-        const adapter = await this.manager.adapter(id);
-        if (adapter.dialect === 'sqlite') {
-          return this.tables(id, 'main');
-        }
+      case 'connection':
+        return this.connectionChildren(node.config);
+      case 'database': {
+        const adapter = await this.manager.adapter(node.scope.connectionId, node.scope.database);
         const schemas = await adapter.listSchemas();
-        return schemas.map((schema) => ({ type: 'schema', connectionId: id, schema }));
+        return schemas.map((schema) => ({ type: 'schema', scope: node.scope, schema }));
       }
       case 'schema':
-        return this.tables(node.connectionId, node.schema);
+        return this.schemaFolders(node.scope, node.schema);
       case 'table': {
-        const adapter = await this.manager.adapter(node.connectionId);
-        const columns = await adapter.listColumns(node.table);
-        return columns.map((column) => ({ type: 'column', connectionId: node.connectionId, column }));
+        const adapter = await this.manager.adapter(node.scope.connectionId, node.scope.database);
+        return tableFolders(adapter, `${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`, node.table);
       }
+      case 'folder':
+        return node.items.length ? [...node.items] : [{ type: 'message', text: 'None', isError: false }];
+      case 'leaf':
+        return [...(node.children ?? [])];
       default:
         return [];
     }
   }
 
-  private async tables(connectionId: string, schema: string): Promise<ExplorerNode[]> {
-    const adapter = await this.manager.adapter(connectionId);
-    const tables = await adapter.listTables(schema);
-    if (tables.length === 0) {
-      return [{ type: 'message', text: 'No tables', isError: false }];
+  private async connectionChildren(config: ConnectionConfig): Promise<ExplorerNode[]> {
+    const scope: Scope = { connectionId: config.id };
+    const adapter = await this.manager.adapter(config.id);
+    if (config.dialect === 'sqlite') {
+      return this.schemaFolders(scope, 'main', adapter);
     }
-    return tables.map((t) => ({
-      type: 'table',
-      connectionId,
-      table: { schema: t.schema, name: t.name },
-      kind: t.kind,
+    if (config.dialect === 'mysql') {
+      const schemas = await adapter.listSchemas();
+      return schemas.map((schema) => ({ type: 'schema', scope, schema }));
+    }
+    const defaultDb = effectiveDatabase(config);
+    // A login without access to pg_database still sees the database it connected to.
+    const databases = await adapter.listDatabases().catch(() => [defaultDb]);
+    const names = databases.includes(defaultDb) ? databases : [defaultDb, ...databases];
+    return names.map((name) => ({
+      type: 'database',
+      scope: { connectionId: config.id, database: name },
+      name,
+      isDefault: name === defaultDb,
     }));
+  }
+
+  /** Tables, views and the other objects of one schema, grouped into folders with counts. */
+  private async schemaFolders(scope: Scope, schema: string, known?: DatabaseAdapter): Promise<ExplorerNode[]> {
+    const adapter = known ?? (await this.manager.adapter(scope.connectionId, scope.database));
+    const tables = await adapter.listTables(schema);
+    const objects = await adapter.listSchemaObjects(schema);
+    const base = `${scopeKey(scope)}/${schema}`;
+    const tableNodes = (kind: TableKind): ExplorerNode[] =>
+      tables
+        .filter((t) => t.kind === kind)
+        .map((t) => ({ type: 'table', scope, table: { schema: t.schema, name: t.name }, kind: t.kind }));
+    const folder = (key: string, label: string, icon: string, items: readonly ExplorerNode[], always = false): ExplorerNode[] =>
+      items.length || always ? [{ type: 'folder', id: `folder:${base}/${key}`, label: `${label} (${items.length})`, icon, items }] : [];
+
+    const routines: ExplorerNode[] = objects.routines.map((r, i) => ({
+      type: 'leaf',
+      id: `routine:${base}/${r.name}/${i}`,
+      label: r.name,
+      description: `${r.signature}${r.returns ? ` → ${r.returns}` : ''}`,
+      tooltip: `${r.kind} ${r.name}${r.signature}${r.returns ? ` returns ${r.returns}` : ''}`,
+      icon: r.kind === 'procedure' ? 'symbol-event' : 'symbol-method',
+    }));
+    const sequences: ExplorerNode[] = objects.sequences.map((name) => ({
+      type: 'leaf', id: `seq:${base}/${name}`, label: name, icon: 'symbol-number',
+    }));
+    const types: ExplorerNode[] = objects.types.map((t) => ({
+      type: 'leaf',
+      id: `type:${base}/${t.name}`,
+      label: t.name,
+      description: t.kind === 'enum' ? `enum · ${t.details.length} values` : t.kind === 'domain' ? `domain · ${t.details[0] ?? ''}` : t.kind,
+      tooltip: t.kind === 'enum' ? `${t.name}: ${t.details.join(', ')}` : undefined,
+      icon: t.kind === 'enum' ? 'symbol-enum' : 'symbol-struct',
+      children:
+        t.kind === 'enum' || t.kind === 'composite'
+          ? t.details.map((value, i) => ({
+              type: 'leaf' as const,
+              id: `type:${base}/${t.name}/${i}`,
+              label: value,
+              icon: t.kind === 'enum' ? 'symbol-enum-member' : 'symbol-field',
+            }))
+          : undefined,
+    }));
+
+    return [
+      ...folder('tables', 'Tables', 'table', tableNodes('table'), true),
+      ...folder('views', 'Views', 'eye', tableNodes('view')),
+      ...folder('matviews', 'Materialized Views', 'layers', tableNodes('materializedView')),
+      ...folder('foreign', 'Foreign Tables', 'link-external', tableNodes('foreignTable')),
+      ...folder('routines', 'Functions', 'symbol-method', routines),
+      ...folder('sequences', 'Sequences', 'symbol-number', sequences),
+      ...folder('types', 'Types', 'symbol-enum', types),
+    ];
   }
 
   private connectionItem(config: ConnectionConfig): vscode.TreeItem {
@@ -124,7 +239,7 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
     item.description = DIALECT_LABEL[config.dialect];
     item.tooltip = describeConnection(config);
     item.iconPath = new vscode.ThemeIcon(
-      'database',
+      'server',
       connected ? new vscode.ThemeColor('testing.iconPassed') : undefined,
     );
     item.contextValue = connected ? 'connection.connected' : 'connection.disconnected';

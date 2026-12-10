@@ -27,6 +27,8 @@ export interface GridProps {
   /** Render an inline editor for the cell, or null to show the value. */
   readonly renderEditor?: (rowIndex: number, colIndex: number) => ReactNode | null;
   readonly onCellActivate?: (rowIndex: number, colIndex: number) => void;
+  /** Double-click on the row number. */
+  readonly onRowActivate?: (rowIndex: number) => void;
 }
 
 export function formatCell(value: CellValue): string {
@@ -124,7 +126,7 @@ export function Grid(props: GridProps) {
               style={{ gridTemplateColumns: template, top: index * ROW_HEIGHT }}
               onClick={() => props.onSelectRow?.(index)}
             >
-              <div className="cell rownum">{row.state === 'inserted' ? '+' : (props.rowNumberOffset ?? 0) + index + 1}</div>
+              <div className="cell rownum" onDoubleClick={() => props.onRowActivate?.(index)} title={props.onRowActivate ? 'Double-click to edit the row' : undefined}>{row.state === 'inserted' ? '+' : (props.rowNumberOffset ?? 0) + index + 1}</div>
               {row.cells.map((value, col) => {
                 const editor = props.renderEditor?.(index, col);
                 const changed = row.changed?.has(col) ? ' changed' : '';

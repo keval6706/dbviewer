@@ -1,6 +1,15 @@
 import type { CellValue, ColumnInfo, QueryResult, SqlStatement, TableRef } from '../shared/types';
 import { QueryCancelledError } from './queryControl';
-import type { DatabaseAdapter, QueryOptions, TableInfo } from './types';
+import type {
+  ConstraintInfo,
+  DatabaseAdapter,
+  ForeignKeyInfo,
+  IndexInfo,
+  QueryOptions,
+  SchemaObjects,
+  TableInfo,
+  TriggerInfo,
+} from './types';
 
 /**
  * Runs one operation at a time on the wrapped adapter.
@@ -38,6 +47,30 @@ export class SerializedAdapter implements DatabaseAdapter {
 
   listColumns(table: TableRef): Promise<ColumnInfo[]> {
     return this.enqueue(() => this.inner.listColumns(table));
+  }
+
+  listDatabases(): Promise<string[]> {
+    return this.enqueue(() => this.inner.listDatabases());
+  }
+
+  listSchemaObjects(schema: string): Promise<SchemaObjects> {
+    return this.enqueue(() => this.inner.listSchemaObjects(schema));
+  }
+
+  listIndexes(table: TableRef): Promise<IndexInfo[]> {
+    return this.enqueue(() => this.inner.listIndexes(table));
+  }
+
+  listForeignKeys(table: TableRef): Promise<ForeignKeyInfo[]> {
+    return this.enqueue(() => this.inner.listForeignKeys(table));
+  }
+
+  listConstraints(table: TableRef): Promise<ConstraintInfo[]> {
+    return this.enqueue(() => this.inner.listConstraints(table));
+  }
+
+  listTriggers(table: TableRef): Promise<TriggerInfo[]> {
+    return this.enqueue(() => this.inner.listTriggers(table));
   }
 
   query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult> {

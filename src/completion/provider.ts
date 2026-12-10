@@ -11,6 +11,11 @@ function defaultSchema(dialect: string, database: string): string {
   return 'main';
 }
 
+interface CacheScope {
+  readonly connectionId: string;
+  readonly database: string | undefined;
+}
+
 function item(label: string, kind: vscode.CompletionItemKind, detail: string): vscode.CompletionItem {
   const completion = new vscode.CompletionItem(label, kind);
   completion.detail = detail;
@@ -32,6 +37,7 @@ export class SqlCompletionProvider implements vscode.CompletionItemProvider {
     position: vscode.Position,
   ): Promise<vscode.CompletionItem[]> {
     const connectionId = this.editors.get(document);
+    const database = this.editors.database(document);
     // Never open a connection just because someone typed; wait until the user has connected.
     if (!connectionId || !this.manager.isConnected(connectionId)) {
       return [];
@@ -49,11 +55,11 @@ export class SqlCompletionProvider implements vscode.CompletionItemProvider {
     try {
       switch (context.kind) {
         case 'table':
-          return this.tableItems(connectionId, context.schema ?? schema, context.schema === null);
+          return this.tableItems({ connectionId, database }, context.schema ?? schema, context.schema === null);
         case 'schemaMember':
-          return this.memberItems(connectionId, schema, context.qualifier, findTableReferences(statementText));
+          return this.memberItems({ connectionId, database }, schema, context.qualifier, findTableReferences(statementText));
         case 'column':
-          return this.columnItems(connectionId, schema, findTableReferences(statementText));
+          return this.columnItems({ connectionId, database }, schema, findTableReferences(statementText));
       }
     } catch {
       // Suggestions are best effort; a metadata error must not interrupt typing.
@@ -61,20 +67,20 @@ export class SqlCompletionProvider implements vscode.CompletionItemProvider {
     }
   }
 
-  private async tableItems(connectionId: string, schema: string, includeSchemas: boolean): Promise<vscode.CompletionItem[]> {
-    const tables = await this.cache.tables(connectionId, schema);
+  private async tableItems(scope: CacheScope, schema: string, includeSchemas: boolean): Promise<vscode.CompletionItem[]> {
+    const tables = await this.cache.tables(scope.connectionId, scope.database, schema);
     const items = tables.map((t) =>
       item(t.name, t.kind === 'view' ? vscode.CompletionItemKind.Interface : vscode.CompletionItemKind.Class, `${t.kind} in ${schema}`),
     );
     if (includeSchemas && schema !== 'main') {
-      const schemas = await this.cache.schemas(connectionId);
+      const schemas = await this.cache.schemas(scope.connectionId, scope.database);
       items.push(...schemas.map((s) => item(s, vscode.CompletionItemKind.Module, 'schema')));
     }
     return items;
   }
 
   private async memberItems(
-    connectionId: string,
+    scope: CacheScope,
     schema: string,
     qualifier: string,
     refs: readonly TableReference[],
@@ -82,17 +88,17 @@ export class SqlCompletionProvider implements vscode.CompletionItemProvider {
     const lower = qualifier.toLowerCase();
     const ref = refs.find((r) => r.alias?.toLowerCase() === lower) ?? refs.find((r) => r.table.toLowerCase() === lower);
     if (ref) {
-      return this.columnsFor(connectionId, ref.schema ?? schema, ref.table);
+      return this.columnsFor(scope, ref.schema ?? schema, ref.table);
     }
-    const schemas = await this.cache.schemas(connectionId);
+    const schemas = await this.cache.schemas(scope.connectionId, scope.database);
     if (schemas.some((s) => s.toLowerCase() === lower)) {
-      return this.tableItems(connectionId, qualifier, false);
+      return this.tableItems(scope, qualifier, false);
     }
-    return this.columnsFor(connectionId, schema, qualifier);
+    return this.columnsFor(scope, schema, qualifier);
   }
 
-  private async columnItems(connectionId: string, schema: string, refs: readonly TableReference[]): Promise<vscode.CompletionItem[]> {
-    const lists = await Promise.all(refs.map((r) => this.columnsFor(connectionId, r.schema ?? schema, r.table)));
+  private async columnItems(scope: CacheScope, schema: string, refs: readonly TableReference[]): Promise<vscode.CompletionItem[]> {
+    const lists = await Promise.all(refs.map((r) => this.columnsFor(scope, r.schema ?? schema, r.table)));
     const seen = new Set<string>();
     return lists.flat().filter((c) => {
       const key = String(typeof c.label === 'string' ? c.label : c.label.label);
@@ -102,8 +108,8 @@ export class SqlCompletionProvider implements vscode.CompletionItemProvider {
     });
   }
 
-  private async columnsFor(connectionId: string, schema: string, table: string): Promise<vscode.CompletionItem[]> {
-    const columns = await this.cache.columns(connectionId, schema, table).catch(() => []);
+  private async columnsFor(scope: CacheScope, schema: string, table: string): Promise<vscode.CompletionItem[]> {
+    const columns = await this.cache.columns(scope.connectionId, scope.database, schema, table).catch(() => []);
     return columns.map((c) =>
       item(c.name, vscode.CompletionItemKind.Field, `${table}.${c.name}: ${c.dataType}${c.isPrimaryKey ? ' (PK)' : ''}`),
     );

@@ -224,9 +224,13 @@ function ConnectionFormBody({ init, status, picked }: BodyProps) {
                 </Grid.Col>
                 <Grid.Col span={12}>
                   <TextInput
-                    label="Database"
-                    withAsterisk={values.dialect === 'postgres'}
-                    description={values.dialect === 'mysql' ? 'Optional. Leave empty to browse every database.' : undefined}
+                    label={values.dialect === 'postgres' ? 'Default database' : 'Default database (optional)'}
+                    placeholder={values.dialect === 'postgres' ? 'postgres' : ''}
+                    description={
+                      values.dialect === 'postgres'
+                        ? 'Optional. Every database on the server is listed; this one is opened first.'
+                        : 'Optional. Every database on the server is listed.'
+                    }
                     spellCheck={false}
                     {...form.getInputProps('database')}
                   />

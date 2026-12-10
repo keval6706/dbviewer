@@ -5,8 +5,10 @@ import {
   IconArrowBackUp,
   IconChevronLeft,
   IconChevronRight,
+  IconCode,
   IconDeviceFloppy,
   IconLock,
+  IconPencil,
   IconPlus,
   IconRefresh,
   IconTable,
@@ -31,6 +33,7 @@ import {
 import { ExportMenu } from './ExportMenu';
 import { Grid, type GridRow } from './Grid';
 import { PreviewDialog } from './PreviewDialog';
+import { RowDrawer } from './RowDrawer';
 import { post, useHostMessages } from './vscode';
 
 type Preview = { readonly statements: readonly string[]; readonly error: string | null } | null;
@@ -91,6 +94,7 @@ function useTableState() {
 
 export function TableView() {
   const s = useTableState();
+  const [drawer, setDrawer] = useState<{ mode: 'new' } | { mode: 'edit'; row: number } | null>(null);
   const { page, edits, editing } = s;
 
   const columns = useMemo(() => page?.result.columns ?? [], [page]);
@@ -147,10 +151,11 @@ export function TableView() {
 
   const renderEditor = (row: number, col: number) => {
     if (!editing || editing.row !== row || editing.col !== col) return null;
+    const column = columnInfo(col) ?? { name: columns[col], dataType: '', nullable: true, isPrimaryKey: false, defaultValue: null };
     return (
       <CellEditor
-        value={rows[row]?.cells[col]}
-        nullable={columnInfo(col)?.nullable ?? true}
+        column={column}
+        value={rows[row]?.defaults?.has(col) ? undefined : rows[row]?.cells[col]}
         allowDefault={row >= loadedRows}
         onCommit={(text) => commit(row, col, text)}
         onCancel={() => s.setEditing(null)}
@@ -165,6 +170,38 @@ export function TableView() {
       return;
     }
     s.setEditing({ row, col });
+  };
+
+  /** Applies the drawer's fields as pending edits: a new insert, or changes to an existing row. */
+  const saveRow = (values: Readonly<Record<string, string | null>>) => {
+    if (!page || !drawer) return;
+    const hintFor = (name: string) => page.columns.find((c) => c.name === name);
+    if (drawer.mode === 'new') {
+      s.setEdits((e) => {
+        let next = addInsert(e);
+        const index = next.inserts.length - 1;
+        for (const [name, text] of Object.entries(values)) {
+          next = setInsertCell(next, index, name, text === null ? null : parseInput(text, undefined, hintFor(name)));
+        }
+        return next;
+      });
+    } else {
+      const rowIndex = drawer.row;
+      s.setEdits((e) =>
+        Object.entries(values).reduce((acc, [name, text]) => {
+          const original = page.result.rows[rowIndex][columns.indexOf(name)];
+          return setCell(acc, rowIndex, name, text === null ? null : parseInput(text, original, hintFor(name)), original);
+        }, e),
+      );
+    }
+    setDrawer(null);
+  };
+
+  const editRow = (row: number) => {
+    if (editable && row < loadedRows && rows[row]?.state !== 'deleted') {
+      s.setSelected(row);
+      setDrawer({ mode: 'edit', row });
+    }
   };
 
   const toggleSort = (column: string) => {
@@ -252,8 +289,17 @@ export function TableView() {
         {editable && (
           <>
             <Divider orientation="vertical" />
-            <Button size="compact-sm" variant="default" leftSection={<IconPlus size={14} />} onClick={() => s.setEdits((e) => addInsert(e))}>
+            <Button size="compact-sm" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setDrawer({ mode: 'new' })}>
               Add row
+            </Button>
+            <Button
+              size="compact-sm"
+              variant="default"
+              leftSection={<IconPencil size={14} />}
+              disabled={s.selected === null || s.selected >= loadedRows || selectedDeleted}
+              onClick={() => s.selected !== null && editRow(s.selected)}
+            >
+              Edit row
             </Button>
             <Button
               size="compact-sm"
@@ -280,6 +326,11 @@ export function TableView() {
             </Button>
           </Group>
         )}
+        <Tooltip label="Open a SQL editor for this table">
+          <Button size="compact-sm" variant="default" leftSection={<IconCode size={14} />} onClick={() => post({ type: 'openQuery' })}>
+            Query
+          </Button>
+        </Tooltip>
         <ExportMenu compact onExport={(format) => post({ type: 'export', format, resultIndex: 0 })} />
       </Group>
       {s.loadError && (
@@ -294,7 +345,7 @@ export function TableView() {
         {!editable
           ? 'This table is read-only.'
           : count === 0
-            ? 'Double-click a cell to edit it. Select a row to delete it. Nothing is saved until you review the changes.'
+            ? 'Double-click a cell to edit it, or a row number to edit the whole row. Nothing is saved until you review the changes.'
             : `${count} unsaved change${count === 1 ? '' : 's'}. Use Review & save to see the exact SQL before anything is written.`}
       </Text>
       <Grid
@@ -307,6 +358,15 @@ export function TableView() {
         onSelectRow={s.setSelected}
         renderEditor={renderEditor}
         onCellActivate={activate}
+        onRowActivate={editRow}
+      />
+      <RowDrawer
+        opened={drawer !== null}
+        row={drawer?.mode === 'edit' ? rows[drawer.row]?.cells : undefined}
+        columns={columns.map((name) => page.columns.find((c) => c.name === name) ?? { name, dataType: '', nullable: true, isPrimaryKey: false, defaultValue: null })}
+        tableName={title}
+        onClose={() => setDrawer(null)}
+        onSave={saveRow}
       />
       <PreviewDialog
         opened={s.preview !== null}

@@ -37,7 +37,7 @@
     "viewsWelcome": [
       {
         "view": "dataStudio.connections",
-        "contents": "No connections yet.\n[Add Connection](command:dataStudio.addConnection)"
+        "contents": "No connections yet.\n[Add Connection](command:dataStudio.addConnection)\nAfter connecting, use **New Query** (the file icon above, or Cmd/Ctrl+Alt+N) to write and run SQL."
       }
     ],
     "commands": [
@@ -79,7 +79,7 @@
       },
       {
         "command": "dataStudio.openTable",
-        "title": "Open Table",
+        "title": "Open Table Data",
         "category": "Data Studio",
         "icon": "$(table)"
       },
@@ -115,6 +115,23 @@
         "command": "dataStudio.runRange",
         "title": "Run Statement",
         "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.selectTop",
+        "title": "Select Top 100 Rows",
+        "category": "Data Studio",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dataStudio.showDefinition",
+        "title": "Show Definition",
+        "category": "Data Studio",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "dataStudio.copyName",
+        "title": "Copy Name",
+        "category": "Data Studio"
       }
     ],
     "keybindings": [
@@ -123,58 +140,108 @@
         "key": "ctrl+enter",
         "mac": "cmd+enter",
         "when": "editorLangId == sql"
+      },
+      {
+        "command": "dataStudio.newQuery",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n"
       }
     ],
     "menus": {
       "view/title": [
         {
+          "command": "dataStudio.newQuery",
+          "when": "view == dataStudio.connections",
+          "group": "navigation@1"
+        },
+        {
           "command": "dataStudio.addConnection",
           "when": "view == dataStudio.connections",
-          "group": "navigation"
+          "group": "navigation@2"
         },
         {
           "command": "dataStudio.refresh",
           "when": "view == dataStudio.connections",
-          "group": "navigation"
+          "group": "navigation@3"
+        },
+        {
+          "command": "dataStudio.showLogs",
+          "when": "view == dataStudio.connections",
+          "group": "9_logs"
         }
       ],
       "view/item/context": [
         {
           "command": "dataStudio.newQuery",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
-          "group": "inline"
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection|database|schema|table)/",
+          "group": "inline@1"
         },
         {
-          "command": "dataStudio.connect",
-          "when": "view == dataStudio.connections && viewItem == connection.disconnected",
-          "group": "1_conn"
+          "command": "dataStudio.newQuery",
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection|database|schema|table)/",
+          "group": "1_query@1"
         },
         {
-          "command": "dataStudio.disconnect",
-          "when": "view == dataStudio.connections && viewItem == connection.connected",
-          "group": "1_conn"
-        },
-        {
-          "command": "dataStudio.editConnection",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
-          "group": "2_manage"
-        },
-        {
-          "command": "dataStudio.removeConnection",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
-          "group": "2_manage"
+          "command": "dataStudio.selectTop",
+          "when": "view == dataStudio.connections && viewItem == table",
+          "group": "1_query@2"
         },
         {
           "command": "dataStudio.openTable",
           "when": "view == dataStudio.connections && viewItem == table",
+          "group": "inline@2"
+        },
+        {
+          "command": "dataStudio.openTable",
+          "when": "view == dataStudio.connections && viewItem == table",
+          "group": "1_query@3"
+        },
+        {
+          "command": "dataStudio.showDefinition",
+          "when": "view == dataStudio.connections && viewItem == object.withDefinition",
           "group": "inline"
+        },
+        {
+          "command": "dataStudio.showDefinition",
+          "when": "view == dataStudio.connections && viewItem == object.withDefinition",
+          "group": "1_query"
+        },
+        {
+          "command": "dataStudio.connect",
+          "when": "view == dataStudio.connections && viewItem == connection.disconnected",
+          "group": "2_conn"
+        },
+        {
+          "command": "dataStudio.disconnect",
+          "when": "view == dataStudio.connections && viewItem == connection.connected",
+          "group": "2_conn"
+        },
+        {
+          "command": "dataStudio.editConnection",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
+          "group": "3_manage"
+        },
+        {
+          "command": "dataStudio.removeConnection",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
+          "group": "3_manage"
+        },
+        {
+          "command": "dataStudio.copyName",
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection|database|schema|table|object)/",
+          "group": "9_copy"
         }
       ],
       "editor/title": [
         {
           "command": "dataStudio.runQuery",
           "when": "editorLangId == sql",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "dataStudio.newQuery",
+          "when": "editorLangId == sql",
+          "group": "navigation@2"
         }
       ],
       "commandPalette": [
@@ -200,6 +267,18 @@
         },
         {
           "command": "dataStudio.runRange",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.selectTop",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.showDefinition",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.copyName",
           "when": "false"
         }
       ]
@@ -243,6 +322,7 @@
   },
   "devDependencies": {
     "@mantine/core": "^9.9.0",
+    "@mantine/dates": "^9.9.0",
     "@mantine/form": "^9.9.0",
     "@mantine/hooks": "^9.9.0",
     "@mantine/notifications": "^9.9.0",
@@ -257,7 +337,9 @@
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
+    "dayjs": "^1.11.23",
     "esbuild": "^0.28.2",
+    "get-nonce": "^1.0.1",
     "mocha": "^12.0.3",
     "mysql2": "^3.26.6",
     "pg": "^8.23.1",

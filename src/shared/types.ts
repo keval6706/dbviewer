@@ -14,6 +14,10 @@ export interface ColumnInfo {
   readonly nullable: boolean;
   readonly isPrimaryKey: boolean;
   readonly defaultValue: string | null;
+  /** Allowed values of an enum (or MySQL SET) column, in order. */
+  readonly enumValues?: readonly string[];
+  /** MySQL SET: several of the enum values, comma separated. */
+  readonly multiValue?: boolean;
 }
 
 /** Identifies a table. `schema` is the Postgres schema, MySQL database, or SQLite "main". */

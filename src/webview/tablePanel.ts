@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { DatabaseAdapter } from '../adapters/types';
+import type { DatabaseAdapter, TableKind } from '../adapters/types';
 import { isBinaryType, isComparableType } from '../adapters/values';
 import type { ConnectionManager } from '../connections/manager';
 import { exportResult } from '../export/exporter';
@@ -12,15 +12,23 @@ import { errorMessage } from '../util/errors';
 import { log } from '../util/log';
 import { bindPanel, renderHtml, webviewOptions } from './html';
 
-interface TableTarget {
+export interface TableTarget {
   readonly connectionId: string;
+  /** PostgreSQL database; undefined means the connection's default. */
+  readonly database?: string;
   readonly table: TableRef;
-  readonly kind: 'table' | 'view';
+  readonly kind: TableKind;
 }
 
+const READ_ONLY_KINDS: Readonly<Record<Exclude<TableKind, 'table'>, string>> = {
+  view: 'Views are read-only.',
+  materializedView: 'Materialized views are read-only; refresh them with REFRESH MATERIALIZED VIEW.',
+  foreignTable: 'Foreign tables are read-only here.',
+};
+
 function readOnlyReason(target: TableTarget, columns: readonly ColumnInfo[]): string | null {
-  if (target.kind === 'view') {
-    return 'Views are read-only.';
+  if (target.kind !== 'table') {
+    return READ_ONLY_KINDS[target.kind];
   }
   const keys = columns.filter((c) => c.isPrimaryKey);
   if (keys.length === 0) {
@@ -53,7 +61,7 @@ export class TablePanel {
   private readonly post: ReturnType<typeof bindPanel>['post'];
 
   static show(extensionUri: vscode.Uri, manager: ConnectionManager, target: TableTarget): void {
-    const key = `${target.connectionId}|${target.table.schema}|${target.table.name}`;
+    const key = `${target.connectionId}|${target.database ?? ''}|${target.table.schema}|${target.table.name}`;
     const existing = TablePanel.open.get(key);
     if (existing) {
       existing.panel.reveal();
@@ -61,7 +69,7 @@ export class TablePanel {
     }
     const panel = vscode.window.createWebviewPanel(
       'dataStudio.table',
-      target.table.name,
+      target.database ? `${target.table.name} (${target.database})` : target.table.name,
       vscode.ViewColumn.Active,
       webviewOptions(extensionUri),
     );
@@ -97,6 +105,13 @@ export class TablePanel {
         return this.apply(message.edits);
       case 'export':
         return this.export(message.format);
+      case 'openQuery':
+        await vscode.commands.executeCommand('dataStudio.newQuery', {
+          connectionId: this.target.connectionId,
+          database: this.target.database,
+          table: this.target.table,
+        });
+        return undefined;
       default:
         return undefined;
     }
@@ -110,7 +125,7 @@ export class TablePanel {
   }
 
   private adapter(): Promise<DatabaseAdapter> {
-    return this.manager.adapter(this.target.connectionId);
+    return this.manager.adapter(this.target.connectionId, this.target.database);
   }
 
   /** Primary-key columns, used as an ORDER BY tiebreaker so paging is stable. */

@@ -1,7 +1,17 @@
 import type { Connection as CoreConnection } from 'mysql2';
 import mysql, { type FieldPacket, type ResultSetHeader } from 'mysql2/promise';
 import type { CellValue, ColumnInfo, QueryResult, SqlStatement, TableRef } from '../shared/types';
-import type { DatabaseAdapter, NetworkTarget, QueryOptions, TableInfo } from './types';
+import type {
+  ConstraintInfo,
+  DatabaseAdapter,
+  ForeignKeyInfo,
+  IndexInfo,
+  NetworkTarget,
+  QueryOptions,
+  SchemaObjects,
+  TableInfo,
+  TriggerInfo,
+} from './types';
 import { QueryControl } from './queryControl';
 import { toCellRow } from './values';
 import { rowMissingError } from '../sql/dialect';
@@ -88,7 +98,7 @@ export class MysqlAdapter implements DatabaseAdapter {
   async listColumns(table: TableRef): Promise<ColumnInfo[]> {
     const [rows] = await this.connection().query<mysql.RowDataPacket[]>(
       `SELECT COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable,
-              COLUMN_DEFAULT AS dflt, COLUMN_KEY AS col_key
+              COLUMN_DEFAULT AS dflt, COLUMN_KEY AS col_key, EXTRA AS extra
        FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
        ORDER BY ORDINAL_POSITION`,
@@ -99,7 +109,115 @@ export class MysqlAdapter implements DatabaseAdapter {
       dataType: String(r.type),
       nullable: String(r.nullable).toUpperCase() === 'YES',
       isPrimaryKey: String(r.col_key).toUpperCase() === 'PRI',
-      defaultValue: r.dflt === null ? null : String(r.dflt),
+      // auto_increment and generated columns are filled in by the server, so treat them as having a default.
+      defaultValue: r.dflt !== null ? String(r.dflt) : /auto_increment|generated/i.test(String(r.extra ?? '')) ? String(r.extra) : null,
+      ...enumValuesOf(String(r.type)),
+    }));
+  }
+
+  listDatabases(): Promise<string[]> {
+    return this.listSchemas();
+  }
+
+  async listSchemaObjects(schema: string): Promise<SchemaObjects> {
+    const [rows] = await this.connection().query<mysql.RowDataPacket[]>(
+      `SELECT ROUTINE_NAME AS name, ROUTINE_TYPE AS type, DTD_IDENTIFIER AS returns
+       FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? ORDER BY ROUTINE_NAME`,
+      [schema],
+    );
+    return {
+      routines: rows.map((r) => ({
+        name: String(r.name),
+        kind: String(r.type).toUpperCase() === 'PROCEDURE' ? 'procedure' : 'function',
+        signature: '',
+        returns: r.returns === null ? '' : String(r.returns),
+      })),
+      sequences: [],
+      types: [],
+    };
+  }
+
+  async listIndexes(table: TableRef): Promise<IndexInfo[]> {
+    const [rows] = await this.connection().query<mysql.RowDataPacket[]>(
+      `SELECT INDEX_NAME AS name, NON_UNIQUE AS non_unique, INDEX_TYPE AS method,
+              COALESCE(COLUMN_NAME, EXPRESSION) AS col
+       FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
+       ORDER BY INDEX_NAME = 'PRIMARY' DESC, INDEX_NAME, SEQ_IN_INDEX`,
+      [table.schema, table.name],
+    );
+    const byName = new Map<string, { unique: boolean; method: string; columns: string[] }>();
+    for (const r of rows) {
+      const name = String(r.name);
+      const entry = byName.get(name) ?? { unique: Number(r.non_unique) === 0, method: String(r.method ?? '').toLowerCase(), columns: [] };
+      entry.columns.push(String(r.col));
+      byName.set(name, entry);
+    }
+    return [...byName].map(([name, e]) => ({
+      name,
+      columns: e.columns,
+      unique: e.unique,
+      primary: name === 'PRIMARY',
+      method: e.method,
+      definition: `${name === 'PRIMARY' ? 'PRIMARY KEY' : `${e.unique ? 'UNIQUE ' : ''}INDEX ${name}`} USING ${e.method.toUpperCase()} (${e.columns.join(', ')})`,
+    }));
+  }
+
+  async listForeignKeys(table: TableRef): Promise<ForeignKeyInfo[]> {
+    const [rows] = await this.connection().query<mysql.RowDataPacket[]>(
+      `SELECT k.CONSTRAINT_NAME AS name, k.COLUMN_NAME AS col, k.REFERENCED_TABLE_SCHEMA AS ref_schema,
+              k.REFERENCED_TABLE_NAME AS ref_table, k.REFERENCED_COLUMN_NAME AS ref_col,
+              r.UPDATE_RULE AS upd, r.DELETE_RULE AS del
+       FROM information_schema.KEY_COLUMN_USAGE k
+       JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+         ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+       WHERE k.TABLE_SCHEMA = ? AND k.TABLE_NAME = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL
+       ORDER BY k.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+      [table.schema, table.name],
+    );
+    const byName = new Map<string, { columns: string[]; refColumns: string[]; refSchema: string; refTable: string; upd: string; del: string }>();
+    for (const r of rows) {
+      const name = String(r.name);
+      const entry = byName.get(name) ?? {
+        columns: [], refColumns: [], refSchema: String(r.ref_schema), refTable: String(r.ref_table), upd: String(r.upd), del: String(r.del),
+      };
+      entry.columns.push(String(r.col));
+      entry.refColumns.push(String(r.ref_col));
+      byName.set(name, entry);
+    }
+    return [...byName].map(([name, e]) => ({
+      name, columns: e.columns, refSchema: e.refSchema, refTable: e.refTable, refColumns: e.refColumns, onUpdate: e.upd, onDelete: e.del,
+    }));
+  }
+
+  async listConstraints(table: TableRef): Promise<ConstraintInfo[]> {
+    // CHECK constraints exist from MySQL 8.0.16; older servers have no such table, so report none.
+    const [rows] = await this.connection()
+      .query<mysql.RowDataPacket[]>(
+        `SELECT t.CONSTRAINT_NAME AS name, c.CHECK_CLAUSE AS clause
+         FROM information_schema.TABLE_CONSTRAINTS t
+         JOIN information_schema.CHECK_CONSTRAINTS c
+           ON c.CONSTRAINT_SCHEMA = t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME = t.CONSTRAINT_NAME
+         WHERE t.TABLE_SCHEMA = ? AND t.TABLE_NAME = ? AND t.CONSTRAINT_TYPE = 'CHECK'
+         ORDER BY t.CONSTRAINT_NAME`,
+        [table.schema, table.name],
+      )
+      .catch(() => [[] as mysql.RowDataPacket[]] as const);
+    return rows.map((r) => ({ name: String(r.name), type: 'check' as const, definition: `CHECK (${String(r.clause)})` }));
+  }
+
+  async listTriggers(table: TableRef): Promise<TriggerInfo[]> {
+    const [rows] = await this.connection().query<mysql.RowDataPacket[]>(
+      `SELECT TRIGGER_NAME AS name, ACTION_TIMING AS timing, EVENT_MANIPULATION AS event, ACTION_STATEMENT AS body
+       FROM information_schema.TRIGGERS
+       WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ?
+       ORDER BY TRIGGER_NAME`,
+      [table.schema, table.name],
+    );
+    return rows.map((r) => ({
+      name: String(r.name),
+      when: `${String(r.timing)} ${String(r.event)}`,
+      definition: `CREATE TRIGGER ${String(r.name)} ${String(r.timing)} ${String(r.event)} ON ${table.name} FOR EACH ROW ${String(r.body)}`,
     }));
   }
 
@@ -224,4 +342,14 @@ function explainConnectError(error: unknown): Error {
     );
   }
   return error instanceof Error ? error : new Error(message);
+}
+
+/** "enum('a','it''s')" -> { enumValues: ['a', "it's"] }; SET columns are marked so the editor allows several. */
+export function enumValuesOf(columnType: string): { enumValues?: string[]; multiValue?: boolean } {
+  const match = /^(enum|set)\((.*)\)$/is.exec(columnType.trim());
+  if (!match) {
+    return {};
+  }
+  const values = [...match[2].matchAll(/'((?:[^'\\]|''|\\.)*)'/g)].map((m) => m[1].replace(/''/g, "'").replace(/\\(.)/g, '$1'));
+  return match[1].toLowerCase() === 'set' ? { enumValues: values, multiValue: true } : { enumValues: values };
 }

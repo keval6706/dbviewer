@@ -65,7 +65,7 @@ export class QueryRunner {
 
     const results: QueryResult[] = [];
     try {
-      const adapter = await this.manager.adapter(connectionId);
+      const adapter = await this.manager.adapter(connectionId, this.editors.database(editor.document));
       // Statements run one at a time so each gets its own result tab and errors point at one statement.
       for (const sql of statements) {
         log.trace(`Running on "${config.name}": ${sql}`);

@@ -94,8 +94,22 @@ body {
 .header-label:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .resizer { position: absolute; right: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
 .resizer:hover { background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder)); }
-/* The editor may be wider than its column, so it floats over the cells to its right. */
-.cell.editing { overflow: visible; position: relative; z-index: 4; padding: 0; }
+/* The cell being edited keeps showing its value; the editor floats in a popover below it. */
+.cell.editing { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.cell-editing-anchor { display: block; overflow: hidden; text-overflow: ellipsis; }
+.value-input-label { font-size: var(--mantine-font-size-sm); font-weight: 500; margin-bottom: 4px; }
+.value-input-error { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-error); margin-top: 4px; }
+.mantine-Popover-dropdown,
+.mantine-Combobox-dropdown,
+.mantine-Drawer-content,
+.mantine-Drawer-header {
+  background: var(--vscode-editorWidget-background);
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+  border-color: var(--vscode-editorWidget-border, var(--vscode-panel-border));
+}
+.mantine-Combobox-option[data-combobox-selected],
+.mantine-Combobox-option:hover { background: var(--vscode-list-hoverBackground); }
+.drawer-actions { position: sticky; bottom: 0; background: var(--vscode-editorWidget-background); }
 .cell-editor {
   display: flex; gap: 2px; height: 100%; align-items: center;
   min-width: max(100%, 260px); padding: 0 2px;

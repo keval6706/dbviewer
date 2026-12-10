@@ -66,6 +66,7 @@ export type HostMessage =
 export type WebviewMessage =
   | { readonly type: 'ready' }
   | { readonly type: 'cancelQuery' }
+  | { readonly type: 'openQuery' }
   | { readonly type: 'loadPage'; readonly offset: number; readonly sort: SortState | null }
   | { readonly type: 'previewEdits'; readonly edits: readonly RowEdit[] }
   | { readonly type: 'applyEdits'; readonly edits: readonly RowEdit[] }

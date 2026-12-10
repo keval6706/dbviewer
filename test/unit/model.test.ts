@@ -23,9 +23,9 @@ describe('validateConnection', () => {
     }
   });
 
-  it('allows MySQL without a default database but not Postgres', () => {
+  it('allows MySQL and Postgres without a default database', () => {
     expect(validateConnection({ ...base, dialect: 'mysql', database: '' }).ok).toBe(true);
-    expect(validateConnection({ ...base, database: '' }).ok).toBe(false);
+    expect(validateConnection({ ...base, database: '' }).ok).toBe(true);
   });
 
   it('requires only a file for SQLite', () => {

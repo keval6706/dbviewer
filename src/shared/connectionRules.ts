@@ -78,7 +78,8 @@ export function validateConnectionForm(v: ConnectionFormValues): FieldErrors {
   add('host', hostIssue(v.host, 'Host'));
   add('port', portIssue(v.port));
   add('user', required(v.user, 'User'));
-  add('database', v.dialect === 'postgres' ? required(v.database, 'Database') : optionalMax(v.database, 'Database'));
+  // Optional for every dialect: Data Studio lists all databases on the server.
+  add('database', optionalMax(v.database, 'Database'));
   add('password', optionalMax(v.password, 'Password', 1024));
 
   if (v.useSsh) {

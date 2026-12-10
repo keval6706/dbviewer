@@ -86,7 +86,7 @@ function defineTests(): void {
     test('opens a table without errors', async () => {
       await vscode.commands.executeCommand('dataStudio.openTable', {
         type: 'table',
-        connectionId,
+        scope: { connectionId },
         table: { schema: 'main', name: 'people' },
         kind: 'table',
       });
@@ -96,6 +96,43 @@ function defineTests(): void {
         await new Promise((r) => setTimeout(r, 100));
       }
       assert.ok(findTab(), 'table tab is open');
+    });
+
+    test('shows tables, indexes and other objects in the tree', async () => {
+      const { explorer, store } = await api();
+      const check = new SqliteAdapter({ filePath, wasmPath: join(__dirname, '..', 'dist', 'sql-wasm.wasm') });
+      await check.connect();
+      await check.query('CREATE INDEX people_name ON people (name)', [], { maxRows: 1 });
+      await check.close();
+      await (await api()).manager.disconnect(connectionId);
+
+      const config = store.get(connectionId);
+      assert.ok(config);
+      const top = await explorer.getChildren({ type: 'connection', config });
+      const tablesFolder = top.find((n) => n.type === 'folder' && n.label.startsWith('Tables'));
+      assert.ok(tablesFolder && tablesFolder.type === 'folder', 'has a Tables folder');
+      assert.equal(tablesFolder.label, 'Tables (1)');
+      const [people] = await explorer.getChildren(tablesFolder);
+      const folders = await explorer.getChildren(people);
+      const labels = folders.map((f) => (f.type === 'folder' ? f.label : ''));
+      assert.deepEqual(labels.slice(0, 3), ['Columns (2)', 'Indexes (1)', 'Foreign Keys (0)']);
+      const indexes = await explorer.getChildren(folders[1]);
+      assert.equal(indexes[0].type === 'leaf' && indexes[0].label, 'people_name');
+    });
+
+    test('opens a query editor for a table, bound to its connection', async () => {
+      const { editors } = await api();
+      await vscode.commands.executeCommand('dataStudio.newQuery', {
+        type: 'table',
+        scope: { connectionId },
+        table: { schema: 'main', name: 'people' },
+        kind: 'table',
+      });
+      const editor = vscode.window.activeTextEditor;
+      assert.ok(editor, 'an editor is open');
+      assert.equal(editor.document.languageId, 'sql');
+      assert.match(editor.document.getText(), /SELECT \*\s+FROM "people"\s+LIMIT 100;/);
+      assert.equal(editors.get(editor.document), connectionId);
     });
 
     test('removes the connection and its secrets', async () => {
