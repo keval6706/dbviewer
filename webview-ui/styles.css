@@ -166,3 +166,15 @@ body.vscode-light .json-inline .j-null, body.vscode-high-contrast-light .json-in
 /* Foreign key cells link to the referenced row. */
 .cell.link { position: relative; text-decoration: underline dotted var(--vscode-textLink-foreground); text-underline-offset: 3px; }
 .filter-bar { border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; }
+
+/* Inputs in toolbars match the compact buttons beside them (26px), instead of Mantine's 30px "xs" size. */
+.toolbar .mantine-Input-input,
+.filter-bar .mantine-Input-input {
+  height: 26px;
+  min-height: 26px;
+  line-height: 24px;
+}
+.toolbar .mantine-Input-section,
+.filter-bar .mantine-Input-section {
+  height: 26px;
+}
