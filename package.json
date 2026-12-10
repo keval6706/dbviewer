@@ -238,7 +238,8 @@
     "test": "vitest run test/unit",
     "test:integration": "vitest run test/integration",
     "package": "npm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies --skip-license --allow-missing-repository",
-    "test:e2e": "node esbuild.mjs && node test/e2e/runTest.mjs"
+    "test:e2e": "node esbuild.mjs && node test/e2e/runTest.mjs",
+    "test:e2e:installed": "npm run package && node test/e2e/runInstalled.mjs"
   },
   "devDependencies": {
     "@mantine/core": "^9.9.0",
