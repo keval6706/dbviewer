@@ -6,8 +6,11 @@ Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** database
 
 - **Connections sidebar**: connection → schema/database → tables and views → columns (primary keys marked).
 - **SQL editor**: a **Run** link above every statement, `Cmd/Ctrl+Enter` to run the selection or the statement under the cursor, and a Run button in the editor title bar for the whole file. Each SQL file remembers its connection, shown in the status bar (click it to switch).
-- **Results grid**: virtualized, so large results stay fast. Multi-statement scripts get one tab per statement.
-- **Table editor**: paging, sorting by column, inline cell edits, new rows and deletes. Every change is shown as SQL for review, then applied **in one transaction**: if one statement fails, nothing is saved. If a row you edited or deleted was deleted by someone else meanwhile, the save is rolled back and you are told to reload. Editing needs a primary key; views and keyless tables are read-only. Clearing a number, date or boolean cell sets it to NULL.
+- **Results grid**: virtualized, so large results stay fast. Multi-statement scripts get one tab per statement. A running query shows its elapsed time and a **Cancel** button.
+- **Large results and slow queries**: PostgreSQL and MySQL rows are streamed. Once `maxQueryRows` rows have arrived, the statement is stopped on the server, so a huge `SELECT` cannot exhaust memory. Statements running longer than `queryTimeoutSeconds` are cancelled on the server, and the connection stays usable.
+- **Table editor**: paging, sorting by column, inline cell edits, new rows and deletes. Every change is shown as SQL for review, then applied **in one transaction**: if one statement fails, nothing is saved. If someone else changed a value you edited, or deleted a row you edited or deleted, after you loaded it, the save is rolled back and you can reload. Editing needs a primary key; views and keyless tables are read-only. Clearing a number, date or boolean cell sets it to NULL.
+- **Connection form**: every field is checked as you save or test: required fields, host names (rejects `postgres://…` URLs and `user@host`), ports 1–65535, full file paths, and duplicate names. The extension host checks the same rules again, so a bad message from the webview never reaches the database driver. **Test connection** reports the server version and how long connecting took.
+- **Logs**: *Data Studio: Show Logs* opens a log in the Output panel with connects, disconnects, reconnects, query timings and failures. SQL text is logged only at Trace level, because it can contain personal data. Secrets are never logged.
 - **SSH tunnels**: password or private-key auth (with passphrase). The first connection asks you to confirm the server's key fingerprint; a changed key shows a warning before any credentials are sent. The tunnel listens on 127.0.0.1 only.
 - **TLS**: server certificates are verified by default; you can turn that off per connection for self-signed certificates.
 - **Dropped connections** (server restart, network blip) reconnect automatically on the next action.
@@ -29,14 +32,17 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | Setting | Default | Meaning |
 |---|---|---|
 | `dataStudio.pageSize` | 200 | Rows per page in the table editor |
-| `dataStudio.maxQueryRows` | 10000 | Rows kept from one query result or table export |
+| `dataStudio.maxQueryRows` | 10000 | Rows kept from one query result or table export; PostgreSQL and MySQL stop the query on the server after this many |
+| `dataStudio.queryTimeoutSeconds` | 300 | Cancel PostgreSQL and MySQL statements that run longer than this; `0` turns it off |
 
 ## Known limits
 
 - SQLite runs through sql.js (WebAssembly), so the whole file is loaded into memory; it suits files up to a few hundred MB. If another program changes the file while it is open, Data Studio refuses to overwrite it and reloads the file instead.
-- Postgres and MySQL query results are fetched in full and then trimmed to `maxQueryRows`; add a `LIMIT` to very large ad-hoc queries. (Table browsing always pages with `LIMIT`.)
-- Each connection runs one operation at a time, so a long query delays other tabs on the same connection.
-- Concurrent edits to the same row are not merged: saving overwrites the other person's change unless they deleted the row.
+- SQLite statements run inside the extension and cannot be cancelled or timed out.
+- Each connection runs one operation at a time, so a long query delays other tabs on the same connection. Cancel it from the results tab.
+- The concurrent-change check compares the loaded values of the cells you changed. Only columns whose values compare exactly are checked: integers, exact decimals, text, UUIDs, booleans, enums and date/time types. Other columns are skipped, such as floating-point, JSON, arrays, interval, bit, geometry, binary and custom types. Edits to them are applied as long as the row still exists.
+- Cancelling uses a short second connection (`pg_cancel_backend` / `KILL QUERY`) with the same user, so it needs the right to open one more connection.
+- MySQL 8 logins with `caching_sha2_password` need TLS until the server has cached the password; Data Studio explains this when it happens instead of sending the password insecurely.
 - Binary columns are shown as hex previews and cannot be edited.
 
 ## Development
@@ -73,5 +79,8 @@ src/ssh/          SSH tunnel
 src/webview/      host side of the table, results and connection panels
 src/query/        running SQL, code lenses, per-file connection
 src/completion/   autocomplete
-webview-ui/       React UI for the panels
+src/shared/       types, webview protocol, connection-form rules (shared by host and webview)
+webview-ui/       React + Mantine UI for the panels; colors follow the active VS Code theme
 ```
+
+The webview runs under a strict Content Security Policy: scripts and Mantine's style tags need the page's nonce, and nothing may use `eval`. Check new UI libraries against it.

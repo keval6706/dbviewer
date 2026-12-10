@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import type { DatabaseAdapter } from '../adapters/types';
 import type { HostKeyVerifier } from '../ssh/tunnel';
-import type { ConnectionConfig } from './model';
+import { log } from '../util/log';
+import { describeConnection, type ConnectionConfig } from './model';
 import { openSession, type Session } from './session';
 import type { ConnectionStore } from './store';
 
@@ -36,6 +37,7 @@ export class ConnectionManager implements vscode.Disposable {
     }
     if (existing) {
       // The connection dropped: close its tunnel and connect again.
+      log.warn(`Connection "${this.store.get(id)?.name ?? id}" dropped; reconnecting`);
       this.sessions.delete(id);
       await existing.close().catch(() => undefined);
     }
@@ -52,7 +54,8 @@ export class ConnectionManager implements vscode.Disposable {
     const session = this.sessions.get(id);
     this.sessions.delete(id);
     if (session) {
-      await session.close().catch(() => undefined);
+      log.info(`Disconnected from "${this.store.get(id)?.name ?? id}"`);
+      await session.close().catch((error: unknown) => log.warn(`Closing "${id}" failed: ${String(error)}`));
     }
     this.changed.fire(id);
   }
@@ -80,10 +83,17 @@ export class ConnectionManager implements vscode.Disposable {
     const generation = this.generation(id);
     const config = this.config(id);
     const secrets = await this.store.getSecrets(id);
-    const session = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Window, title: `Connecting to ${config.name}…` },
-      () => openSession(config, secrets, { wasmPath: this.wasmPath, verifyHost: this.verifyHost }),
-    );
+    const started = Date.now();
+    log.info(`Connecting to "${config.name}" (${describeConnection(config)})`);
+    const session = await Promise.resolve(
+      vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Connecting to ${config.name}…` }, () =>
+        openSession(config, secrets, { wasmPath: this.wasmPath, verifyHost: this.verifyHost }),
+      ),
+    ).catch((error: unknown) => {
+      log.error(`Connecting to "${config.name}" failed`, error);
+      throw error;
+    });
+    log.info(`Connected to "${config.name}" in ${Date.now() - started} ms`);
     if (this.disposed || this.generation(id) !== generation || !this.store.get(id)) {
       await session.close().catch(() => undefined);
       throw new Error(`The connection "${config.name}" was closed or changed while connecting. Try again.`);

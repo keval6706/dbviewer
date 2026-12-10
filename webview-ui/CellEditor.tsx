@@ -1,3 +1,4 @@
+import { Button } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import type { CellValue } from '../src/shared/types';
 import { formatCell } from './Grid';
@@ -28,8 +29,13 @@ export function CellEditor({ value, nullable, onCommit, onCancel, allowDefault }
         aria-label="Cell value"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') onCommit(text);
-          if (e.key === 'Escape') onCancel();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onCommit(text);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+          }
         }}
         onBlur={(e) => {
           // Keep editing when focus moves to this editor's own buttons.
@@ -39,14 +45,14 @@ export function CellEditor({ value, nullable, onCommit, onCancel, allowDefault }
         }}
       />
       {nullable && (
-        <button className="mini" title="Set to NULL" onMouseDown={(e) => e.preventDefault()} onClick={() => onCommit(null)}>
+        <Button size="compact-xs" variant="default" title="Set to NULL" onMouseDown={(e) => e.preventDefault()} onClick={() => onCommit(null)}>
           NULL
-        </button>
+        </Button>
       )}
       {allowDefault && (
-        <button className="mini" title="Use the column default" onMouseDown={(e) => e.preventDefault()} onClick={() => onCommit(undefined)}>
+        <Button size="compact-xs" variant="default" title="Use the column default" onMouseDown={(e) => e.preventDefault()} onClick={() => onCommit(undefined)}>
           DEFAULT
-        </button>
+        </Button>
       )}
     </span>
   );

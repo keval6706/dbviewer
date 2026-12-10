@@ -10,6 +10,9 @@ export class ResultsPanel {
   private results: readonly QueryResult[] = [];
   private lastMessage: HostMessage | undefined;
   private ready = false;
+  /** Cancels the run in progress, if any. */
+  private controller: AbortController | undefined;
+  private disposed = false;
   private readonly post: ReturnType<typeof bindPanel>['post'];
 
   static for(extensionUri: vscode.Uri, documentUri: vscode.Uri, title: string): ResultsPanel {
@@ -39,8 +42,25 @@ export class ResultsPanel {
   ) {
     const binding = bindPanel(panel, (message) => this.handle(message));
     this.post = binding.post;
-    panel.onDidDispose(() => binding.disposable.dispose());
+    panel.onDidDispose(() => {
+      // Closing the results tab stops whatever is still running for it.
+      this.disposed = true;
+      this.controller?.abort();
+      binding.disposable.dispose();
+    });
     panel.webview.html = renderHtml(panel.webview, extensionUri, 'results');
+  }
+
+  /** Starts a new run: any earlier run still in progress is cancelled first. */
+  startRun(): AbortSignal {
+    this.controller?.abort();
+    this.controller = new AbortController();
+    return this.controller.signal;
+  }
+
+  /** False once a newer run started or the tab closed; that run's results must not be shown. */
+  isCurrent(signal: AbortSignal): boolean {
+    return !this.disposed && this.controller?.signal === signal;
   }
 
   running(): void {
@@ -54,6 +74,9 @@ export class ResultsPanel {
 
   /** Messages sent before the webview loads are replayed once it reports ready. */
   private send(message: HostMessage): void {
+    if (this.disposed) {
+      return;
+    }
     this.lastMessage = message;
     if (this.ready) {
       this.post(message);
@@ -66,6 +89,10 @@ export class ResultsPanel {
       if (this.lastMessage) {
         this.post(this.lastMessage);
       }
+      return;
+    }
+    if (message.type === 'cancelQuery') {
+      this.controller?.abort();
       return;
     }
     if (message.type === 'export') {

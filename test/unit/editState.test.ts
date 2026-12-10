@@ -37,7 +37,7 @@ describe('edit state', () => {
     state = setInsertCell(state, 0, 'name', 'Cy');
     expect(toRowEdits(state, rows, columns, ['id'])).toEqual([
       { kind: 'delete', key: { id: 1 } },
-      { kind: 'update', key: { id: 2 }, changes: { score: 5 } },
+      { kind: 'update', key: { id: 2 }, changes: { score: 5 }, expected: { score: rows[1][2] } },
       { kind: 'insert', values: { name: 'Cy' } },
     ]);
     expect(pendingCount(state)).toBe(3);

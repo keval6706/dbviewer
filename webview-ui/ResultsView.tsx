@@ -1,64 +1,141 @@
-import { useState } from 'react';
+import { Alert, Badge, Box, Button, Group, Loader, Stack, Tabs, Text } from '@mantine/core';
+import { useInterval } from '@mantine/hooks';
+import { IconAlertCircle, IconCircleCheck, IconPlayerStop, IconTable } from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
 import type { HostMessage } from '../src/shared/protocol';
+import { ExportMenu } from './ExportMenu';
 import { Grid } from './Grid';
 import { post, useHostMessages } from './vscode';
 
 type ResultsMessage = Extract<HostMessage, { type: 'queryResults' }>;
+type Result = ResultsMessage['results'][number];
 
-function summary(result: ResultsMessage['results'][number]): string {
-  const time = `${result.durationMs.toFixed(0)} ms`;
+function formatDuration(ms: number): string {
+  return ms < 1000 ? `${ms.toFixed(0)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
+}
+
+function summary(result: Result): string {
+  const time = formatDuration(result.durationMs);
   if (result.columns.length === 0) {
-    return result.affectedRows === null ? `Done in ${time}` : `${result.affectedRows} row(s) affected in ${time}`;
+    return result.affectedRows === null ? `Done in ${time}` : `${result.affectedRows.toLocaleString()} row(s) affected in ${time}`;
   }
-  const more = result.truncated ? ' (truncated; raise dataStudio.maxQueryRows to keep more)' : '';
-  return `${result.rows.length} row(s) in ${time}${more}`;
+  return `${result.rows.length.toLocaleString()} row(s) in ${time}`;
+}
+
+/** Seconds since the current run started, updated while it runs. */
+function useElapsed(running: boolean): number {
+  const [started, setStarted] = useState(0);
+  const [now, setNow] = useState(0);
+  const interval = useInterval(() => setNow(Date.now()), 250);
+  useEffect(() => {
+    if (running) {
+      const t = Date.now();
+      setStarted(t);
+      setNow(t);
+      interval.start();
+    } else {
+      interval.stop();
+    }
+    return interval.stop;
+  }, [running]);
+  return running ? Math.max(0, now - started) : 0;
 }
 
 export function ResultsView() {
   const [state, setState] = useState<ResultsMessage | null>(null);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState('0');
+  const [cancelling, setCancelling] = useState(false);
+  const elapsed = useElapsed(Boolean(state?.running));
 
   useHostMessages((message) => {
-    if (message.type === 'queryResults') {
-      setState(message);
-      if (!message.running) {
-        // Show the last result that returned rows, which is usually the one people want.
-        const withRows = message.results.map((r, i) => (r.columns.length ? i : -1)).filter((i) => i >= 0);
-        setActive(withRows.length ? withRows[withRows.length - 1] : Math.max(0, message.results.length - 1));
-      }
+    if (message.type !== 'queryResults') return;
+    setState(message);
+    if (!message.running) {
+      setCancelling(false);
+      // Show the last result that returned rows, which is usually the one people want.
+      const withRows = message.results.map((r, i) => (r.columns.length ? i : -1)).filter((i) => i >= 0);
+      setActive(String(withRows.length ? withRows[withRows.length - 1] : Math.max(0, message.results.length - 1)));
     }
   });
 
   if (!state) {
-    return <div className="empty">Run a query to see results here.</div>;
+    return (
+      <Stack align="center" justify="center" h="100%" gap="xs">
+        <IconTable size={32} stroke={1.2} opacity={0.5} />
+        <Text c="dimmed" size="sm">
+          Run a query to see its results here.
+        </Text>
+      </Stack>
+    );
   }
-  const result = state.results[active];
+
+  const index = Number(active);
+  const result = state.results[index];
+
   return (
-    <div className="layout">
-      <div className="toolbar">
-        {state.running && <span className="badge info">Running…</span>}
-        {state.results.length > 1 && (
-          <div className="tabs" role="tablist">
-            {state.results.map((r, i) => (
-              <button key={i} role="tab" aria-selected={i === active} className={i === active ? 'tab active' : 'tab'} onClick={() => setActive(i)}>
-                {r.columns.length ? `Result ${i + 1}` : `Statement ${i + 1}`}
-              </button>
-            ))}
-          </div>
-        )}
-        <span className="spacer" />
+    <Stack gap={0} h="100%">
+      <Group gap="xs" px="sm" py={6} className="toolbar" wrap="nowrap">
+        {state.running ? (
+          <Group gap={8} wrap="nowrap">
+            <Loader size={14} />
+            <Text size="sm">Running… {formatDuration(elapsed)}</Text>
+            <Button
+              size="compact-sm"
+              variant="default"
+              color="red"
+              leftSection={<IconPlayerStop size={14} />}
+              loading={cancelling}
+              onClick={() => {
+                setCancelling(true);
+                post({ type: 'cancelQuery' });
+              }}
+            >
+              Cancel
+            </Button>
+          </Group>
+        ) : result ? (
+          <Group gap={6} wrap="nowrap">
+            <IconCircleCheck size={16} color="var(--vscode-testing-iconPassed)" />
+            <Text size="sm">{summary(result)}</Text>
+            {result.truncated && (
+              <Badge color="yellow" variant="light" title='Raise "dataStudio.maxQueryRows" to keep more rows'>
+                Limited to {result.rows.length.toLocaleString()} rows
+              </Badge>
+            )}
+          </Group>
+        ) : null}
+        <Box style={{ flex: 1 }} />
         {result && result.columns.length > 0 && (
-          <>
-            <button onClick={() => post({ type: 'export', format: 'csv', resultIndex: active })}>Export CSV</button>
-            <button onClick={() => post({ type: 'export', format: 'json', resultIndex: active })}>Export JSON</button>
-          </>
+          <ExportMenu disabled={state.running} onExport={(format) => post({ type: 'export', format, resultIndex: index })} />
         )}
-      </div>
-      {state.error && <pre className="error-box">{state.error}</pre>}
-      {result && <div className="status">{summary(result)}</div>}
-      {result && result.columns.length > 0 && (
-        <Grid columns={result.columns} rows={result.rows.map((cells, i) => ({ key: String(i), cells }))} />
+      </Group>
+      {state.error && (
+        <Alert color="red" variant="light" radius={0} icon={<IconAlertCircle size={18} />} title="Query failed">
+          <Text size="sm" ff="monospace" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {state.error}
+          </Text>
+        </Alert>
       )}
-    </div>
+      {state.results.length > 1 && (
+        <Tabs value={active} onChange={(v) => v && setActive(v)} variant="default">
+          <Tabs.List px="xs">
+            {state.results.map((r, i) => (
+              <Tabs.Tab key={i} value={String(i)} size="xs">
+                {r.columns.length ? `Result ${i + 1}` : `Statement ${i + 1}`}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </Tabs>
+      )}
+      {result && result.columns.length > 0 ? (
+        <Grid columns={result.columns} rows={result.rows.map((cells, i) => ({ key: String(i), cells }))} />
+      ) : (
+        result && (
+          <Text size="sm" c="dimmed" p="md">
+            This statement returned no rows.
+          </Text>
+        )
+      )}
+    </Stack>
   );
 }

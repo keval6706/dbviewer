@@ -134,7 +134,7 @@ export function Grid(props: GridProps) {
                   <div
                     key={col}
                     role="gridcell"
-                    className={`cell${value === null || isDefault ? ' null' : ''}${changed}`}
+                    className={`cell${value === null || isDefault ? ' null' : ''}${changed}${editor ? ' editing' : ''}`}
                     title={editor ? undefined : text}
                     onDoubleClick={() => props.onCellActivate?.(index, col)}
                   >

@@ -1,6 +1,8 @@
+import type { Connection as CoreConnection } from 'mysql2';
 import mysql, { type FieldPacket, type ResultSetHeader } from 'mysql2/promise';
 import type { CellValue, ColumnInfo, QueryResult, SqlStatement, TableRef } from '../shared/types';
 import type { DatabaseAdapter, NetworkTarget, QueryOptions, TableInfo } from './types';
+import { QueryControl } from './queryControl';
 import { toCellRow } from './values';
 import { rowMissingError } from '../sql/dialect';
 
@@ -41,6 +43,8 @@ export class MysqlAdapter implements DatabaseAdapter {
       decimalNumbers: false,
       multipleStatements: false,
       connectTimeout: 15_000,
+    }).catch((error: unknown) => {
+      throw explainConnectError(error);
     });
     const markDead = () => {
       if (this.connectionHandle === connection) {
@@ -99,28 +103,76 @@ export class MysqlAdapter implements DatabaseAdapter {
     }));
   }
 
+  /**
+   * Streams rows instead of buffering the whole result, so a huge SELECT cannot exhaust memory.
+   * Once `maxRows` is passed (or on cancel or timeout) the statement is killed on the server.
+   */
   async query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult> {
     const started = performance.now();
-    const [result, fields] = await this.connection().query({ sql, rowsAsArray: true }, [...params]);
-    if (isResultHeader(result)) {
-      return {
-        sql,
-        columns: [],
-        rows: [],
-        affectedRows: result.affectedRows,
-        truncated: false,
-        durationMs: performance.now() - started,
-      };
+    const connection = this.connection();
+    const core = (connection as unknown as { connection: CoreConnection }).connection;
+    const control = new QueryControl(options, () => this.killQuery(connection.threadId));
+    const rows: CellValue[][] = [];
+    let columns: string[] = [];
+    let affectedRows: number | null = null;
+    let truncated = false;
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const query = core.query({ sql, values: [...params], rowsAsArray: true });
+        query.on('fields', (fields: FieldPacket[]) => {
+          // A new result set (several come back from CALL): keep only the last one.
+          columns = (fields ?? []).map((f) => f.name);
+          rows.length = 0;
+          truncated = false;
+        });
+        query.on('result', (row: unknown) => {
+          if (isResultHeader(row)) {
+            affectedRows = row.affectedRows;
+          } else if (rows.length < options.maxRows) {
+            rows.push(toCellRow(row as unknown[]));
+          } else if (!truncated) {
+            truncated = true;
+            control.stop('limit');
+          }
+        });
+        query.on('error', reject);
+        query.on('end', () => resolve());
+      });
+    } catch (error) {
+      await control.settle();
+      if (!(control.reason === 'limit' && isInterrupted(error))) {
+        throw control.explain(error);
+      }
     }
-    const allRows = result as unknown as unknown[][];
+    await control.settle();
+    control.throwIfStopped(columns.length > 0);
     return {
       sql,
-      columns: ((fields ?? []) as FieldPacket[]).map((f) => f.name),
-      rows: allRows.slice(0, options.maxRows).map(toCellRow),
-      affectedRows: null,
-      truncated: allRows.length > options.maxRows,
+      columns,
+      rows: columns.length ? rows : [],
+      affectedRows: columns.length ? null : affectedRows,
+      truncated,
       durationMs: performance.now() - started,
     };
+  }
+
+  /** Stops the statement running on `threadId`, from a short-lived second connection. */
+  private async killQuery(threadId: number): Promise<void> {
+    const side = await mysql.createConnection({
+      host: this.options.host,
+      port: this.options.port,
+      user: this.options.user,
+      password: this.options.password,
+      ssl: this.options.ssl ? { rejectUnauthorized: this.options.sslVerify } : undefined,
+      connectTimeout: 10_000,
+    });
+    side.on('error', () => undefined);
+    try {
+      await side.query('KILL QUERY ?', [threadId]);
+    } finally {
+      await side.end().catch(() => undefined);
+    }
   }
 
   async executeInTransaction(statements: readonly SqlStatement[]): Promise<number> {
@@ -151,4 +203,25 @@ export class MysqlAdapter implements DatabaseAdapter {
     }
     return this.connectionHandle;
   }
+}
+
+/** ER_QUERY_INTERRUPTED: the statement was stopped by KILL QUERY. */
+function isInterrupted(error: unknown): boolean {
+  return (error as { errno?: number } | null)?.errno === 1317;
+}
+
+/**
+ * MySQL 8 sends caching_sha2_password logins over plain connections only while the server has the
+ * password cached. Retrieving the RSA key in the clear is unsafe, so explain the safe fix instead.
+ */
+function explainConnectError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/caching_sha2_password/i.test(message) && /public key/i.test(message)) {
+    return new Error(
+      'The MySQL server needs a secure connection to check this password (caching_sha2_password). ' +
+        'Turn on "Use SSL/TLS" for this connection; MySQL 8 servers support it by default. ' +
+        'If the server uses a self-signed certificate, also turn off certificate verification.',
+    );
+  }
+  return error instanceof Error ? error : new Error(message);
 }

@@ -94,6 +94,21 @@ describe('buildEditStatements', () => {
     expect(stmt.params).toEqual(['z', 2]);
   });
 
+  it('adds the loaded values of changed cells to the WHERE clause, so concurrent changes are caught', () => {
+    const [pg] = buildEditStatements('postgres', users, [
+      { kind: 'update', key: { id: 7 }, changes: { name: 'B', score: 3 }, expected: { name: 'A', score: null } },
+    ]);
+    expect(pg.sql).toBe('UPDATE "public"."users" SET "name" = $1, "score" = $2 WHERE "name" = $3 AND "score" IS NULL AND "id" = $4');
+    expect(pg.params).toEqual(['B', 3, 'A', 7]);
+    expect(pg.mustAffectRow).toBe(true);
+    const [my] = buildEditStatements('mysql', users, [
+      { kind: 'update', key: { id: 7 }, changes: { id: 8 }, expected: { id: 7 } },
+    ]);
+    // The key column is addressed once, by its key value.
+    expect(my.sql).toBe('UPDATE `public`.`users` SET `id` = ? WHERE `id` = ?');
+    expect(my.params).toEqual([8, 7]);
+  });
+
   it('builds inserts, including empty ones per dialect', () => {
     const [full] = buildEditStatements('sqlite', { schema: 'main', name: 't' }, [
       { kind: 'insert', values: { a: 1, b: 'two' } },

@@ -38,6 +38,11 @@ export type RowEdit =
       readonly kind: 'update';
       readonly key: Readonly<Record<string, CellValue>>;
       readonly changes: Readonly<Record<string, CellValue>>;
+      /**
+       * The values of the changed cells as they were loaded. When present, the update only
+       * applies if the row still holds them, so a concurrent change is detected instead of overwritten.
+       */
+      readonly expected?: Readonly<Record<string, CellValue>>;
     }
   | { readonly kind: 'insert'; readonly values: Readonly<Record<string, CellValue>> }
   | { readonly kind: 'delete'; readonly key: Readonly<Record<string, CellValue>> };

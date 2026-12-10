@@ -1,6 +1,7 @@
 import pg from 'pg';
 import type { CellValue, ColumnInfo, QueryResult, SqlStatement, TableRef } from '../shared/types';
 import type { DatabaseAdapter, NetworkTarget, QueryOptions, TableInfo } from './types';
+import { QueryControl } from './queryControl';
 import { toCellRow } from './values';
 import { rowMissingError } from '../sql/dialect';
 
@@ -122,24 +123,94 @@ export class PostgresAdapter implements DatabaseAdapter {
     }));
   }
 
+  /**
+   * Streams rows instead of buffering the whole result, so a huge SELECT cannot exhaust memory.
+   * Once `maxRows` is passed (or on cancel or timeout) the statement is cancelled on the server.
+   */
   async query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult> {
     const started = performance.now();
-    const result = await this.connection()
-      .query({ text: sql, values: [...params], rowMode: 'array' })
-      .catch((error: unknown) => this.markDeadOnFatal(error));
-    // A multi-statement string without params returns an array; report the last one.
-    const last = Array.isArray(result) ? (result[result.length - 1] as pg.QueryArrayResult) : result;
-    const columns = (last.fields ?? []).map((f) => f.name);
-    const allRows = last.rows ?? [];
-    const kept = allRows.slice(0, options.maxRows).map((row) => toCellRow(row as unknown[]));
+    const client = this.connection();
+    const pid = (client as unknown as { processID?: number }).processID;
+    const control = new QueryControl(options, () => this.cancelBackend(pid));
+    let rows: CellValue[][] = [];
+    let current: unknown;
+    let truncated = false;
+
+    // The typings omit rowMode on Query, but the driver supports it.
+    const config: pg.QueryArrayConfig = { text: sql, values: [...params], rowMode: 'array' };
+    const query = new pg.Query(config as pg.QueryConfig);
+    // A row listener stops pg from buffering rows itself.
+    query.on('row', (row: unknown[], result: unknown) => {
+      if (result !== current) {
+        // A later statement in a multi-statement string: keep only the last result, as before.
+        current = result;
+        rows = [];
+        truncated = false;
+      }
+      if (rows.length < options.maxRows) {
+        rows.push(toCellRow(row));
+      } else if (!truncated) {
+        truncated = true;
+        control.stop('limit');
+      }
+    });
+
+    let last: pg.QueryArrayResult | undefined;
+    try {
+      const results = await new Promise<unknown>((resolve, reject) => {
+        query.on('end', resolve);
+        query.on('error', reject);
+        void client.query(query);
+      });
+      last = (Array.isArray(results) ? results[results.length - 1] : results) as pg.QueryArrayResult;
+      if (last !== current) {
+        // The final statement is not the one that produced rows (e.g. "SELECT 1; UPDATE ..."): report the final one.
+        rows = [];
+        truncated = false;
+      }
+    } catch (error) {
+      await control.settle();
+      if (control.reason === 'limit' && isCancelError(error)) {
+        last = undefined;
+      } else {
+        this.markDeadOnFatal(control.explain(error));
+      }
+    }
+    await control.settle();
+    const columns = (last?.fields ?? (current as pg.QueryArrayResult | undefined)?.fields ?? []).map((f) => f.name);
+    control.throwIfStopped(columns.length > 0);
     return {
       sql,
       columns,
-      rows: kept,
-      affectedRows: columns.length === 0 ? last.rowCount : null,
-      truncated: allRows.length > options.maxRows,
+      rows: columns.length ? rows : [],
+      affectedRows: columns.length === 0 ? (last?.rowCount ?? null) : null,
+      truncated,
       durationMs: performance.now() - started,
     };
+  }
+
+  /** Cancels the statement running on backend `pid`, from a short-lived second connection. */
+  private async cancelBackend(pid: number | undefined): Promise<void> {
+    if (!pid) {
+      return;
+    }
+    const side = new pg.Client({
+      host: this.options.host,
+      port: this.options.port,
+      user: this.options.user,
+      password: this.options.password,
+      database: this.options.database,
+      ssl: this.options.ssl ? { rejectUnauthorized: this.options.sslVerify } : false,
+      connectionTimeoutMillis: 10_000,
+      application_name: 'Data Studio (cancel)',
+    });
+    side.on('error', () => undefined);
+    try {
+      await side.connect();
+      await side.query('SELECT pg_cancel_backend($1)', [pid]);
+    } finally {
+      await side.end().catch(() => undefined);
+    }
   }
 
   async executeInTransaction(statements: readonly SqlStatement[]): Promise<number> {
@@ -185,4 +256,9 @@ export class PostgresAdapter implements DatabaseAdapter {
     }
     return this.client;
   }
+}
+
+/** SQLSTATE 57014: the statement was cancelled on request. */
+function isCancelError(error: unknown): boolean {
+  return error instanceof pg.DatabaseError && error.code === '57014';
 }

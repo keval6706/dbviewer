@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { stat, writeFile } from 'node:fs/promises';
 import * as vscode from 'vscode';
+import type { DatabaseAdapter } from '../adapters/types';
 import type { ConnectionManager } from '../connections/manager';
 import { DEFAULT_PORTS, validateConnection, type ConnectionConfig, type ConnectionSecrets } from '../connections/model';
 import { openSession } from '../connections/session';
+import { normalizeHost } from '../shared/connectionRules';
+import { parseConnectionForm } from '../shared/connectionSchema';
 import type { ConnectionFormValues, WebviewMessage } from '../shared/protocol';
 import { errorMessage } from '../util/errors';
+import { expandHome } from '../util/paths';
 import { bindPanel, renderHtml, webviewOptions } from './html';
 
 function toFormValues(config: ConnectionConfig | undefined): ConnectionFormValues {
@@ -38,17 +42,37 @@ function fromFormValues(values: ConnectionFormValues): unknown {
     id: values.id,
     name: values.name,
     dialect: values.dialect,
-    host: values.host,
+    host: normalizeHost(values.host),
     port: values.port,
     user: values.user,
     database: values.database,
     ssl: values.ssl === true,
     sslVerify: values.sslVerify !== false,
-    filePath: values.filePath,
+    filePath: expandHome(values.filePath.trim()),
     ssh: values.useSsh
-      ? { host: values.sshHost, port: values.sshPort, user: values.sshUser, auth: values.sshAuth, privateKeyPath: values.sshKeyPath }
+      ? { host: normalizeHost(values.sshHost), port: values.sshPort, user: values.sshUser, auth: values.sshAuth, privateKeyPath: values.sshKeyPath }
       : null,
   };
+}
+
+const VERSION_SQL: Readonly<Record<ConnectionConfig['dialect'], string>> = {
+  postgres: 'SELECT version()',
+  mysql: 'SELECT VERSION()',
+  sqlite: "SELECT 'SQLite ' || sqlite_version()",
+};
+
+/** The server's version string, shortened for display; empty when it cannot be read. */
+async function serverVersion(adapter: DatabaseAdapter): Promise<string> {
+  try {
+    const result = await adapter.query(VERSION_SQL[adapter.dialect], [], { maxRows: 1, timeoutMs: 5_000 });
+    const raw = String(result.rows[0]?.[0] ?? '');
+    // MySQL reports "8.4.3"; MariaDB reports "10.11.6-MariaDB-log".
+    const text = adapter.dialect !== 'mysql' ? raw : /mariadb/i.test(raw) ? `MariaDB ${raw.split('-')[0]}` : `MySQL ${raw}`;
+    // "PostgreSQL 16.4 on x86_64-pc-linux-musl, compiled by ..." -> "PostgreSQL 16.4"
+    return text.split(' on ')[0].split(',')[0].trim().slice(0, 80);
+  } catch {
+    return '';
+  }
 }
 
 /** Form for adding or editing a connection. Secrets go straight to SecretStorage and are never sent back. */
@@ -105,13 +129,26 @@ export class ConnectionPanel {
     }
   }
 
-  private parse(values: ConnectionFormValues): ConnectionConfig | undefined {
-    const result = validateConnection({ ...(fromFormValues(values) as object), id: this.connectionId });
+  /** Validates the untrusted form with the shared schema, then builds the stored config. */
+  private parse(raw: unknown): { config: ConnectionConfig; values: ConnectionFormValues } | undefined {
+    const form = parseConnectionForm(raw);
+    if (!form.ok) {
+      this.post({ type: 'formStatus', kind: 'error', messages: [...form.formErrors], fieldErrors: form.fieldErrors });
+      return undefined;
+    }
+    const duplicate = this.manager.store
+      .list()
+      .some((c) => c.id !== this.connectionId && c.name.trim().toLowerCase() === form.values.name.trim().toLowerCase());
+    if (duplicate) {
+      this.post({ type: 'formStatus', kind: 'error', messages: [], fieldErrors: { name: 'Another connection already uses this name' } });
+      return undefined;
+    }
+    const result = validateConnection({ ...(fromFormValues(form.values) as object), id: this.connectionId });
     if (!result.ok) {
       this.post({ type: 'formStatus', kind: 'error', messages: result.errors });
       return undefined;
     }
-    return result.value;
+    return { config: result.value, values: form.values };
   }
 
   private async secrets(values: ConnectionFormValues, config: ConnectionConfig): Promise<ConnectionSecrets> {
@@ -146,34 +183,48 @@ export class ConnectionPanel {
     return true;
   }
 
-  private async test(values: ConnectionFormValues): Promise<void> {
-    const config = this.parse(values);
-    if (!config) {
+  private async test(raw: unknown): Promise<void> {
+    const parsed = this.parse(raw);
+    if (!parsed) {
       return;
     }
+    const { config, values } = parsed;
     try {
       if (!(await this.ensureSqliteFile(config))) {
         return;
       }
       this.post({ type: 'formStatus', kind: 'info', messages: ['Connecting…'] });
+      const started = Date.now();
       const session = await openSession(config, await this.secrets(values, config), { wasmPath: this.wasmPath(), verifyHost: this.manager.verifyHost });
+      const elapsed = Date.now() - started;
+      const version = await serverVersion(session.adapter);
       await session.close();
-      this.post({ type: 'formStatus', kind: 'success', messages: ['Connection succeeded.'] });
+      this.post({
+        type: 'formStatus',
+        kind: 'success',
+        messages: [`Connected in ${elapsed} ms${version ? ` to ${version}` : ''}.`],
+      });
     } catch (error) {
       this.post({ type: 'formStatus', kind: 'error', messages: [errorMessage(error)] });
     }
   }
 
-  private async save(values: ConnectionFormValues): Promise<void> {
-    const config = this.parse(values);
-    if (!config) {
+  private async save(raw: unknown): Promise<void> {
+    const parsed = this.parse(raw);
+    if (!parsed) {
       return;
     }
-    if (!(await this.ensureSqliteFile(config))) {
+    const { config, values } = parsed;
+    try {
+      if (!(await this.ensureSqliteFile(config))) {
+        return;
+      }
+      await this.manager.disconnect(config.id);
+      await this.manager.store.save(config, await this.secrets(values, config));
+    } catch (error) {
+      this.post({ type: 'formStatus', kind: 'error', messages: [`Could not save: ${errorMessage(error)}`] });
       return;
     }
-    await this.manager.disconnect(config.id);
-    await this.manager.store.save(config, await this.secrets(values, config));
     await vscode.commands.executeCommand('dataStudio.refresh');
     void vscode.window.showInformationMessage(`Saved connection "${config.name}".`);
     this.panel.dispose();

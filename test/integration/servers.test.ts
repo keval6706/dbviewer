@@ -6,9 +6,8 @@ import { MysqlAdapter } from '../../src/adapters/mysql';
 import { PostgresAdapter } from '../../src/adapters/postgres';
 import { describe, expect, it } from 'vitest';
 import { runAdapterContract } from './contract';
+import { MY, PG } from './targets';
 
-export const PG = { host: '127.0.0.1', port: 55432, user: 'ds_test', password: 'ds_test_pw', database: 'ds_test', ssl: false, sslVerify: true };
-export const MY = { host: '127.0.0.1', port: 53306, user: 'ds_test', password: 'ds_test_pw', database: 'ds_test', ssl: false, sslVerify: true };
 
 runAdapterContract({
   name: 'PostgreSQL',
@@ -59,5 +58,16 @@ describe('dropped connections', () => {
     await expect(victim.query('SELECT 1', [], { maxRows: 1 })).rejects.toThrow();
     expect(victim.isAlive()).toBe(false);
     await admin.close();
+  });
+});
+
+describe('MySQL TLS', () => {
+  it('connects over TLS and refuses a self-signed certificate when verification is on', async () => {
+    const tls = new MysqlAdapter(MY);
+    await tls.connect();
+    const cipher = await tls.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'", [], { maxRows: 1 });
+    expect(String(cipher.rows[0][1])).not.toBe('');
+    await tls.close();
+    await expect(new MysqlAdapter({ ...MY, sslVerify: true }).connect()).rejects.toThrow(/self[- ]signed|certificate/i);
   });
 });

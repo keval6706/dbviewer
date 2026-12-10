@@ -8,7 +8,7 @@ import { EditorConnections } from './query/editorConnections';
 import { QueryRunner } from './query/runner';
 import { KnownHosts } from './ssh/knownHosts';
 import { ExplorerProvider, type ExplorerNode } from './tree/explorer';
-import { errorMessage } from './util/errors';
+import { initLog, log, showError, showLog } from './util/log';
 import { ConnectionPanel } from './webview/connectionPanel';
 import { TablePanel } from './webview/tablePanel';
 
@@ -30,13 +30,15 @@ function safe<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) =>
     try {
       await fn(...args);
     } catch (error) {
-      void vscode.window.showErrorMessage(`Data Studio: ${errorMessage(error)}`);
+      showError('Command failed', error);
     }
   };
 }
 
 export function activate(context: vscode.ExtensionContext): DataStudioApi {
   const extensionUri = context.extensionUri;
+  context.subscriptions.push(initLog());
+  log.info(`Data Studio ${String(context.extension.packageJSON.version ?? '')} activated`);
   const store = new ConnectionStore(context.globalState, context.secrets);
   const knownHosts = new KnownHosts(context.globalState);
   manager = new ConnectionManager(
@@ -87,6 +89,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       await connections.disconnect(node.config.id);
       cache.clear(node.config.id);
     }),
+    command('dataStudio.showLogs', () => showLog()),
     command('dataStudio.refresh', () => {
       cache.clear();
       explorer.refresh();

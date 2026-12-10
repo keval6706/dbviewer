@@ -86,7 +86,12 @@ export function toRowEdits(
   const updates: RowEdit[] = Object.entries(edits.updates)
     .map(([index, changes]) => [Number(index), changes] as const)
     .filter(([index]) => rows[index] && !edits.deletes.includes(index))
-    .map(([index, changes]) => ({ kind: 'update', key: rowKey(rows[index], columns, keyColumns), changes }));
+    .map(([index, changes]) => ({
+      kind: 'update',
+      key: rowKey(rows[index], columns, keyColumns),
+      changes,
+      expected: Object.fromEntries(Object.keys(changes).map((c) => [c, rows[index][columns.indexOf(c)] ?? null])),
+    }));
   const inserts: RowEdit[] = edits.inserts.map((values) => ({ kind: 'insert', values }));
   return [...deletes, ...updates, ...inserts];
 }

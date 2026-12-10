@@ -46,3 +46,17 @@ export function toCellRow(values: readonly unknown[]): CellValue[] {
 export function isBinaryType(dataType: string): boolean {
   return /bytea|blob|binary/i.test(dataType);
 }
+
+/**
+ * Types whose loaded value compares exactly with `=` when sent back as a parameter: integers,
+ * exact decimals, text, UUIDs, booleans, and date/time types (kept as server text). This is an
+ * allowlist, so anything unknown (interval, bit, JSON, arrays, geometry, floats, domains, custom
+ * types) is skipped by the concurrent-change check instead of causing false conflicts or errors.
+ */
+const COMPARABLE =
+  /^(?:(?:tiny|small|medium|big)?int(?:eger)?\d*|(?:small|big)?serial\d*|numeric|decimal|dec|bool(?:ean)?|uuid|citext|(?:tiny|medium|long)?text|(?:var)?char|character(?: varying)?|varchar2?|date|datetime|time|timestamp|year|enum|set)\b/i;
+
+export function isComparableType(dataType: string): boolean {
+  const type = dataType.trim();
+  return COMPARABLE.test(type) && !/\[\]|\barray\b/i.test(type);
+}

@@ -1,13 +1,15 @@
 import * as vscode from 'vscode';
 import type { DatabaseAdapter } from '../adapters/types';
-import { isBinaryType } from '../adapters/values';
+import { isBinaryType, isComparableType } from '../adapters/values';
 import type { ConnectionManager } from '../connections/manager';
 import { exportResult } from '../export/exporter';
 import type { SortState, TablePage, WebviewMessage } from '../shared/protocol';
 import type { ColumnInfo, TableRef } from '../shared/types';
 import { buildCount, buildEditStatements, buildSelectPage, qualifiedName, renderForPreview } from '../sql/dialect';
 import { validateEdits } from '../sql/validateEdits';
+import { queryTimeoutMs } from '../query/runner';
 import { errorMessage } from '../util/errors';
+import { log } from '../util/log';
 import { bindPanel, renderHtml, webviewOptions } from './html';
 
 interface TableTarget {
@@ -33,6 +35,8 @@ function readOnlyReason(target: TableTarget, columns: readonly ColumnInfo[]): st
 function pageSize(): number {
   return vscode.workspace.getConfiguration('dataStudio').get<number>('pageSize', 200);
 }
+
+const COUNT_TIMEOUT_MS = 5_000;
 
 function maxRows(): number {
   return vscode.workspace.getConfiguration('dataStudio').get<number>('maxQueryRows', 10_000);
@@ -131,10 +135,11 @@ export class TablePanel {
           tiebreak: this.tiebreak(),
         }),
         [],
-        { maxRows: size },
+        { maxRows: size, timeoutMs: queryTimeoutMs() },
       );
+      // Counting a huge table can be slow; give up quickly and show the page without a total.
       const total = await adapter
-        .query(buildCount(adapter.dialect, this.target.table), [], { maxRows: 1 })
+        .query(buildCount(adapter.dialect, this.target.table), [], { maxRows: 1, timeoutMs: COUNT_TIMEOUT_MS })
         .then((r) => Number(r.rows[0]?.[0] ?? 0))
         .catch(() => null);
       if (sequence !== this.loadSequence) {
@@ -167,7 +172,12 @@ export class TablePanel {
 
   private async buildStatements(rawEdits: unknown) {
     const adapter = await this.adapter();
-    const edits = validateEdits(rawEdits, this.columns.map((c) => c.name), this.keyColumns());
+    const comparable = new Set(this.columns.filter((c) => isComparableType(c.dataType)).map((c) => c.name));
+    const edits = validateEdits(rawEdits, this.columns.map((c) => c.name), this.keyColumns()).map((edit) =>
+      edit.kind === 'update' && edit.expected
+        ? { ...edit, expected: Object.fromEntries(Object.entries(edit.expected).filter(([c]) => comparable.has(c))) }
+        : edit,
+    );
     return { adapter, statements: buildEditStatements(adapter.dialect, this.target.table, edits) };
   }
 
@@ -188,10 +198,12 @@ export class TablePanel {
     try {
       const { adapter, statements } = await this.buildStatements(rawEdits);
       const affected = await adapter.executeInTransaction(statements);
+      log.info(`Saved ${statements.length} edit statement(s) to ${qualifiedName(adapter.dialect, this.target.table)}; ${affected} row(s) changed`);
       this.post({ type: 'editApplied', ok: true, message: `Saved. ${affected} row(s) changed.` });
       await this.load();
     } catch (error) {
-      this.post({ type: 'editApplied', ok: false, message: `Nothing was saved: ${errorMessage(error)}` });
+      log.warn(`Saving edits to ${this.target.table.name} failed: ${errorMessage(error)}`);
+      this.post({ type: 'editApplied', ok: false, message: errorMessage(error) });
     }
   }
 
@@ -204,7 +216,7 @@ export class TablePanel {
       orderBy: this.sort ?? undefined,
       tiebreak: this.tiebreak(),
     });
-    const result = await adapter.query(sql, [], { maxRows: limit });
+    const result = await adapter.query(sql, [], { maxRows: limit, timeoutMs: queryTimeoutMs() });
     await exportResult({ ...result, sql: `SELECT * FROM ${qualifiedName(adapter.dialect, this.target.table)}` }, format, this.target.table.name);
   }
 }

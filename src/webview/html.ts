@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import type { HostMessage, WebviewKind, WebviewMessage } from '../shared/protocol';
+import { showError } from '../util/log';
 
 export function webviewOptions(extensionUri: vscode.Uri): vscode.WebviewPanelOptions & vscode.WebviewOptions {
   return {
@@ -17,7 +18,7 @@ export function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri, ki
   const style = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview.css'));
   const csp = [
     "default-src 'none'",
-    `style-src ${webview.cspSource}`,
+    `style-src ${webview.cspSource} 'nonce-${nonce}'`,
     `script-src 'nonce-${nonce}'`,
     `font-src ${webview.cspSource}`,
   ].join('; ');
@@ -29,7 +30,7 @@ export function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri, ki
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${style}">
 </head>
-<body data-kind="${kind}">
+<body data-kind="${kind}" data-nonce="${nonce}">
 <div id="root"></div>
 <script nonce="${nonce}" src="${script}"></script>
 </body>
@@ -46,7 +47,7 @@ export function bindPanel(
       return;
     }
     void Promise.resolve(onMessage(raw as WebviewMessage)).catch((error: unknown) => {
-      void vscode.window.showErrorMessage(`Data Studio: ${error instanceof Error ? error.message : String(error)}`);
+      showError('Request failed', error);
     });
   });
   return {

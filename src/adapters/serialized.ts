@@ -1,4 +1,5 @@
 import type { CellValue, ColumnInfo, QueryResult, SqlStatement, TableRef } from '../shared/types';
+import { QueryCancelledError } from './queryControl';
 import type { DatabaseAdapter, QueryOptions, TableInfo } from './types';
 
 /**
@@ -40,7 +41,28 @@ export class SerializedAdapter implements DatabaseAdapter {
   }
 
   query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult> {
-    return this.enqueue(() => this.inner.query(sql, params, options));
+    let started = false;
+    const run = this.enqueue(() => {
+      // Cancelled while waiting its turn: never start it.
+      if (options.signal?.aborted) {
+        throw new QueryCancelledError();
+      }
+      started = true;
+      return this.inner.query(sql, params, options);
+    });
+    const signal = options.signal;
+    if (!signal) {
+      return run;
+    }
+    // Answer a cancel at once while the query is still queued behind other work. Once it has
+    // started, the adapter cancels it on the server and reports the outcome itself.
+    return new Promise<QueryResult>((resolve, reject) => {
+      const onAbort = () => {
+        if (!started) reject(new QueryCancelledError());
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      run.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    });
   }
 
   executeInTransaction(statements: readonly SqlStatement[]): Promise<number> {

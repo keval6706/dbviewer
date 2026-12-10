@@ -1,3 +1,17 @@
+import { ActionIcon, Alert, Badge, Box, Button, Divider, Group, Loader, Stack, Text, Tooltip } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import {
+  IconAlertCircle,
+  IconArrowBackUp,
+  IconChevronLeft,
+  IconChevronRight,
+  IconDeviceFloppy,
+  IconLock,
+  IconPlus,
+  IconRefresh,
+  IconTable,
+  IconTrash,
+} from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import type { HostMessage, TablePage } from '../src/shared/protocol';
 import type { CellValue } from '../src/shared/types';
@@ -14,50 +28,70 @@ import {
   toRowEdits,
   type PendingEdits,
 } from './editState';
+import { ExportMenu } from './ExportMenu';
 import { Grid, type GridRow } from './Grid';
 import { PreviewDialog } from './PreviewDialog';
 import { post, useHostMessages } from './vscode';
 
-type Status = { readonly kind: 'error' | 'success' | 'info'; readonly text: string } | null;
 type Preview = { readonly statements: readonly string[]; readonly error: string | null } | null;
 
 const BINARY = /bytea|blob|binary/i;
 
-export function TableView() {
+function notify(kind: 'info' | 'success' | 'error', message: string): void {
+  const color = kind === 'error' ? 'red' : kind === 'success' ? 'teal' : 'blue';
+  notifications.show({ color, message, autoClose: kind === 'error' ? 8000 : 4000 });
+}
+
+function useTableState() {
   const [page, setPage] = useState<TablePage | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [edits, setEdits] = useState<PendingEdits>(EMPTY_EDITS);
   const [editing, setEditing] = useState<{ row: number; col: number } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [preview, setPreview] = useState<Preview>(null);
-  const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useHostMessages((message: HostMessage) => {
     switch (message.type) {
       case 'tablePage':
         setPage(message.page);
+        setLoadError(null);
         setEdits(EMPTY_EDITS);
         setEditing(null);
         setSelected(null);
         setBusy(false);
         break;
       case 'tableError':
-        setStatus({ kind: 'error', text: message.error });
+        setLoadError(message.error);
         setBusy(false);
         break;
       case 'editPreview':
         setPreview({ statements: message.statements, error: message.error });
         break;
       case 'editApplied':
-        setStatus({ kind: message.ok ? 'success' : 'error', text: message.message });
-        if (message.ok) setPreview(null);
-        else setPreview((p) => (p ? { ...p, error: message.message } : p));
-        setBusy(false);
+        setSaving(false);
+        if (message.ok) {
+          setPreview(null);
+          notify('success', message.message);
+        } else {
+          setPreview((p) => ({ statements: p?.statements ?? [], error: message.message }));
+        }
         break;
       default:
         break;
     }
   });
+
+  return {
+    page, loadError, setLoadError, edits, setEdits, editing, setEditing,
+    selected, setSelected, preview, setPreview, busy, setBusy, saving, setSaving,
+  };
+}
+
+export function TableView() {
+  const s = useTableState();
+  const { page, edits, editing } = s;
 
   const columns = useMemo(() => page?.result.columns ?? [], [page]);
   const editable = Boolean(page && page.readOnlyReason === null);
@@ -68,10 +102,9 @@ export function TableView() {
     if (!page) return [];
     const existing = page.result.rows.map((cells, i): GridRow => {
       const changes = edits.updates[i] ?? {};
-      const merged = columns.map((c, ci) => (c in changes ? changes[c] : cells[ci]));
       return {
         key: `r${i}`,
-        cells: merged,
+        cells: columns.map((c, ci) => (c in changes ? changes[c] : cells[ci])),
         state: edits.deletes.includes(i) ? 'deleted' : undefined,
         changed: new Set(columns.flatMap((c, ci) => (c in changes ? [ci] : []))),
       };
@@ -87,43 +120,40 @@ export function TableView() {
   }, [page, edits, columns]);
 
   const load = (offset: number, sort = page?.sort ?? null) => {
-    // Webviews cannot show confirm() dialogs, so block paging until changes are saved or discarded.
     if (count > 0) {
-      setStatus({ kind: 'info', text: 'Save or discard your changes before loading other rows.' });
+      notify('info', 'Save or discard your changes before loading other rows.');
       return;
     }
-    setBusy(true);
-    setStatus(null);
+    s.setBusy(true);
     post({ type: 'loadPage', offset, sort });
   };
 
   const columnInfo = (col: number) => page?.columns.find((c) => c.name === columns[col]);
 
   const commit = (row: number, col: number, text: string | null | undefined) => {
-    setEditing(null);
+    s.setEditing(null);
     const name = columns[col];
     const hint = columnInfo(col);
     if (row >= loadedRows) {
       const value = text === undefined ? undefined : text === null ? null : parseInput(text, undefined, hint);
-      setEdits((e) => setInsertCell(e, row - loadedRows, name, value));
+      s.setEdits((e) => setInsertCell(e, row - loadedRows, name, value));
       return;
     }
     if (text === undefined || !page) return;
     const original = page.result.rows[row][col];
     const value: CellValue = text === null ? null : parseInput(text, original, hint);
-    setEdits((e) => setCell(e, row, name, value, original));
+    s.setEdits((e) => setCell(e, row, name, value, original));
   };
 
   const renderEditor = (row: number, col: number) => {
     if (!editing || editing.row !== row || editing.col !== col) return null;
-    const info = columnInfo(col);
     return (
       <CellEditor
         value={rows[row]?.cells[col]}
-        nullable={info?.nullable ?? true}
+        nullable={columnInfo(col)?.nullable ?? true}
         allowDefault={row >= loadedRows}
         onCommit={(text) => commit(row, col, text)}
-        onCancel={() => setEditing(null)}
+        onCancel={() => s.setEditing(null)}
       />
     );
   };
@@ -131,10 +161,10 @@ export function TableView() {
   const activate = (row: number, col: number) => {
     if (!editable || rows[row]?.state === 'deleted') return;
     if (BINARY.test(columnInfo(col)?.dataType ?? '')) {
-      setStatus({ kind: 'info', text: 'Binary columns cannot be edited here.' });
+      notify('info', 'Binary columns cannot be edited here.');
       return;
     }
-    setEditing({ row, col });
+    s.setEditing({ row, col });
   };
 
   const toggleSort = (column: string) => {
@@ -144,81 +174,157 @@ export function TableView() {
   };
 
   const deleteSelected = () => {
+    const selected = s.selected;
     if (selected === null) return;
     if (selected >= loadedRows) {
-      setEdits((e) => removeInsert(e, selected - loadedRows));
-      setSelected(null);
+      s.setEdits((e) => removeInsert(e, selected - loadedRows));
+      s.setSelected(null);
     } else {
-      setEdits((e) => toggleDelete(e, selected));
+      s.setEdits((e) => toggleDelete(e, selected));
     }
   };
 
   const currentRowEdits = () => (page ? toRowEdits(edits, page.result.rows, columns, page.keyColumns) : []);
 
   if (!page) {
-    return <div className="empty">{status ? <pre className="error-box">{status.text}</pre> : 'Loading…'}</div>;
+    return s.loadError ? (
+      <Box p="md">
+        <Alert color="red" variant="light" icon={<IconAlertCircle size={18} />} title="Could not open the table">
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+            {s.loadError}
+          </Text>
+          <Button mt="sm" size="compact-sm" variant="default" leftSection={<IconRefresh size={14} />} onClick={() => load(0, null)}>
+            Try again
+          </Button>
+        </Alert>
+      </Box>
+    ) : (
+      <Group justify="center" p="xl">
+        <Loader size="sm" />
+      </Group>
+    );
   }
 
   const end = page.offset + loadedRows;
   const hasNext = page.total === null ? loadedRows === page.pageSize : end < page.total;
+  const title = page.table.schema === 'main' ? page.table.name : `${page.table.schema}.${page.table.name}`;
+  const selectedDeleted = s.selected !== null && edits.deletes.includes(s.selected);
+  const range = loadedRows === 0 ? 'No rows' : `${(page.offset + 1).toLocaleString()}–${end.toLocaleString()}`;
 
   return (
-    <div className="layout">
-      <div className="toolbar">
-        <strong>{page.table.schema === 'main' ? page.table.name : `${page.table.schema}.${page.table.name}`}</strong>
-        <button disabled={busy || page.offset === 0} onClick={() => load(Math.max(0, page.offset - page.pageSize))}>◀ Prev</button>
-        <span className="muted">
-          {loadedRows === 0 ? 'No rows' : `${page.offset + 1}–${end}`}
-          {page.total !== null ? ` of ${page.total}` : ''}
-        </span>
-        <button disabled={busy || !hasNext} onClick={() => load(page.offset + page.pageSize)}>Next ▶</button>
-        <button disabled={busy} onClick={() => load(page.offset)}>Reload</button>
+    <Stack gap={0} h="100%">
+      <Group gap="xs" px="sm" py={6} className="toolbar" wrap="wrap">
+        <Group gap={6} wrap="nowrap">
+          <IconTable size={16} />
+          <Text fw={600} size="sm" truncate="end" maw={280} title={title}>
+            {title}
+          </Text>
+          {page.readOnlyReason && (
+            <Tooltip label={page.readOnlyReason} multiline w={260}>
+              <Badge variant="light" color="gray" leftSection={<IconLock size={10} />}>
+                Read-only
+              </Badge>
+            </Tooltip>
+          )}
+        </Group>
+        <Divider orientation="vertical" />
+        <Group gap={4} wrap="nowrap">
+          <Tooltip label="Previous page">
+            <ActionIcon variant="subtle" aria-label="Previous page" disabled={s.busy || page.offset === 0} onClick={() => load(Math.max(0, page.offset - page.pageSize))}>
+              <IconChevronLeft size={16} />
+            </ActionIcon>
+          </Tooltip>
+          <Text size="sm" c="dimmed" miw={110} ta="center">
+            {range}
+            {page.total !== null ? ` of ${page.total.toLocaleString()}` : ''}
+          </Text>
+          <Tooltip label="Next page">
+            <ActionIcon variant="subtle" aria-label="Next page" disabled={s.busy || !hasNext} onClick={() => load(page.offset + page.pageSize)}>
+              <IconChevronRight size={16} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Reload">
+            <ActionIcon variant="subtle" aria-label="Reload" loading={s.busy} onClick={() => load(page.offset)}>
+              <IconRefresh size={16} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
         {editable && (
           <>
-            <span className="divider" />
-            <button onClick={() => setEdits((e) => addInsert(e))}>+ Row</button>
-            <button disabled={selected === null} onClick={deleteSelected}>
-              {selected !== null && edits.deletes.includes(selected) ? 'Undo Delete' : 'Delete Row'}
-            </button>
+            <Divider orientation="vertical" />
+            <Button size="compact-sm" variant="default" leftSection={<IconPlus size={14} />} onClick={() => s.setEdits((e) => addInsert(e))}>
+              Add row
+            </Button>
+            <Button
+              size="compact-sm"
+              variant="default"
+              disabled={s.selected === null}
+              leftSection={selectedDeleted ? <IconArrowBackUp size={14} /> : <IconTrash size={14} />}
+              onClick={deleteSelected}
+            >
+              {selectedDeleted ? 'Undo delete' : 'Delete row'}
+            </Button>
           </>
         )}
-        <span className="spacer" />
+        <Box style={{ flex: 1 }} />
         {count > 0 && (
-          <>
-            <span className="badge">{count} unsaved</span>
-            <button onClick={() => setEdits(EMPTY_EDITS)}>Discard</button>
-            <button className="primary" onClick={() => post({ type: 'previewEdits', edits: currentRowEdits() })}>Review &amp; Save</button>
-          </>
+          <Group gap={6} wrap="nowrap">
+            <Badge variant="filled" color="yellow" c="dark">
+              {count} unsaved
+            </Badge>
+            <Button size="compact-sm" variant="default" onClick={() => s.setEdits(EMPTY_EDITS)}>
+              Discard
+            </Button>
+            <Button size="compact-sm" leftSection={<IconDeviceFloppy size={14} />} onClick={() => post({ type: 'previewEdits', edits: currentRowEdits() })}>
+              Review &amp; save
+            </Button>
+          </Group>
         )}
-        <button onClick={() => post({ type: 'export', format: 'csv', resultIndex: 0 })}>Export CSV</button>
-        <button onClick={() => post({ type: 'export', format: 'json', resultIndex: 0 })}>Export JSON</button>
-      </div>
-      {page.readOnlyReason && <div className="status muted">Read-only: {page.readOnlyReason}</div>}
-      {editable && count === 0 && <div className="status muted">Double-click a cell to edit. Changes are saved only after you review them.</div>}
-      {status && <div className={`status ${status.kind}`}>{status.text}</div>}
+        <ExportMenu compact onExport={(format) => post({ type: 'export', format, resultIndex: 0 })} />
+      </Group>
+      {s.loadError && (
+        <Alert color="red" variant="light" radius={0} icon={<IconAlertCircle size={16} />} withCloseButton onClose={() => s.setLoadError(null)}>
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+            {s.loadError}
+          </Text>
+        </Alert>
+      )}
+      {/* Always one line tall, so the grid never jumps while the user is clicking cells. */}
+      <Text size="xs" c="dimmed" px="sm" py={4} truncate="end">
+        {!editable
+          ? 'This table is read-only.'
+          : count === 0
+            ? 'Double-click a cell to edit it. Select a row to delete it. Nothing is saved until you review the changes.'
+            : `${count} unsaved change${count === 1 ? '' : 's'}. Use Review & save to see the exact SQL before anything is written.`}
+      </Text>
       <Grid
         columns={columns}
         rows={rows}
         rowNumberOffset={page.offset}
         sort={page.sort}
         onSort={toggleSort}
-        selectedRow={selected}
-        onSelectRow={setSelected}
+        selectedRow={s.selected}
+        onSelectRow={s.setSelected}
         renderEditor={renderEditor}
         onCellActivate={activate}
       />
-      {preview && (
-        <PreviewDialog
-          statements={preview.statements}
-          error={preview.error}
-          busy={busy}
-          onCancel={() => setPreview(null)}
-          onApply={() => {
-            setBusy(true);
-            post({ type: 'applyEdits', edits: currentRowEdits() });
-          }}
-        />
-      )}
-    </div>
+      <PreviewDialog
+        opened={s.preview !== null}
+        statements={s.preview?.statements ?? []}
+        error={s.preview?.error ?? null}
+        busy={s.saving}
+        onCancel={() => s.setPreview(null)}
+        onReload={() => {
+          s.setPreview(null);
+          s.setEdits(EMPTY_EDITS);
+          s.setBusy(true);
+          post({ type: 'loadPage', offset: page.offset, sort: page.sort });
+        }}
+        onApply={() => {
+          s.setSaving(true);
+          post({ type: 'applyEdits', edits: currentRowEdits() });
+        }}
+      />
+    </Stack>
   );
 }

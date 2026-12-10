@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
-import { homedir } from 'node:os';
+import { expandHome } from '../util/paths';
 import { Client, type ConnectConfig } from 'ssh2';
 import type { SshConfig } from '../connections/model';
 import type { NetworkTarget } from '../adapters/types';
@@ -20,10 +20,6 @@ export interface SshTunnel {
   /** Local address the database driver should connect to. */
   readonly local: NetworkTarget;
   close(): Promise<void>;
-}
-
-function expandHome(path: string): string {
-  return path.startsWith('~/') ? `${homedir()}${path.slice(1)}` : path;
 }
 
 async function buildAuth(ssh: SshConfig, secret: string): Promise<Partial<ConnectConfig>> {

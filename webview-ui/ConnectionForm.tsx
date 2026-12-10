@@ -1,201 +1,384 @@
-import { useState, type ReactNode } from 'react';
+import {
+  Alert,
+  Anchor,
+  Button,
+  Checkbox,
+  Collapse,
+  Container,
+  Divider,
+  Fieldset,
+  Grid,
+  Group,
+  Loader,
+  PasswordInput,
+  SegmentedControl,
+  Stack,
+  Switch,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
+import { useForm } from '@mantine/form';
+import { IconAlertCircle, IconCircleCheck, IconFolderOpen, IconPlugConnected } from '@tabler/icons-react';
+import { useState } from 'react';
+import { NAME_MAX, validateConnectionForm } from '../src/shared/connectionRules';
 import type { ConnectionFormValues, HostMessage } from '../src/shared/protocol';
 import type { Dialect } from '../src/shared/types';
 import { post, useHostMessages } from './vscode';
 
-type Form = Extract<HostMessage, { type: 'connectionForm' }>;
-type Status = Extract<HostMessage, { type: 'formStatus' }> | null;
+type FormInit = Extract<HostMessage, { type: 'connectionForm' }>;
+type Banner = { readonly kind: 'error' | 'success'; readonly messages: readonly string[] } | null;
+type Action = 'test' | 'save' | null;
 
 const DEFAULT_PORT: Record<Dialect, string> = { postgres: '5432', mysql: '3306', sqlite: '' };
+const DIALECTS = [
+  { value: 'postgres', label: 'PostgreSQL' },
+  { value: 'mysql', label: 'MySQL / MariaDB' },
+  { value: 'sqlite', label: 'SQLite' },
+];
 
-function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      {children}
-      {hint && <small className="muted">{hint}</small>}
-    </label>
-  );
-}
-
+/** Loads the initial values from the host, then renders the form. */
 export function ConnectionForm() {
-  const [form, setForm] = useState<Form | null>(null);
-  const [values, setValues] = useState<ConnectionFormValues | null>(null);
-  const [status, setStatus] = useState<Status>(null);
+  const [init, setInit] = useState<FormInit | null>(null);
+  const [status, setStatus] = useState<Extract<HostMessage, { type: 'formStatus' }> | null>(null);
+  const [picked, setPicked] = useState<Extract<HostMessage, { type: 'pickedPath' }> | null>(null);
 
+  // One listener for the whole view, so "ready" is sent once; the body reacts to the latest message.
   useHostMessages((message) => {
-    if (message.type === 'connectionForm') {
-      setForm(message);
-      setValues(message.values);
-    } else if (message.type === 'formStatus') {
-      setStatus(message);
-    } else if (message.type === 'pickedPath') {
-      setValues((v) => (v ? { ...v, [message.field]: message.path } : v));
-    }
+    if (message.type === 'connectionForm') setInit(message);
+    else if (message.type === 'formStatus') setStatus(message);
+    else if (message.type === 'pickedPath') setPicked(message);
   });
 
-  if (!form || !values) {
-    return <div className="empty">Loading…</div>;
+  if (!init) {
+    return (
+      <Group justify="center" p="xl">
+        <Loader size="sm" />
+      </Group>
+    );
+  }
+  return <ConnectionFormBody init={init} status={status} picked={picked} />;
+}
+
+interface BodyProps {
+  readonly init: FormInit;
+  readonly status: Extract<HostMessage, { type: 'formStatus' }> | null;
+  readonly picked: Extract<HostMessage, { type: 'pickedPath' }> | null;
+}
+
+/** Moves focus to the first field showing an error, once React has rendered the errors. */
+function focusFirstInvalid(): void {
+  requestAnimationFrame(() => {
+    const field = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+    field?.focus();
+    field?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+}
+
+function ConnectionFormBody({ init, status, picked }: BodyProps) {
+  const [banner, setBanner] = useState<Banner>(null);
+  const [action, setAction] = useState<Action>(null);
+  const [seenStatus, setSeenStatus] = useState(status);
+  const [seenPicked, setSeenPicked] = useState(picked);
+  const form = useForm<ConnectionFormValues>({
+    mode: 'controlled',
+    initialValues: init.values,
+    // The same rules the extension host enforces, without bundling a schema library into the webview.
+    validate: validateConnectionForm,
+    // Validate when the user tests or saves, then clear each error as its field is edited. Validating on
+    // blur would insert error text that moves the buttons while the user is clicking them.
+    clearInputErrorOnChange: true,
+  });
+  const values = form.values;
+  const network = values.dialect !== 'sqlite';
+  const keyAuth = values.sshAuth === 'privateKey';
+
+  // React to a new host status (test or save finished) once.
+  if (status !== seenStatus) {
+    setSeenStatus(status);
+    if (status && status.kind !== 'info') {
+      if (status.fieldErrors && Object.keys(status.fieldErrors).length) {
+        form.setErrors(status.fieldErrors);
+        focusFirstInvalid();
+      }
+      setAction(null);
+      setBanner(status.messages.length ? { kind: status.kind, messages: status.messages } : null);
+    }
+  }
+  if (picked !== seenPicked) {
+    setSeenPicked(picked);
+    if (picked) {
+      form.setFieldValue(picked.field, picked.path);
+      form.clearFieldError(picked.field);
+    }
   }
 
-  const set = <K extends keyof ConnectionFormValues>(key: K, value: ConnectionFormValues[K]) =>
-    setValues({ ...values, [key]: value });
-
-  const changeDialect = (dialect: Dialect) => {
-    const portWasDefault = values.port === DEFAULT_PORT[values.dialect] || values.port === '';
-    setValues({ ...values, dialect, port: portWasDefault ? DEFAULT_PORT[dialect] : values.port });
+  const send = (kind: 'test' | 'save') => {
+    if (form.validate().hasErrors) {
+      setBanner({ kind: 'error', messages: ['Fix the highlighted fields first.'] });
+      focusFirstInvalid();
+      return;
+    }
+    setBanner(null);
+    setAction(kind);
+    post({ type: kind === 'test' ? 'testConnection' : 'saveConnection', values: form.getValues() });
   };
 
-  const keepHint = (has: boolean) => (!form.isNew && has ? 'Leave empty to keep the saved value.' : undefined);
-  const network = values.dialect !== 'sqlite';
+  const changeDialect = (next: string) => {
+    const dialect = next as Dialect;
+    const portWasDefault = values.port === DEFAULT_PORT[values.dialect] || values.port === '';
+    form.setValues({ dialect, port: portWasDefault ? DEFAULT_PORT[dialect] : values.port });
+    form.clearErrors();
+    setBanner(null);
+  };
+
+  const savedHint = (has: boolean) => (!init.isNew && has ? 'Leave empty to keep the saved value' : undefined);
+  const busy = action !== null;
+
+  const browse = (field: 'filePath' | 'sshKeyPath') => (
+    <Button
+      size="compact-xs"
+      variant="default"
+      leftSection={<IconFolderOpen size={14} />}
+      disabled={busy}
+      onClick={() => post({ type: 'pickPath', field, dialect: values.dialect })}
+    >
+      Browse
+    </Button>
+  );
 
   return (
-    <form
-      className="conn-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        post({ type: 'saveConnection', values });
-      }}
-    >
-      <h1>{form.isNew ? 'New Connection' : `Edit ${form.values.name}`}</h1>
-
-      <Field label="Name">
-        <input value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Staging Postgres" required />
-      </Field>
-
-      <Field label="Database type">
-        <select value={values.dialect} onChange={(e) => changeDialect(e.target.value as Dialect)}>
-          <option value="postgres">PostgreSQL</option>
-          <option value="mysql">MySQL / MariaDB</option>
-          <option value="sqlite">SQLite</option>
-        </select>
-      </Field>
-
-      {!network && (
-        <Field label="Database file" hint="A new empty database is created if the file does not exist.">
-          <div className="row">
-            <input value={values.filePath} onChange={(e) => set('filePath', e.target.value)} placeholder="/path/to/app.db" />
-            <button type="button" onClick={() => post({ type: 'pickPath', field: 'filePath', dialect: values.dialect })}>Browse…</button>
+    <Container size={720} py="lg">
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          send('save');
+        }}
+      >
+        <Stack gap="lg">
+          <div>
+            <Title order={3}>{init.isNew ? 'New connection' : `Edit ${init.values.name}`}</Title>
+            <Text size="sm" c="dimmed">
+              Passwords are stored in your operating system's keychain, never in settings files.
+            </Text>
           </div>
-        </Field>
-      )}
 
-      {network && (
-        <>
-          <div className="row">
-            <Field label="Host">
-              <input value={values.host} onChange={(e) => set('host', e.target.value)} />
-            </Field>
-            <Field label="Port">
-              <input className="narrow" value={values.port} onChange={(e) => set('port', e.target.value)} inputMode="numeric" />
-            </Field>
-          </div>
-          <div className="row">
-            <Field label="User">
-              <input value={values.user} onChange={(e) => set('user', e.target.value)} autoComplete="off" />
-            </Field>
-            <Field label="Password" hint={keepHint(form.hasPassword)}>
-              <input
-                type="password"
-                value={values.password}
-                disabled={values.clearPassword}
-                onChange={(e) => set('password', e.target.value)}
-                autoComplete="new-password"
+          <Fieldset legend="General" disabled={busy}>
+            <Stack gap="sm">
+              <TextInput
+                label="Name"
+                placeholder="e.g. Staging Postgres"
+                withAsterisk
+                maxLength={NAME_MAX}
+                autoFocus
+                {...form.getInputProps('name')}
               />
-              {!form.isNew && form.hasPassword && (
-                <label className="check">
-                  <input type="checkbox" checked={values.clearPassword} onChange={(e) => set('clearPassword', e.target.checked)} />
-                  Remove saved password
-                </label>
-              )}
-            </Field>
-          </div>
-          <Field label="Database" hint={values.dialect === 'mysql' ? 'Optional. Leave empty to list every database.' : undefined}>
-            <input value={values.database} onChange={(e) => set('database', e.target.value)} />
-          </Field>
-          <label className="check">
-            <input type="checkbox" checked={values.ssl} onChange={(e) => set('ssl', e.target.checked)} />
-            Use SSL/TLS
-          </label>
-          {values.ssl && (
-            <label className="check indent">
-              <input type="checkbox" checked={values.sslVerify} onChange={(e) => set('sslVerify', e.target.checked)} />
-              Verify the server certificate (turn off only for self-signed certificates on networks you trust)
-            </label>
+              <div>
+                <Text size="sm" fw={500} mb={4}>
+                  Database type
+                </Text>
+                <SegmentedControl fullWidth data={DIALECTS} value={values.dialect} onChange={changeDialect} disabled={busy} />
+              </div>
+            </Stack>
+          </Fieldset>
+
+          {!network && (
+            <Fieldset legend="Database file" disabled={busy}>
+              <TextInput
+                label="File"
+                withAsterisk
+                placeholder="/path/to/app.db"
+                description="If the file does not exist, you are asked before an empty database is created."
+                spellCheck={false}
+                rightSectionWidth={92}
+                rightSection={browse('filePath')}
+                {...form.getInputProps('filePath')}
+              />
+            </Fieldset>
           )}
 
-          <fieldset>
-            <legend>
-              <label className="check">
-                <input type="checkbox" checked={values.useSsh} onChange={(e) => set('useSsh', e.target.checked)} />
-                Connect through an SSH tunnel
-              </label>
-            </legend>
-            {values.useSsh && (
-              <>
-                <div className="row">
-                  <Field label="SSH host">
-                    <input value={values.sshHost} onChange={(e) => set('sshHost', e.target.value)} />
-                  </Field>
-                  <Field label="SSH port">
-                    <input className="narrow" value={values.sshPort} onChange={(e) => set('sshPort', e.target.value)} inputMode="numeric" />
-                  </Field>
-                </div>
-                <div className="row">
-                  <Field label="SSH user">
-                    <input value={values.sshUser} onChange={(e) => set('sshUser', e.target.value)} />
-                  </Field>
-                  <Field label="Authentication">
-                    <select value={values.sshAuth} onChange={(e) => set('sshAuth', e.target.value as 'password' | 'privateKey')}>
-                      <option value="password">Password</option>
-                      <option value="privateKey">Private key</option>
-                    </select>
-                  </Field>
-                </div>
-                {values.sshAuth === 'privateKey' && (
-                  <Field label="Private key file">
-                    <div className="row">
-                      <input value={values.sshKeyPath} onChange={(e) => set('sshKeyPath', e.target.value)} placeholder="~/.ssh/id_ed25519" />
-                      <button type="button" onClick={() => post({ type: 'pickPath', field: 'sshKeyPath', dialect: values.dialect })}>Browse…</button>
-                    </div>
-                  </Field>
-                )}
-                <Field label={values.sshAuth === 'privateKey' ? 'Key passphrase' : 'SSH password'} hint={keepHint(form.hasSshSecret)}>
-                  <input
-                    type="password"
-                    value={values.sshSecret}
-                    disabled={values.clearSshSecret}
-                    onChange={(e) => set('sshSecret', e.target.value)}
+          {network && (
+            <Fieldset legend="Server" disabled={busy}>
+              <Grid gap="sm">
+                <Grid.Col span={{ base: 12, xs: 9 }}>
+                  <TextInput label="Host" withAsterisk placeholder="localhost" spellCheck={false} {...form.getInputProps('host')} />
+                </Grid.Col>
+                <Grid.Col span={{ base: 12, xs: 3 }}>
+                  <TextInput label="Port" withAsterisk inputMode="numeric" maxLength={5} {...form.getInputProps('port')} />
+                </Grid.Col>
+                <Grid.Col span={{ base: 12, xs: 6 }}>
+                  <TextInput label="User" withAsterisk autoComplete="off" spellCheck={false} {...form.getInputProps('user')} />
+                </Grid.Col>
+                <Grid.Col span={{ base: 12, xs: 6 }}>
+                  <PasswordInput
+                    label="Password"
                     autoComplete="new-password"
+                    description={savedHint(init.hasPassword)}
+                    disabled={values.clearPassword}
+                    {...form.getInputProps('password')}
                   />
-                  {!form.isNew && form.hasSshSecret && (
-                    <label className="check">
-                      <input type="checkbox" checked={values.clearSshSecret} onChange={(e) => set('clearSshSecret', e.target.checked)} />
-                      Remove saved {values.sshAuth === 'privateKey' ? 'passphrase' : 'password'}
-                    </label>
+                  {!init.isNew && init.hasPassword && (
+                    <Checkbox mt={6} size="xs" label="Remove saved password" {...form.getInputProps('clearPassword', { type: 'checkbox' })} />
                   )}
-                </Field>
-                <small className="muted">
-                  Host and port above are resolved from the SSH server. The first time you connect you are asked to confirm the server's key.
-                </small>
-              </>
-            )}
-          </fieldset>
-        </>
-      )}
+                </Grid.Col>
+                <Grid.Col span={12}>
+                  <TextInput
+                    label="Database"
+                    withAsterisk={values.dialect === 'postgres'}
+                    description={values.dialect === 'mysql' ? 'Optional. Leave empty to browse every database.' : undefined}
+                    spellCheck={false}
+                    {...form.getInputProps('database')}
+                  />
+                </Grid.Col>
+              </Grid>
+            </Fieldset>
+          )}
 
-      {status && (
-        <div className={`status ${status.kind}`} role="status">
-          {status.messages.map((m) => (
-            <div key={m}>{m}</div>
-          ))}
-        </div>
-      )}
+          {network && (
+            <Fieldset legend="Security" disabled={busy}>
+              <Stack gap="sm">
+                <Switch label="Use SSL/TLS" {...form.getInputProps('ssl', { type: 'checkbox' })} />
+                <Collapse expanded={values.ssl}>
+                  <Checkbox
+                    ml={44}
+                    label="Verify the server certificate"
+                    description="Turn off only for self-signed certificates on a network you trust."
+                    {...form.getInputProps('sslVerify', { type: 'checkbox' })}
+                  />
+                </Collapse>
+                <Divider />
+                <Switch
+                  label="Connect through an SSH tunnel"
+                  description="The database host and port are then resolved from the SSH server."
+                  {...form.getInputProps('useSsh', { type: 'checkbox' })}
+                />
+                <Collapse expanded={values.useSsh}>
+                  <Grid gap="sm" pt="xs">
+                    <Grid.Col span={{ base: 12, xs: 9 }}>
+                      <TextInput label="SSH host" withAsterisk spellCheck={false} {...form.getInputProps('sshHost')} />
+                    </Grid.Col>
+                    <Grid.Col span={{ base: 12, xs: 3 }}>
+                      <TextInput label="SSH port" withAsterisk inputMode="numeric" maxLength={5} {...form.getInputProps('sshPort')} />
+                    </Grid.Col>
+                    <Grid.Col span={{ base: 12, xs: 6 }}>
+                      <TextInput label="SSH user" withAsterisk spellCheck={false} {...form.getInputProps('sshUser')} />
+                    </Grid.Col>
+                    <Grid.Col span={{ base: 12, xs: 6 }}>
+                      <Text size="sm" fw={500} mb={4}>
+                        Authentication
+                      </Text>
+                      <SegmentedControl
+                        fullWidth
+                        disabled={busy}
+                        data={[
+                          { value: 'password', label: 'Password' },
+                          { value: 'privateKey', label: 'Private key' },
+                        ]}
+                        value={values.sshAuth}
+                        onChange={(v) => form.setFieldValue('sshAuth', v as ConnectionFormValues['sshAuth'])}
+                      />
+                    </Grid.Col>
+                    {keyAuth && (
+                      <Grid.Col span={12}>
+                        <TextInput
+                          label="Private key file"
+                          withAsterisk
+                          placeholder="~/.ssh/id_ed25519"
+                          spellCheck={false}
+                          rightSectionWidth={92}
+                          rightSection={browse('sshKeyPath')}
+                          {...form.getInputProps('sshKeyPath')}
+                        />
+                      </Grid.Col>
+                    )}
+                    <Grid.Col span={12}>
+                      <PasswordInput
+                        label={keyAuth ? 'Key passphrase' : 'SSH password'}
+                        autoComplete="new-password"
+                        description={savedHint(init.hasSshSecret) ?? (keyAuth ? 'Leave empty if the key has no passphrase' : undefined)}
+                        disabled={values.clearSshSecret}
+                        {...form.getInputProps('sshSecret')}
+                      />
+                      {!init.isNew && init.hasSshSecret && (
+                        <Checkbox
+                          mt={6}
+                          size="xs"
+                          label={`Remove saved ${keyAuth ? 'passphrase' : 'password'}`}
+                          {...form.getInputProps('clearSshSecret', { type: 'checkbox' })}
+                        />
+                      )}
+                    </Grid.Col>
+                    <Grid.Col span={12}>
+                      <Text size="xs" c="dimmed">
+                        The first time you connect, you are asked to confirm the SSH server's key fingerprint.
+                      </Text>
+                    </Grid.Col>
+                  </Grid>
+                </Collapse>
+              </Stack>
+            </Fieldset>
+          )}
 
-      <div className="modal-actions">
-        <button type="button" onClick={() => post({ type: 'testConnection', values })}>Test Connection</button>
-        <button type="submit" className="primary">Save</button>
-      </div>
-    </form>
+          {banner && (
+            <Alert
+              role="alert"
+              color={banner.kind === 'error' ? 'red' : 'teal'}
+              variant="light"
+              icon={banner.kind === 'error' ? <IconAlertCircle size={18} /> : <IconCircleCheck size={18} />}
+              withCloseButton
+              onClose={() => setBanner(null)}
+              title={banner.kind === 'error' ? 'Could not continue' : 'Connection succeeded'}
+            >
+              {banner.messages.map((m) => (
+                <Text key={m} size="sm" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {m}
+                </Text>
+              ))}
+            </Alert>
+          )}
+
+          <Group justify="space-between">
+            <Text size="xs" c="dimmed">
+              Fields marked{' '}
+              <Text span c="red" inherit>
+                *
+              </Text>{' '}
+              are required.
+              {form.isDirty() && (
+                <>
+                  {' '}
+                  <Anchor
+                    component="button"
+                    type="button"
+                    size="xs"
+                    onClick={() => {
+                      form.reset();
+                      setBanner(null);
+                    }}
+                  >
+                    Reset changes
+                  </Anchor>
+                </>
+              )}
+            </Text>
+            <Group gap="sm">
+              <Button
+                variant="default"
+                leftSection={<IconPlugConnected size={16} />}
+                loading={action === 'test'}
+                disabled={busy && action !== 'test'}
+                onClick={() => send('test')}
+              >
+                Test connection
+              </Button>
+              <Button type="submit" loading={action === 'save'} disabled={busy && action !== 'save'}>
+                {init.isNew ? 'Save connection' : 'Save changes'}
+              </Button>
+            </Group>
+          </Group>
+        </Stack>
+      </form>
+    </Container>
   );
 }

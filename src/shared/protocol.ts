@@ -2,6 +2,7 @@
  * Messages exchanged between the extension host and the webviews.
  * The host validates every incoming message; the webview is not trusted to build SQL.
  */
+import type { FieldErrors } from './connectionRules';
 import type { ColumnInfo, Dialect, QueryResult, RowEdit, TableRef } from './types';
 
 export type ExportFormat = 'csv' | 'json';
@@ -59,11 +60,12 @@ export type HostMessage =
   | { readonly type: 'editPreview'; readonly statements: readonly string[]; readonly error: string | null }
   | { readonly type: 'editApplied'; readonly ok: boolean; readonly message: string }
   | { readonly type: 'connectionForm'; readonly values: ConnectionFormValues; readonly isNew: boolean; readonly hasPassword: boolean; readonly hasSshSecret: boolean }
-  | { readonly type: 'formStatus'; readonly kind: 'error' | 'success' | 'info'; readonly messages: readonly string[] }
+  | { readonly type: 'formStatus'; readonly kind: 'error' | 'success' | 'info'; readonly messages: readonly string[]; readonly fieldErrors?: FieldErrors }
   | { readonly type: 'pickedPath'; readonly field: 'filePath' | 'sshKeyPath'; readonly path: string };
 
 export type WebviewMessage =
   | { readonly type: 'ready' }
+  | { readonly type: 'cancelQuery' }
   | { readonly type: 'loadPage'; readonly offset: number; readonly sort: SortState | null }
   | { readonly type: 'previewEdits'; readonly edits: readonly RowEdit[] }
   | { readonly type: 'applyEdits'; readonly edits: readonly RowEdit[] }

@@ -1,9 +1,12 @@
+import '@mantine/core/styles.css';
+import '@mantine/notifications/styles.css';
+import './styles.css';
 import { createRoot } from 'react-dom/client';
 import type { WebviewKind } from '../src/shared/protocol';
 import { ConnectionForm } from './ConnectionForm';
 import { ResultsView } from './ResultsView';
 import { TableView } from './TableView';
-import './styles.css';
+import { AppProvider } from './theme';
 
 const kind = document.body.dataset.kind as WebviewKind;
 const views: Record<WebviewKind, () => React.JSX.Element> = {
@@ -13,4 +16,8 @@ const views: Record<WebviewKind, () => React.JSX.Element> = {
 };
 const View = views[kind] ?? ResultsView;
 
-createRoot(document.getElementById('root')!).render(<View />);
+createRoot(document.getElementById('root')!).render(
+  <AppProvider>
+    <View />
+  </AppProvider>,
+);

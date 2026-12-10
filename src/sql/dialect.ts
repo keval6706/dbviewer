@@ -89,7 +89,8 @@ function buildUpdate(dialect: Dialect, table: TableRef, edit: Extract<RowEdit, {
   const setText = changes
     .map(([column], i) => `${quoteIdent(dialect, column)} = ${placeholder(dialect, i + 1)}`)
     .join(', ');
-  const where = buildWhere(dialect, edit.key, setParams.length + 1);
+  // The key wins over an expected value for the same column, so the row is always addressed by its key.
+  const where = buildWhere(dialect, { ...edit.expected, ...edit.key }, setParams.length + 1);
   return {
     sql: `UPDATE ${qualifiedName(dialect, table)} SET ${setText} WHERE ${where.text}`,
     params: [...setParams, ...where.params],
@@ -176,6 +177,6 @@ export function renderForPreview(dialect: Dialect, statement: SqlStatement): str
 
 export function rowMissingError(): Error {
   return new Error(
-    'A row you edited was changed or deleted by someone else since it was loaded. Nothing was saved; reload and try again.',
+    'A row you edited was changed or deleted by someone else since it was loaded. Reload the table and make your change again.',
   );
 }

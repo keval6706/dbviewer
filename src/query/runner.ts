@@ -1,8 +1,10 @@
 import * as vscode from 'vscode';
+import { QueryCancelledError } from '../adapters/queryControl';
 import type { ConnectionManager } from '../connections/manager';
 import type { QueryResult } from '../shared/types';
 import { splitStatements, statementAt } from '../sql/splitStatements';
 import { errorMessage } from '../util/errors';
+import { log } from '../util/log';
 import { ResultsPanel } from '../webview/resultsPanel';
 import type { EditorConnections } from './editorConnections';
 
@@ -10,6 +12,15 @@ export type RunScope = 'all' | 'selectionOrStatement' | { readonly start: number
 
 function maxRows(): number {
   return vscode.workspace.getConfiguration('dataStudio').get<number>('maxQueryRows', 10_000);
+}
+
+const MAX_TIMEOUT_SECONDS = 86_400;
+
+/** The configured statement timeout in milliseconds; 0 means no limit. */
+export function queryTimeoutMs(): number {
+  const seconds = vscode.workspace.getConfiguration('dataStudio').get<number>('queryTimeoutSeconds', 300);
+  // setTimeout treats delays above 2^31-1 ms as 1 ms, so cap the setting at one day.
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_TIMEOUT_SECONDS) * 1000 : 0;
 }
 
 /** Picks the SQL text to run: an explicit range, the selection, the statement under the cursor, or the whole file. */
@@ -49,6 +60,7 @@ export class QueryRunner {
     }
     const title = editor.document.isUntitled ? config.name : vscode.workspace.asRelativePath(editor.document.uri);
     const panel = ResultsPanel.for(this.extensionUri, editor.document.uri, title);
+    const signal = panel.startRun();
     panel.running();
 
     const results: QueryResult[] = [];
@@ -56,10 +68,25 @@ export class QueryRunner {
       const adapter = await this.manager.adapter(connectionId);
       // Statements run one at a time so each gets its own result tab and errors point at one statement.
       for (const sql of statements) {
-        results.push(await adapter.query(sql, [], { maxRows: maxRows() }));
+        log.trace(`Running on "${config.name}": ${sql}`);
+        const result = await adapter.query(sql, [], { maxRows: maxRows(), signal, timeoutMs: queryTimeoutMs() });
+        log.info(`Statement on "${config.name}" finished in ${result.durationMs.toFixed(0)} ms (${result.columns.length ? `${result.rows.length} rows${result.truncated ? ', limited' : ''}` : `${result.affectedRows ?? 0} affected`})`);
+        results.push(result);
       }
-      panel.show(results, null);
+      if (panel.isCurrent(signal)) {
+        panel.show(results, null);
+      }
     } catch (error) {
+      if (!panel.isCurrent(signal)) {
+        // A newer run replaced this one, or the tab was closed: nothing to show.
+        return;
+      }
+      if (signal.aborted && error instanceof QueryCancelledError) {
+        const skipped = statements.length - results.length - 1;
+        panel.show(results, `Query cancelled.${skipped > 0 ? ` ${skipped} later statement(s) were not run.` : ''}`);
+        return;
+      }
+      log.warn(`Statement on "${config.name}" failed: ${errorMessage(error)}`);
       const failed = statements[results.length];
       const where = statements.length > 1 ? ` (statement ${results.length + 1} of ${statements.length})` : '';
       panel.show(results, `${errorMessage(error)}${where}\n\n${failed ?? ''}`);

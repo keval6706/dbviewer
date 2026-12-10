@@ -68,7 +68,12 @@ export function validateEdits(
         if (Object.keys(changes).length === 0) {
           throw new Error('An update has no changed cells');
         }
-        return { kind: 'update', key: keyRecord(edit.key, keyColumns), changes };
+        const key = keyRecord(edit.key, keyColumns);
+        if (edit.expected === undefined) {
+          return { kind: 'update', key, changes };
+        }
+        const expected = cellRecord(edit.expected, new Set(Object.keys(changes)), 'expected values');
+        return { kind: 'update', key, changes, expected };
       }
       case 'insert':
         return { kind: 'insert', values: cellRecord(edit.values, allowed, 'new row') };

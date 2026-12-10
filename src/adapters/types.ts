@@ -9,6 +9,10 @@ export interface TableInfo {
 export interface QueryOptions {
   /** Rows kept from the result; extra rows are dropped and `truncated` is set. */
   readonly maxRows: number;
+  /** Aborting cancels the statement on the server. */
+  readonly signal?: AbortSignal;
+  /** Cancels the statement after this long. 0 or unset means no limit. */
+  readonly timeoutMs?: number;
 }
 
 /**

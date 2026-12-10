@@ -18,6 +18,14 @@ describe('validateEdits', () => {
     expect(edits).toHaveLength(3);
   });
 
+  it('accepts expected values only for the changed columns', () => {
+    const [edit] = validateEdits([{ kind: 'update', key: { id: 1 }, changes: { name: 'x' }, expected: { name: 'old' } }], columns, keys);
+    expect(edit).toEqual({ kind: 'update', key: { id: 1 }, changes: { name: 'x' }, expected: { name: 'old' } });
+    expect(() =>
+      validateEdits([{ kind: 'update', key: { id: 1 }, changes: { name: 'x' }, expected: { score: 1 } }], columns, keys),
+    ).toThrow(/Unknown column "score" in expected values/);
+  });
+
   it('rejects unknown columns, partial keys and odd values', () => {
     expect(() => validateEdits([{ kind: 'update', key: { id: 1 }, changes: { evil: 1 } }], columns, keys)).toThrow(/Unknown column/);
     expect(() => validateEdits([{ kind: 'delete', key: {} }], columns, keys)).toThrow(/primary key/);
