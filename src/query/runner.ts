@@ -5,6 +5,9 @@ import type { QueryResult } from '../shared/types';
 import { splitStatements, statementAt } from '../sql/splitStatements';
 import { errorMessage } from '../util/errors';
 import { log } from '../util/log';
+import { guardStatements } from './guard';
+import type { QueryHistory } from './history';
+import type { TransactionManager } from './transactions';
 import { ResultsPanel } from '../webview/resultsPanel';
 import type { EditorConnections } from './editorConnections';
 
@@ -44,6 +47,8 @@ export class QueryRunner {
     private readonly extensionUri: vscode.Uri,
     private readonly manager: ConnectionManager,
     private readonly editors: EditorConnections,
+    private readonly transactions: TransactionManager,
+    private readonly history?: QueryHistory,
   ) {}
 
   async run(editor: vscode.TextEditor, scope: RunScope): Promise<void> {
@@ -59,19 +64,29 @@ export class QueryRunner {
       return;
     }
     const title = editor.document.isUntitled ? config.name : vscode.workspace.asRelativePath(editor.document.uri);
+    const guard = await guardStatements(config, statements);
+    if (!guard.run) {
+      if (guard.error) {
+        ResultsPanel.for(this.extensionUri, editor.document.uri, title).show([], guard.error);
+      }
+      return;
+    }
     const panel = ResultsPanel.for(this.extensionUri, editor.document.uri, title);
     const signal = panel.startRun();
     panel.running();
+    const database = this.editors.database(editor.document);
 
     const results: QueryResult[] = [];
     try {
-      const adapter = await this.manager.adapter(connectionId, this.editors.database(editor.document));
+      const adapter = await this.transactions.adapterFor(editor.document, connectionId, database);
       // Statements run one at a time so each gets its own result tab and errors point at one statement.
       for (const sql of statements) {
         log.trace(`Running on "${config.name}": ${sql}`);
         const result = await adapter.query(sql, [], { maxRows: maxRows(), signal, timeoutMs: queryTimeoutMs() });
         log.info(`Statement on "${config.name}" finished in ${result.durationMs.toFixed(0)} ms (${result.columns.length ? `${result.rows.length} rows${result.truncated ? ', limited' : ''}` : `${result.affectedRows ?? 0} affected`})`);
         results.push(result);
+        this.transactions.noteStatement(editor.document);
+        await this.history?.record({ sql, connectionId, database, result });
       }
       if (panel.isCurrent(signal)) {
         panel.show(results, null);
@@ -88,6 +103,9 @@ export class QueryRunner {
       }
       log.warn(`Statement on "${config.name}" failed: ${errorMessage(error)}`);
       const failed = statements[results.length];
+      if (failed) {
+        await this.history?.record({ sql: failed, connectionId, database, error: errorMessage(error) });
+      }
       const where = statements.length > 1 ? ` (statement ${results.length + 1} of ${statements.length})` : '';
       panel.show(results, `${errorMessage(error)}${where}\n\n${failed ?? ''}`);
     }

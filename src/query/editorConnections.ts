@@ -115,7 +115,15 @@ export class EditorConnections implements vscode.Disposable {
     const id = this.get(document);
     const config = id ? this.manager.store.get(id) : undefined;
     const database = config ? effectiveDatabase(config, this.database(document)) : '';
-    this.statusItem.text = config ? `$(database) ${config.name}${database ? ` / ${database}` : ''}` : '$(database) Select connection';
+    const env = config && config.environment !== 'none' ? ` · ${config.environment.toUpperCase()}` : '';
+    const lock = config?.readOnly ? ' $(lock)' : '';
+    this.statusItem.text = config ? `$(database) ${config.name}${database ? ` / ${database}` : ''}${env}${lock}` : '$(database) Select connection';
+    this.statusItem.backgroundColor =
+      config?.environment === 'production'
+        ? new vscode.ThemeColor('statusBarItem.errorBackground')
+        : config?.environment === 'staging'
+          ? new vscode.ThemeColor('statusBarItem.warningBackground')
+          : undefined;
     this.statusItem.tooltip = 'Data Studio: connection used to run this file';
     this.statusItem.show();
   }

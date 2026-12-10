@@ -31,6 +31,13 @@ type Banner = { readonly kind: 'error' | 'success'; readonly messages: readonly 
 type Action = 'test' | 'save' | null;
 
 const DEFAULT_PORT: Record<Dialect, string> = { postgres: '5432', mysql: '3306', sqlite: '' };
+const ENVIRONMENT_OPTIONS = [
+  { value: 'none', label: 'None' },
+  { value: 'development', label: 'Development' },
+  { value: 'staging', label: 'Staging' },
+  { value: 'production', label: 'Production' },
+];
+
 const DIALECTS = [
   { value: 'postgres', label: 'PostgreSQL' },
   { value: 'mysql', label: 'MySQL / MariaDB' },
@@ -180,6 +187,32 @@ function ConnectionFormBody({ init, status, picked }: BodyProps) {
                 </Text>
                 <SegmentedControl fullWidth data={DIALECTS} value={values.dialect} onChange={changeDialect} disabled={busy} />
               </div>
+            </Stack>
+          </Fieldset>
+
+          <Fieldset legend="Safety" disabled={busy}>
+            <Stack gap="sm">
+              <div>
+                <Text size="sm" fw={500} mb={4}>
+                  Environment
+                </Text>
+                <SegmentedControl
+                  fullWidth
+                  disabled={busy}
+                  data={ENVIRONMENT_OPTIONS}
+                  value={values.environment}
+                  onChange={(v) => form.setFieldValue('environment', v as ConnectionFormValues['environment'])}
+                  color={values.environment === 'production' ? 'red' : values.environment === 'staging' ? 'yellow' : undefined}
+                />
+                <Text size="xs" c="dimmed" mt={4}>
+                  Shown next to the connection everywhere. Production also asks before running statements that change data.
+                </Text>
+              </div>
+              <Switch
+                label="Read-only"
+                description="Blocks inserts, updates, deletes and schema changes, and sets the server session to read-only."
+                {...form.getInputProps('readOnly', { type: 'checkbox' })}
+              />
             </Stack>
           </Fieldset>
 

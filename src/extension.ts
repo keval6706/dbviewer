@@ -10,6 +10,10 @@ import { KnownHosts } from './ssh/knownHosts';
 import { ExplorerProvider, type ExplorerNode } from './tree/explorer';
 import { initLog, log, showError, showLog } from './util/log';
 import { copyName, openQueryEditor, showDefinition, toQueryTarget } from './commands/queryCommands';
+import { clearHistory, deleteSaved, openSql, renameSaved, saveQuery, searchQueries, sourceOf } from './commands/historyCommands';
+import { QueryHistory, SavedQueries } from './query/history';
+import { TransactionManager } from './query/transactions';
+import { HistoryProvider, SavedProvider, type HistoryNode } from './tree/historyViews';
 import { ConnectionPanel } from './webview/connectionPanel';
 import { TablePanel } from './webview/tablePanel';
 
@@ -24,6 +28,9 @@ export interface DataStudioApi {
   readonly manager: ConnectionManager;
   readonly editors: EditorConnections;
   readonly explorer: ExplorerProvider;
+  readonly history: QueryHistory;
+  readonly saved: SavedQueries;
+  readonly transactions: TransactionManager;
 }
 
 /** Wraps a command so failures show a message instead of disappearing. */
@@ -51,7 +58,26 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
   const connections = manager;
   const explorer = new ExplorerProvider(connections);
   const editors = new EditorConnections(context.workspaceState, connections);
-  const runner = new QueryRunner(extensionUri, connections, editors);
+  const history = new QueryHistory(context.globalState, () => {
+    const config = vscode.workspace.getConfiguration('dataStudio.history');
+    return { enabled: config.get<boolean>('enabled', true), maxEntries: config.get<number>('maxEntries', 1000) };
+  });
+  const saved = new SavedQueries(context.globalState);
+  const transactions = new TransactionManager(connections);
+  const runner = new QueryRunner(extensionUri, connections, editors, transactions, history);
+  const historyView = new HistoryProvider(history, store);
+  const savedView = new SavedProvider(saved, store);
+  /** Opens SQL from history or a saved query, optionally running it at once. */
+  const openSource = async (source: { sql: string; connectionId?: string; database?: string } | undefined, run: boolean) => {
+    if (!source) return;
+    const editor = await openSql(connections, editors, source);
+    codeLensChanged.fire();
+    if (run) await runner.run(editor, 'all');
+  };
+  const activeSql = () => {
+    const editor = vscode.window.activeTextEditor;
+    return editor?.document.languageId === 'sql' ? editor : undefined;
+  };
   const cache = new SchemaCache(connections);
   const codeLensChanged = new vscode.EventEmitter<void>();
   const codeLens = new RunCodeLensProvider(editors, connections, codeLensChanged.event);
@@ -66,6 +92,38 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
     editors,
     codeLensChanged,
     vscode.window.registerTreeDataProvider('dataStudio.connections', explorer),
+    transactions,
+    historyView,
+    savedView,
+    vscode.window.registerTreeDataProvider('dataStudio.saved', savedView),
+    vscode.window.registerTreeDataProvider('dataStudio.history', historyView),
+    command('dataStudio.openHistoryEntry', (node: unknown) => openSource(sourceOf(node), false)),
+    command('dataStudio.runHistoryEntry', (node: unknown) => openSource(sourceOf(node), true)),
+    command('dataStudio.deleteHistoryEntry', async (node: HistoryNode) => history.remove(node.entry.id)),
+    command('dataStudio.clearHistory', () => clearHistory(history)),
+    command('dataStudio.saveQuery', (node?: unknown) => saveQuery(saved, editors, node)),
+    command('dataStudio.openSavedQuery', (node: unknown) => openSource(sourceOf(node), false)),
+    command('dataStudio.runSavedQuery', (node: unknown) => openSource(sourceOf(node), true)),
+    command('dataStudio.renameSavedQuery', (node: unknown) => renameSaved(saved, node)),
+    command('dataStudio.deleteSavedQuery', (node: unknown) => deleteSaved(saved, node)),
+    command('dataStudio.searchQueries', async () => openSource(await searchQueries(history, saved, connections), false)),
+    command('dataStudio.commit', async () => {
+      const editor = activeSql();
+      if (editor) await transactions.commit(editor.document);
+    }),
+    command('dataStudio.rollback', async () => {
+      const editor = activeSql();
+      if (editor) await transactions.rollback(editor.document);
+    }),
+    command('dataStudio.toggleAutoCommit', async () => {
+      const editor = activeSql();
+      const id = editor ? await editors.resolve(editor.document) : undefined;
+      if (editor && id) await transactions.setManual(editor.document, id, editors.database(editor.document), !transactions.isManual(editor.document));
+    }),
+    command('dataStudio.transactionMenu', async () => {
+      const editor = activeSql();
+      if (editor) await transactions.showMenu(editor.document, editors.get(editor.document), editors.database(editor.document));
+    }),
     vscode.languages.registerCodeLensProvider(sqlSelector, codeLens),
     vscode.languages.registerCompletionItemProvider(sqlSelector, new SqlCompletionProvider(connections, editors, cache), '.', ' ', '"', '`'),
 
@@ -97,7 +155,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       explorer.refresh();
     }),
     command('dataStudio.openTable', (node: TableNode) =>
-      TablePanel.show(extensionUri, connections, { ...node.scope, table: node.table, kind: node.kind }),
+      TablePanel.show(extensionUri, connections, context.globalState, { ...node.scope, table: node.table, kind: node.kind }),
     ),
     command('dataStudio.newQuery', async (arg?: unknown) => {
       await openQueryEditor(connections, editors, toQueryTarget(arg));
@@ -139,7 +197,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       }
     }),
   );
-  return { store, manager: connections, editors, explorer };
+  return { store, manager: connections, editors, explorer, history, saved, transactions };
 }
 
 export async function deactivate(): Promise<void> {

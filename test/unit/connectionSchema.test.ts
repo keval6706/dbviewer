@@ -13,6 +13,8 @@ const base: ConnectionFormValues = {
   database: 'app',
   ssl: false,
   sslVerify: true,
+  environment: 'none',
+  readOnly: false,
   filePath: '',
   useSsh: false,
   sshHost: '',

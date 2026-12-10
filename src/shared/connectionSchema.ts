@@ -20,6 +20,8 @@ const shape = z.object({
   database: z.string(),
   ssl: z.boolean(),
   sslVerify: z.boolean(),
+  environment: z.enum(['none', 'development', 'staging', 'production']),
+  readOnly: z.boolean(),
   filePath: z.string(),
   useSsh: z.boolean(),
   sshHost: z.string(),

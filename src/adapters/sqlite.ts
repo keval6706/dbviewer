@@ -9,6 +9,8 @@ export interface SqliteOptions {
   readonly filePath: string;
   /** Absolute path to sql-wasm.wasm. */
   readonly wasmPath: string;
+  /** Never write the file; statements that change data are rejected and undone. */
+  readonly readOnly?: boolean;
 }
 
 /** Statements that may be pure reads. Anything else is always written back to disk. */
@@ -142,7 +144,13 @@ export class SqliteAdapter implements DatabaseAdapter {
     const before = this.changeMarker();
     const { columns, rows, truncated } = this.run(sql, params, options.maxRows);
     const affectedRows = columns.length === 0 ? this.database().getRowsModified() : null;
-    if (!MAYBE_READ_ONLY.test(sql) || this.changeMarker() !== before) {
+    if (this.options.readOnly) {
+      if (this.changeMarker() !== before) {
+        // The change only happened in memory: throw it away by reloading the untouched file.
+        await this.load();
+        throw new Error('This connection is read-only, so the change was not saved.');
+      }
+    } else if (!MAYBE_READ_ONLY.test(sql) || this.changeMarker() !== before) {
       await this.persistOrReload();
     }
     return {
@@ -156,6 +164,9 @@ export class SqliteAdapter implements DatabaseAdapter {
   }
 
   async executeInTransaction(statements: readonly SqlStatement[]): Promise<number> {
+    if (this.options.readOnly) {
+      throw new Error('This connection is read-only.');
+    }
     const db = this.database();
     db.exec('BEGIN');
     let affected = 0;

@@ -25,6 +25,8 @@ export interface PostgresOptions extends NetworkTarget {
   readonly ssl: boolean;
   /** Reject servers whose certificate is not trusted. */
   readonly sslVerify: boolean;
+  /** Make every transaction in this session read-only on the server. */
+  readonly readOnly?: boolean;
 }
 
 const TABLE_KINDS: Readonly<Record<string, TableKind>> = { r: 'table', p: 'table', v: 'view', m: 'materializedView', f: 'foreignTable' };
@@ -71,6 +73,10 @@ export class PostgresAdapter implements DatabaseAdapter {
     client.on('error', markDead);
     client.on('end', markDead);
     await client.connect();
+    if (this.options.readOnly) {
+      // The server then rejects any write, including ones hidden in functions or CTEs.
+      await client.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
+    }
     this.client = client;
   }
 

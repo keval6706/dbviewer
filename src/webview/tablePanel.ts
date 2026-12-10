@@ -3,9 +3,19 @@ import type { DatabaseAdapter, TableKind } from '../adapters/types';
 import { isBinaryType, isComparableType } from '../adapters/values';
 import type { ConnectionManager } from '../connections/manager';
 import { exportResult } from '../export/exporter';
-import type { SortState, TablePage, WebviewMessage } from '../shared/protocol';
+import {
+  EMPTY_TABLE_QUERY,
+  type ColumnFilter,
+  type ForeignKeyLink,
+  type SavedFilter,
+  type SortState,
+  type TablePage,
+  type TableQuery,
+  type WebviewMessage,
+} from '../shared/protocol';
 import type { ColumnInfo, TableRef } from '../shared/types';
 import { buildCount, buildEditStatements, buildSelectPage, qualifiedName, renderForPreview } from '../sql/dialect';
+import { buildFilterWhere, validateTableQuery } from '../sql/filters';
 import { validateEdits } from '../sql/validateEdits';
 import { queryTimeoutMs } from '../query/runner';
 import { errorMessage } from '../util/errors';
@@ -18,7 +28,12 @@ export interface TableTarget {
   readonly database?: string;
   readonly table: TableRef;
   readonly kind: TableKind;
+  /** Filters to open with, e.g. when following a foreign key. */
+  readonly query?: TableQuery;
 }
+
+const SAVED_FILTERS_KEY = 'dataStudio.savedFilters.v1';
+const MAX_SAVED_FILTERS = 50;
 
 const READ_ONLY_KINDS: Readonly<Record<Exclude<TableKind, 'table'>, string>> = {
   view: 'Views are read-only.',
@@ -26,7 +41,10 @@ const READ_ONLY_KINDS: Readonly<Record<Exclude<TableKind, 'table'>, string>> = {
   foreignTable: 'Foreign tables are read-only here.',
 };
 
-function readOnlyReason(target: TableTarget, columns: readonly ColumnInfo[]): string | null {
+function readOnlyReason(target: TableTarget, columns: readonly ColumnInfo[], readOnlyConnection: boolean): string | null {
+  if (readOnlyConnection) {
+    return 'This connection is read-only.';
+  }
   if (target.kind !== 'table') {
     return READ_ONLY_KINDS[target.kind];
   }
@@ -38,6 +56,10 @@ function readOnlyReason(target: TableTarget, columns: readonly ColumnInfo[]): st
     return 'Tables keyed by binary columns cannot be edited here.';
   }
   return null;
+}
+
+function tableKey(target: TableTarget): string {
+  return `${target.connectionId}|${target.database ?? ''}|${target.table.schema}|${target.table.name}`;
 }
 
 function pageSize(): number {
@@ -58,13 +80,20 @@ export class TablePanel {
   /** Increments per load so a slow, older response never overwrites a newer one. */
   private loadSequence = 0;
   private sort: SortState | null = null;
+  private query: TableQuery;
+  private foreignKeys: ForeignKeyLink[] | undefined;
   private readonly post: ReturnType<typeof bindPanel>['post'];
 
-  static show(extensionUri: vscode.Uri, manager: ConnectionManager, target: TableTarget): void {
-    const key = `${target.connectionId}|${target.database ?? ''}|${target.table.schema}|${target.table.name}`;
+  static show(extensionUri: vscode.Uri, manager: ConnectionManager, state: vscode.Memento, target: TableTarget): void {
+    const key = tableKey(target);
     const existing = TablePanel.open.get(key);
     if (existing) {
       existing.panel.reveal();
+      if (target.query) {
+        existing.query = target.query;
+        existing.offset = 0;
+        void existing.load();
+      }
       return;
     }
     const panel = vscode.window.createWebviewPanel(
@@ -74,17 +103,19 @@ export class TablePanel {
       webviewOptions(extensionUri),
     );
     panel.iconPath = vscode.Uri.joinPath(extensionUri, 'media', 'database.svg');
-    const instance = new TablePanel(panel, extensionUri, manager, target);
+    const instance = new TablePanel(panel, extensionUri, manager, state, target);
     TablePanel.open.set(key, instance);
     panel.onDidDispose(() => TablePanel.open.delete(key));
   }
 
   private constructor(
     private readonly panel: vscode.WebviewPanel,
-    extensionUri: vscode.Uri,
+    private readonly extensionUri: vscode.Uri,
     private readonly manager: ConnectionManager,
+    private readonly state: vscode.Memento,
     private readonly target: TableTarget,
   ) {
+    this.query = target.query ?? EMPTY_TABLE_QUERY;
     const binding = bindPanel(panel, (message) => this.handle(message));
     this.post = binding.post;
     panel.onDidDispose(() => binding.disposable.dispose());
@@ -98,7 +129,21 @@ export class TablePanel {
       case 'loadPage':
         this.offset = Number.isInteger(message.offset) && message.offset >= 0 ? message.offset : 0;
         this.sort = this.validSort(message.sort);
+        if (message.query !== undefined) {
+          try {
+            this.query = validateTableQuery(message.query, this.columns);
+          } catch (error) {
+            this.post({ type: 'tableError', error: errorMessage(error) });
+            return undefined;
+          }
+        }
         return this.load();
+      case 'saveFilter':
+        return this.saveFilter(message.name, message.query);
+      case 'deleteFilter':
+        return this.deleteFilter(message.name);
+      case 'followForeignKey':
+        return this.followForeignKey(message.name, message.values);
       case 'previewEdits':
         return this.preview(message.edits);
       case 'applyEdits':
@@ -141,6 +186,15 @@ export class TablePanel {
       const adapter = await this.adapter();
       const columns = await adapter.listColumns(this.target.table);
       this.columns = columns;
+      this.foreignKeys ??= (await adapter.listForeignKeys(this.target.table).catch(() => [])).map((fk) => ({
+        name: fk.name,
+        columns: fk.columns,
+        refSchema: fk.refSchema || this.target.table.schema,
+        refTable: fk.refTable,
+        refColumns: fk.refColumns,
+      }));
+      const query = this.query;
+      const where = buildFilterWhere(adapter.dialect, columns, query);
       const size = pageSize();
       const result = await adapter.query(
         buildSelectPage(adapter.dialect, this.target.table, {
@@ -148,19 +202,21 @@ export class TablePanel {
           offset,
           orderBy: sort ?? undefined,
           tiebreak: this.tiebreak(),
+          where: where.text,
         }),
-        [],
+        where.params,
         { maxRows: size, timeoutMs: queryTimeoutMs() },
       );
       // Counting a huge table can be slow; give up quickly and show the page without a total.
       const total = await adapter
-        .query(buildCount(adapter.dialect, this.target.table), [], { maxRows: 1, timeoutMs: COUNT_TIMEOUT_MS })
+        .query(buildCount(adapter.dialect, this.target.table, where.text), where.params, { maxRows: 1, timeoutMs: COUNT_TIMEOUT_MS })
         .then((r) => Number(r.rows[0]?.[0] ?? 0))
         .catch(() => null);
       if (sequence !== this.loadSequence) {
         return;
       }
-      const reason = readOnlyReason(this.target, columns);
+      const config = this.manager.config(this.target.connectionId);
+      const reason = readOnlyReason(this.target, columns, config.readOnly);
       const page: TablePage = {
         table: this.target.table,
         dialect: adapter.dialect,
@@ -172,6 +228,11 @@ export class TablePanel {
         sort,
         keyColumns: reason ? [] : this.tiebreak(),
         readOnlyReason: reason,
+        query,
+        savedFilters: this.savedFilters(),
+        foreignKeys: this.foreignKeys,
+        connectionName: config.name,
+        environment: config.environment,
       };
       this.post({ type: 'tablePage', page });
     } catch (error) {
@@ -182,7 +243,56 @@ export class TablePanel {
   }
 
   private keyColumns(): string[] {
-    return readOnlyReason(this.target, this.columns) ? [] : this.columns.filter((c) => c.isPrimaryKey).map((c) => c.name);
+    const readOnly = this.manager.config(this.target.connectionId).readOnly;
+    return readOnlyReason(this.target, this.columns, readOnly) ? [] : this.columns.filter((c) => c.isPrimaryKey).map((c) => c.name);
+  }
+
+  private allSavedFilters(): Record<string, SavedFilter[]> {
+    return this.state.get<Record<string, SavedFilter[]>>(SAVED_FILTERS_KEY, {});
+  }
+
+  private savedFilters(): SavedFilter[] {
+    return this.allSavedFilters()[tableKey(this.target)] ?? [];
+  }
+
+  private async saveFilter(rawName: unknown, rawQuery: unknown): Promise<void> {
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!name || name.length > 60) {
+      this.post({ type: 'tableError', error: 'Give the filter a name of at most 60 characters.' });
+      return;
+    }
+    const query = validateTableQuery(rawQuery, this.columns);
+    const others = this.savedFilters().filter((f) => f.name !== name);
+    const list = [...others, { name, query }].slice(-MAX_SAVED_FILTERS);
+    await this.state.update(SAVED_FILTERS_KEY, { ...this.allSavedFilters(), [tableKey(this.target)]: list });
+    await this.load();
+  }
+
+  private async deleteFilter(rawName: unknown): Promise<void> {
+    const list = this.savedFilters().filter((f) => f.name !== rawName);
+    await this.state.update(SAVED_FILTERS_KEY, { ...this.allSavedFilters(), [tableKey(this.target)]: list });
+    await this.load();
+  }
+
+  /** Opens the referenced table filtered to the row this foreign key points at. */
+  private async followForeignKey(name: unknown, rawValues: unknown): Promise<void> {
+    const fk = this.foreignKeys?.find((f) => f.name === name);
+    if (!fk || !Array.isArray(rawValues) || rawValues.length !== fk.refColumns.length) {
+      return;
+    }
+    const filters = fk.refColumns.map((column, i): ColumnFilter => {
+      const value: unknown = rawValues[i];
+      return value === null || value === undefined
+        ? { column, op: 'isNull', value: '' }
+        : { column, op: 'eq', value: typeof value === 'object' ? JSON.stringify(value) : String(value) };
+    });
+    TablePanel.show(this.extensionUri, this.manager, this.state, {
+      connectionId: this.target.connectionId,
+      database: this.target.database,
+      table: { schema: fk.refSchema, name: fk.refTable },
+      kind: 'table',
+      query: { filters, search: '', where: '' },
+    });
   }
 
   private async buildStatements(rawEdits: unknown) {
@@ -212,6 +322,18 @@ export class TablePanel {
   private async apply(rawEdits: unknown): Promise<void> {
     try {
       const { adapter, statements } = await this.buildStatements(rawEdits);
+      const config = this.manager.config(this.target.connectionId);
+      if (config.environment === 'production') {
+        const answer = await vscode.window.showWarningMessage(
+          `Apply ${statements.length} change(s) to ${this.target.table.name} on PRODUCTION (${config.name})?`,
+          { modal: true },
+          'Apply',
+        );
+        if (answer !== 'Apply') {
+          this.post({ type: 'editApplied', ok: false, message: 'Not applied. Nothing was changed.' });
+          return;
+        }
+      }
       const affected = await adapter.executeInTransaction(statements);
       log.info(`Saved ${statements.length} edit statement(s) to ${qualifiedName(adapter.dialect, this.target.table)}; ${affected} row(s) changed`);
       this.post({ type: 'editApplied', ok: true, message: `Saved. ${affected} row(s) changed.` });
@@ -225,13 +347,16 @@ export class TablePanel {
   private async export(format: 'csv' | 'json'): Promise<void> {
     const adapter = await this.adapter();
     const limit = maxRows();
+    // Export what the tab shows: the same filters and sort, without paging.
+    const where = buildFilterWhere(adapter.dialect, this.columns, this.query);
     const sql = buildSelectPage(adapter.dialect, this.target.table, {
       limit: limit + 1,
       offset: 0,
       orderBy: this.sort ?? undefined,
       tiebreak: this.tiebreak(),
+      where: where.text,
     });
-    const result = await adapter.query(sql, [], { maxRows: limit, timeoutMs: queryTimeoutMs() });
+    const result = await adapter.query(sql, where.params, { maxRows: limit, timeoutMs: queryTimeoutMs() });
     await exportResult({ ...result, sql: `SELECT * FROM ${qualifiedName(adapter.dialect, this.target.table)}` }, format, this.target.table.name);
   }
 }

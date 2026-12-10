@@ -23,6 +23,8 @@ function toFormValues(config: ConnectionConfig | undefined): ConnectionFormValue
     database: config?.database ?? '',
     ssl: config?.ssl ?? false,
     sslVerify: config?.sslVerify ?? true,
+    environment: config?.environment ?? 'none',
+    readOnly: config?.readOnly ?? false,
     filePath: config?.filePath ?? '',
     useSsh: Boolean(config?.ssh),
     sshHost: config?.ssh?.host ?? '',
@@ -48,6 +50,8 @@ function fromFormValues(values: ConnectionFormValues): unknown {
     database: values.database,
     ssl: values.ssl === true,
     sslVerify: values.sslVerify !== false,
+    environment: values.environment,
+    readOnly: values.readOnly === true,
     filePath: expandHome(values.filePath.trim()),
     ssh: values.useSsh
       ? { host: normalizeHost(values.sshHost), port: values.sshPort, user: values.sshUser, auth: values.sshAuth, privateKeyPath: values.sshKeyPath }

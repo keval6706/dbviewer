@@ -149,7 +149,7 @@ body.vscode-light .json-inline .j-string, body.vscode-high-contrast-light .json-
 body.vscode-light .json-inline .j-number, body.vscode-high-contrast-light .json-inline .j-number { color: var(--mantine-color-blue-7); }
 body.vscode-light .json-inline .j-boolean, body.vscode-high-contrast-light .json-inline .j-boolean { color: var(--mantine-color-orange-7); }
 body.vscode-light .json-inline .j-null, body.vscode-high-contrast-light .json-inline .j-null { color: var(--mantine-color-red-7); }
-.cell.json { position: relative; padding-right: 30px; }
+.cell.json { position: relative; }
 .cell-view-button {
   all: unset; box-sizing: border-box;
   position: absolute; right: 3px; top: 3px; height: 19px; padding: 0 5px;
@@ -157,7 +157,12 @@ body.vscode-light .json-inline .j-null, body.vscode-high-contrast-light .json-in
   color: var(--vscode-button-secondaryForeground);
   background: var(--vscode-button-secondaryBackground);
   opacity: 0;
+  box-shadow: -6px 0 6px var(--vscode-editor-background);
 }
 .grid-row:hover .cell-view-button, .cell-view-button:focus-visible { opacity: 1; }
 .cell-view-button:hover { background: var(--vscode-button-secondaryHoverBackground); }
 .json-viewer { background: var(--vscode-textCodeBlock-background); padding: 6px; border-radius: 4px; }
+
+/* Foreign key cells link to the referenced row. */
+.cell.link { position: relative; text-decoration: underline dotted var(--vscode-textLink-foreground); text-underline-offset: 3px; }
+.filter-bar { border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; }

@@ -1,0 +1,132 @@
+import type { ColumnFilter, FilterOperator, TableQuery } from '../shared/protocol';
+import type { CellValue, ColumnInfo, Dialect } from '../shared/types';
+import { isBinaryType } from '../adapters/values';
+import { placeholder, quoteIdent } from './dialect';
+import { blankCommentsAndStrings } from './statementSafety';
+
+export const MAX_FILTERS = 20;
+const MAX_IN_VALUES = 1000;
+const MAX_TEXT = 10_000;
+const OPERATORS: ReadonlySet<FilterOperator> = new Set([
+  'eq', 'neq', 'contains', 'notContains', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte', 'in', 'isNull', 'notNull',
+]);
+
+export interface BuiltWhere {
+  /** Condition without the WHERE keyword; placeholders start at 1. Empty when nothing filters. */
+  readonly text: string;
+  readonly params: readonly CellValue[];
+}
+
+/** Text form of a column, for LIKE matching on any type. */
+function asText(dialect: Dialect, column: string): string {
+  return `CAST(${quoteIdent(dialect, column)} AS ${dialect === 'mysql' ? 'CHAR' : 'TEXT'})`;
+}
+
+/** "!" escapes LIKE wildcards; it needs no special quoting in any of the three dialects. */
+function escapeLike(value: string): string {
+  return value.replace(/[!%_]/g, (c) => `!${c}`);
+}
+
+function likeClause(dialect: Dialect, column: string, ph: string, negate: boolean): string {
+  // Case-insensitive everywhere: ILIKE on PostgreSQL, LOWER() elsewhere.
+  const not = negate ? 'NOT ' : '';
+  return dialect === 'postgres'
+    ? `${asText(dialect, column)} ${not}ILIKE ${ph} ESCAPE '!'`
+    : `LOWER(${asText(dialect, column)}) ${not}LIKE LOWER(${ph}) ESCAPE '!'`;
+}
+
+/** Validates untrusted query input from the webview. Throws with a message for the user. */
+export function validateTableQuery(raw: unknown, columns: readonly ColumnInfo[]): TableQuery {
+  if (raw === undefined || raw === null) {
+    return { filters: [], search: '', where: '' };
+  }
+  if (typeof raw !== 'object') throw new Error('Filters are malformed');
+  const record = raw as Record<string, unknown>;
+  const names = new Set(columns.map((c) => c.name));
+  const rawFilters = Array.isArray(record.filters) ? record.filters : [];
+  if (rawFilters.length > MAX_FILTERS) throw new Error(`Use at most ${MAX_FILTERS} filters`);
+  const filters = rawFilters.map((f: unknown): ColumnFilter => {
+    const filter = (f ?? {}) as Record<string, unknown>;
+    const column = typeof filter.column === 'string' ? filter.column : '';
+    const op = filter.op as FilterOperator;
+    const value = typeof filter.value === 'string' ? filter.value : '';
+    if (!names.has(column)) throw new Error(`Unknown column "${column}" in filter`);
+    if (!OPERATORS.has(op)) throw new Error('Unknown filter operator');
+    if (value.length > MAX_TEXT) throw new Error('Filter value is too long');
+    return { column, op, value };
+  });
+  const search = typeof record.search === 'string' ? record.search.slice(0, MAX_TEXT) : '';
+  const where = typeof record.where === 'string' ? record.where.slice(0, MAX_TEXT) : '';
+  return { filters, search, where };
+}
+
+/**
+ * Builds a parameterized WHERE condition from column filters, a search across all text-castable
+ * columns, and the user's own WHERE text (their SQL, as in the query editor; run as one condition).
+ */
+export function buildFilterWhere(dialect: Dialect, columns: readonly ColumnInfo[], query: TableQuery): BuiltWhere {
+  const parts: string[] = [];
+  const params: CellValue[] = [];
+  const next = (value: CellValue): string => {
+    params.push(value);
+    return placeholder(dialect, params.length);
+  };
+
+  for (const f of query.filters) {
+    const col = quoteIdent(dialect, f.column);
+    switch (f.op) {
+      case 'isNull':
+        parts.push(`${col} IS NULL`);
+        break;
+      case 'notNull':
+        parts.push(`${col} IS NOT NULL`);
+        break;
+      case 'contains':
+      case 'notContains':
+        parts.push(likeClause(dialect, f.column, next(`%${escapeLike(f.value)}%`), f.op === 'notContains'));
+        break;
+      case 'startsWith':
+        parts.push(likeClause(dialect, f.column, next(`${escapeLike(f.value)}%`), false));
+        break;
+      case 'endsWith':
+        parts.push(likeClause(dialect, f.column, next(`%${escapeLike(f.value)}`), false));
+        break;
+      case 'in': {
+        const values = f.value.split(',').map((v) => v.trim()).filter(Boolean);
+        if (!values.length) throw new Error(`Enter values for "${f.column} in", separated by commas`);
+        if (values.length > MAX_IN_VALUES) throw new Error(`Use at most ${MAX_IN_VALUES} values in one "in" filter`);
+        parts.push(`${col} IN (${values.map((v) => next(v)).join(', ')})`);
+        break;
+      }
+      default: {
+        const sign = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' }[f.op];
+        parts.push(`${col} ${sign} ${next(f.value)}`);
+      }
+    }
+  }
+
+  const search = query.search.trim();
+  if (search) {
+    const searchable = columns.filter((c) => !isBinaryType(c.dataType));
+    if (searchable.length) {
+      const pattern = `%${escapeLike(search)}%`;
+      parts.push(`(${searchable.map((c) => likeClause(dialect, c.name, next(pattern), false)).join(' OR ')})`);
+    }
+  }
+
+  const where = query.where.trim();
+  if (where) {
+    const blanked = blankCommentsAndStrings(where, dialect === 'mysql');
+    if (blanked.includes(';')) {
+      throw new Error('The WHERE condition cannot contain a semicolon.');
+    }
+    // Placeholders would be filled with the filter values; MySQL's driver even fills "?" inside strings.
+    if ((dialect === 'mysql' ? where : blanked).includes('?') || (dialect === 'postgres' && /\$\d/.test(blanked))) {
+      throw new Error('The WHERE condition cannot contain parameter placeholders (? or $1). Write the values directly.');
+    }
+    // New lines keep a trailing "-- comment" from swallowing the rest of the statement.
+    parts.push(`(\n${where}\n)`);
+  }
+
+  return { text: parts.join(' AND '), params };
+}

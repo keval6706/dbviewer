@@ -26,6 +26,17 @@ export interface ConnectionConfig {
   /** SQLite only. */
   readonly filePath: string;
   readonly ssh: SshConfig | null;
+  /** Label shown everywhere the connection appears; production also asks before writes. */
+  readonly environment: Environment;
+  /** Block every statement that could change data, both here and on the server session. */
+  readonly readOnly: boolean;
+}
+
+export type Environment = 'none' | 'development' | 'staging' | 'production';
+export const ENVIRONMENTS: readonly Environment[] = ['none', 'development', 'staging', 'production'];
+
+function environmentOf(record: Record<string, unknown>): Environment {
+  return ENVIRONMENTS.includes(record.environment as Environment) ? (record.environment as Environment) : 'none';
 }
 
 /** Secrets kept per connection in VS Code SecretStorage. */
@@ -109,6 +120,7 @@ export function validateConnection(input: unknown): ValidationResult<ConnectionC
     if (!filePath) errors.push('Database file is required');
     const value: ConnectionConfig = {
       id, name, dialect, host: '', port: 0, user: '', database: '', ssl: false, sslVerify: true, filePath, ssh: null,
+      environment: environmentOf(record), readOnly: record.readOnly === true,
     };
     return errors.length ? { ok: false, errors } : { ok: true, value };
   }
@@ -126,6 +138,8 @@ export function validateConnection(input: unknown): ValidationResult<ConnectionC
     sslVerify: record.sslVerify !== false,
     filePath: '',
     ssh: validateSsh(record.ssh, errors),
+    environment: environmentOf(record),
+    readOnly: record.readOnly === true,
   };
   if (!value.host) errors.push('Host is required');
   if (!validPort(value.port)) errors.push('Port must be between 1 and 65535');

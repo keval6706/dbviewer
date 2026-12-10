@@ -41,6 +41,12 @@ export type ExplorerNode =
   | { readonly type: 'message'; readonly text: string; readonly isError: boolean };
 
 const DIALECT_LABEL = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlite: 'SQLite' } as const;
+const ENV_LABEL = { none: '', development: 'DEV', staging: 'STAGING', production: 'PRODUCTION' } as const;
+const ENV_COLOR: Partial<Record<ConnectionConfig['environment'], string>> = {
+  development: 'charts.green',
+  staging: 'charts.yellow',
+  production: 'charts.red',
+};
 const KIND_ICON: Readonly<Record<TableKind, string>> = { table: 'table', view: 'eye', materializedView: 'layers', foreignTable: 'link-external' };
 
 function scopeKey(scope: Scope): string {
@@ -236,12 +242,17 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
     const connected = this.manager.isConnected(config.id);
     const item = new vscode.TreeItem(config.name, vscode.TreeItemCollapsibleState.Collapsed);
     item.id = `connection:${config.id}:${connected ? 'on' : 'off'}`;
-    item.description = DIALECT_LABEL[config.dialect];
-    item.tooltip = describeConnection(config);
-    item.iconPath = new vscode.ThemeIcon(
-      'server',
-      connected ? new vscode.ThemeColor('testing.iconPassed') : undefined,
-    );
+    item.description = [
+      DIALECT_LABEL[config.dialect],
+      config.environment !== 'none' ? ENV_LABEL[config.environment] : '',
+      config.readOnly ? 'read-only' : '',
+      connected ? '●' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    item.tooltip = `${describeConnection(config)}${config.environment !== 'none' ? `\nEnvironment: ${config.environment}` : ''}${config.readOnly ? '\nRead-only' : ''}${connected ? '\nConnected' : ''}`;
+    const color = ENV_COLOR[config.environment] ?? (connected ? 'testing.iconPassed' : undefined);
+    item.iconPath = new vscode.ThemeIcon(config.readOnly ? 'lock' : 'server', color ? new vscode.ThemeColor(color) : undefined);
     item.contextValue = connected ? 'connection.connected' : 'connection.disconnected';
     return item;
   }

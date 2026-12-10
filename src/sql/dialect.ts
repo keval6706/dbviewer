@@ -33,6 +33,8 @@ export interface PageRequest {
   readonly orderBy?: { readonly column: string; readonly descending: boolean };
   /** Unique columns (usually the primary key) appended to ORDER BY so pages never overlap or skip rows. */
   readonly tiebreak?: readonly string[];
+  /** Filter condition built by buildFilterWhere; its placeholders start at 1. */
+  readonly where?: string;
 }
 
 export function buildSelectPage(dialect: Dialect, table: TableRef, page: PageRequest): string {
@@ -51,11 +53,12 @@ export function buildSelectPage(dialect: Dialect, table: TableRef, page: PageReq
     }
   }
   const order = terms.length ? ` ORDER BY ${terms.join(', ')}` : '';
-  return `SELECT * FROM ${qualifiedName(dialect, table)}${order} LIMIT ${page.limit} OFFSET ${page.offset}`;
+  const where = page.where ? ` WHERE ${page.where}` : '';
+  return `SELECT * FROM ${qualifiedName(dialect, table)}${where}${order} LIMIT ${page.limit} OFFSET ${page.offset}`;
 }
 
-export function buildCount(dialect: Dialect, table: TableRef): string {
-  return `SELECT COUNT(*) FROM ${qualifiedName(dialect, table)}`;
+export function buildCount(dialect: Dialect, table: TableRef, where?: string): string {
+  return `SELECT COUNT(*) FROM ${qualifiedName(dialect, table)}${where ? ` WHERE ${where}` : ''}`;
 }
 
 interface Built {

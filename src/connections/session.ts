@@ -33,6 +33,7 @@ function createAdapter(
     database: config.database,
     ssl: config.ssl,
     sslVerify: config.sslVerify,
+    readOnly: config.readOnly,
   };
   switch (config.dialect) {
     case 'postgres':
@@ -40,7 +41,7 @@ function createAdapter(
     case 'mysql':
       return new MysqlAdapter(network);
     case 'sqlite':
-      return new SqliteAdapter({ filePath: config.filePath, wasmPath });
+      return new SqliteAdapter({ filePath: config.filePath, wasmPath, readOnly: config.readOnly });
   }
 }
 

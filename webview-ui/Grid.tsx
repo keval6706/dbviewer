@@ -32,6 +32,9 @@ export interface GridProps {
   readonly onRowActivate?: (rowIndex: number) => void;
   /** Opens the JSON viewer for a cell holding a JSON object or array. */
   readonly onCellView?: (rowIndex: number, colIndex: number) => void;
+  /** Columns that are foreign keys; their non-NULL cells get a link to the referenced row. */
+  readonly links?: ReadonlyMap<number, { readonly refTable: string }>;
+  readonly onFollowLink?: (rowIndex: number, colIndex: number) => void;
 }
 
 /** One-line, syntax-colored JSON for a grid cell. */
@@ -149,15 +152,31 @@ export function Grid(props: GridProps) {
                 const isDefault = row.defaults?.has(col) ?? false;
                 const text = isDefault ? 'DEFAULT' : formatCell(value);
                 const json = !isDefault && !editor && isJsonText(value);
+                const link = !editor && !isDefault && value !== null && row.state !== 'inserted' ? props.links?.get(col) : undefined;
                 return (
                   <div
                     key={col}
                     role="gridcell"
-                    className={`cell${value === null || isDefault ? ' null' : ''}${changed}${editor ? ' editing' : ''}${json ? ' json' : ''}`}
+                    className={`cell${value === null || isDefault ? ' null' : ''}${changed}${editor ? ' editing' : ''}${json ? ' json' : ''}${link ? ' link' : ''}`}
                     title={editor ? undefined : text}
                     onDoubleClick={() => props.onCellActivate?.(index, col)}
                   >
                     {editor ?? (json ? <JsonInline text={text} /> : text)}
+                    {link && props.onFollowLink && (
+                      <button
+                        type="button"
+                        className="cell-view-button"
+                        title={`Open the referenced row in ${link.refTable}`}
+                        aria-label={`Open the referenced row in ${link.refTable}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onFollowLink?.(index, col);
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        →
+                      </button>
+                    )}
                     {json && props.onCellView && (
                       <button
                         type="button"

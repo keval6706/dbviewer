@@ -15,7 +15,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
-import type { HostMessage, TablePage } from '../src/shared/protocol';
+import type { ForeignKeyLink, HostMessage, TablePage, TableQuery } from '../src/shared/protocol';
 import type { CellValue } from '../src/shared/types';
 import { CellEditor } from './CellEditor';
 import {
@@ -31,6 +31,7 @@ import {
   type PendingEdits,
 } from './editState';
 import { ExportMenu } from './ExportMenu';
+import { FilterBar } from './FilterBar';
 import { Grid, type GridRow } from './Grid';
 import { PreviewDialog } from './PreviewDialog';
 import { RowDrawer } from './RowDrawer';
@@ -42,6 +43,7 @@ import { post, useHostMessages } from './vscode';
 type Preview = { readonly statements: readonly string[]; readonly error: string | null } | null;
 
 const BINARY = /bytea|blob|binary/i;
+const ENV_COLOR = { development: 'green', staging: 'yellow', production: 'red' } as const;
 
 function notify(kind: 'info' | 'success' | 'error', message: string): void {
   const color = kind === 'error' ? 'red' : kind === 'success' ? 'teal' : 'blue';
@@ -127,13 +129,37 @@ export function TableView() {
     return [...existing, ...inserted];
   }, [page, edits, columns]);
 
-  const load = (offset: number, sort = page?.sort ?? null) => {
+  const load = (offset: number, sort = page?.sort ?? null, query: TableQuery | undefined = page?.query) => {
     if (count > 0) {
       notify('info', 'Save or discard your changes before loading other rows.');
       return;
     }
     s.setBusy(true);
-    post({ type: 'loadPage', offset, sort });
+    post({ type: 'loadPage', offset, sort, query });
+  };
+
+  /** Foreign key per column index, for cells that link to the referenced row. */
+  const links = useMemo(() => {
+    const map = new Map<number, ForeignKeyLink>();
+    for (const fk of page?.foreignKeys ?? []) {
+      for (const column of fk.columns) {
+        const index = columns.indexOf(column);
+        if (index >= 0 && !map.has(index)) map.set(index, fk);
+      }
+    }
+    return map;
+  }, [page, columns]);
+
+  const followLink = (row: number, col: number) => {
+    const fk = links.get(col);
+    const cells = page?.result.rows[row];
+    if (!fk || !cells) return;
+    const values = fk.columns.map((c) => cells[columns.indexOf(c)] ?? null);
+    if (values.some((v) => v === null)) {
+      notify('info', 'This row does not point to another row (the key is NULL).');
+      return;
+    }
+    post({ type: 'followForeignKey', name: fk.name, values });
   };
 
   const columnInfo = (col: number) => page?.columns.find((c) => c.name === columns[col]);
@@ -266,6 +292,13 @@ export function TableView() {
           <Text fw={600} size="sm" truncate="end" maw={280} title={title}>
             {title}
           </Text>
+          {page.environment !== 'none' && (
+            <Tooltip label={`Connection: ${page.connectionName}`}>
+              <Badge variant={page.environment === 'production' ? 'filled' : 'light'} color={ENV_COLOR[page.environment]}>
+                {page.environment === 'production' ? 'PRODUCTION' : page.environment}
+              </Badge>
+            </Tooltip>
+          )}
           {page.readOnlyReason && (
             <Tooltip label={page.readOnlyReason} multiline w={260}>
               <Badge variant="light" color="gray" leftSection={<IconLock size={10} />}>
@@ -350,6 +383,15 @@ export function TableView() {
           </Text>
         </Alert>
       )}
+      <FilterBar
+        columns={page.columns}
+        query={page.query}
+        saved={page.savedFilters}
+        disabled={s.busy}
+        onChange={(query) => load(0, page.sort, query)}
+        onSave={(name, query) => post({ type: 'saveFilter', name, query })}
+        onDeleteSaved={(name) => post({ type: 'deleteFilter', name })}
+      />
       {/* Always one line tall, so the grid never jumps while the user is clicking cells. */}
       <Text size="xs" c="dimmed" px="sm" py={4} truncate="end">
         {!editable
@@ -370,6 +412,8 @@ export function TableView() {
         onCellActivate={activate}
         onRowActivate={editRow}
         onCellView={(row, col) => setJsonCell({ row, col })}
+        links={links}
+        onFollowLink={followLink}
       />
       <JsonViewerDialog
         opened={jsonCell !== null}

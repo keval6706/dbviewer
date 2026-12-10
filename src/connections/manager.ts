@@ -14,8 +14,8 @@ export function effectiveDatabase(config: ConnectionConfig, database?: string): 
   return database || config.database || 'postgres';
 }
 
-function sessionKey(id: string, database: string): string {
-  return `${id}\u0000${database}`;
+function sessionKey(id: string, database: string, channel = ''): string {
+  return `${id}\u0000${database}\u0000${channel}`;
 }
 
 /**
@@ -43,11 +43,14 @@ export class ConnectionManager implements vscode.Disposable {
     return this.sessionsOf(id).some(([, session]) => session.adapter.isAlive());
   }
 
-  /** Returns the adapter for a connection (and database, for PostgreSQL), connecting first if needed. */
-  async adapter(id: string, database?: string): Promise<DatabaseAdapter> {
+  /**
+   * Returns the adapter for a connection (and database, for PostgreSQL), connecting first if needed.
+   * A `channel` gets its own session, e.g. for an editor holding a transaction open.
+   */
+  async adapter(id: string, database?: string, channel?: string): Promise<DatabaseAdapter> {
     const config = this.config(id);
     const db = effectiveDatabase(config, database);
-    const key = sessionKey(id, db);
+    const key = sessionKey(id, db, channel);
     const existing = this.sessions.get(key);
     if (existing?.adapter.isAlive()) {
       return existing.adapter;
@@ -60,7 +63,7 @@ export class ConnectionManager implements vscode.Disposable {
     }
     let attempt = this.pending.get(key);
     if (!attempt) {
-      attempt = this.open(id, db).finally(() => this.pending.delete(key));
+      attempt = this.open(id, db, key).finally(() => this.pending.delete(key));
       this.pending.set(key, attempt);
     }
     return (await attempt).adapter;
@@ -100,7 +103,7 @@ export class ConnectionManager implements vscode.Disposable {
   }
 
   private sessionsOf(id: string): [string, Session][] {
-    const prefix = sessionKey(id, '');
+    const prefix = `${id}\u0000`;
     return [...this.sessions].filter(([key]) => key.startsWith(prefix));
   }
 
@@ -108,7 +111,24 @@ export class ConnectionManager implements vscode.Disposable {
     return this.generations.get(id) ?? 0;
   }
 
-  private async open(id: string, database: string): Promise<Session> {
+  /** True when the channel's own session is still connected. */
+  isChannelAlive(id: string, database: string | undefined, channel: string): boolean {
+    const config = this.store.get(id);
+    return config ? (this.sessions.get(sessionKey(id, effectiveDatabase(config, database), channel))?.adapter.isAlive() ?? false) : false;
+  }
+
+  /** Closes one channel's session, leaving the connection's other sessions open. */
+  async closeChannel(id: string, database: string | undefined, channel: string): Promise<void> {
+    const config = this.store.get(id);
+    if (!config) return;
+    const key = sessionKey(id, effectiveDatabase(config, database), channel);
+    const session = this.sessions.get(key);
+    this.sessions.delete(key);
+    await session?.close().catch((error: unknown) => log.warn(`Closing a session of "${config.name}" failed: ${String(error)}`));
+    this.changed.fire(id);
+  }
+
+  private async open(id: string, database: string, key: string): Promise<Session> {
     const generation = this.generation(id);
     const saved = this.config(id);
     const config = database ? { ...saved, database } : saved;
@@ -129,7 +149,7 @@ export class ConnectionManager implements vscode.Disposable {
       await session.close().catch(() => undefined);
       throw new Error(`The connection "${config.name}" was closed or changed while connecting. Try again.`);
     }
-    this.sessions.set(sessionKey(id, database), session);
+    this.sessions.set(key, session);
     this.changed.fire(id);
     return session;
   }

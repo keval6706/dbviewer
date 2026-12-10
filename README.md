@@ -18,6 +18,11 @@ Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** database
 - **Dropped connections** (server restart, network blip) reconnect automatically on the next action.
 - **Export**: CSV (spreadsheet-formula safe) or JSON, from query results or whole tables.
 - **Autocomplete**: tables after `FROM`/`JOIN`/`UPDATE`/`INTO`, columns of the tables in the statement, and `alias.` / `schema.` members. It works once the connection is open.
+- **Table filters**: a search box that matches all columns, column filters (`=`, `≠`, contains, does not contain, starts with, ends with, `>`, `≥`, `<`, `≤`, in list, is NULL, is not NULL; the text operators ignore case), and a free-form WHERE condition. Filters can be saved per table, and **Clear** removes them all. Exports and row counts follow the active filters.
+- **Foreign key navigation**: foreign key cells are underlined. The **→** button opens the referenced table, filtered to that row.
+- **Query history and saved queries**: the **Saved Queries** and **Query History** views sit under the Data Studio sidebar. Run again, open in an editor, save, rename or delete. *Data Studio: Search Saved Queries and History…* searches both. History stays on this machine and can contain values from your queries; see the settings below to turn it off or limit it.
+- **Production safety**: each connection has an environment (None, Development, Staging or Production), shown in the Connections tree, the status bar (red for Production, yellow for Staging) and the table editor header. On Production, Data Studio asks before a SQL editor runs statements that change data, and before table edits are applied. An `UPDATE` or `DELETE` without a WHERE clause always asks first. A **Read-only** connection blocks writes in the SQL editor and the table editor. For PostgreSQL and MySQL it also sets the server session to read-only.
+- **Manual transactions**: the status bar shows **Auto-commit**, **Manual commit** or **Transaction open · N** for a SQL editor. Click it to switch mode, commit or roll back. While a transaction is open, **Commit** and **Roll Back** also appear in the editor title bar. Each manual-commit editor uses its own session. Closing the editor, or losing the connection, rolls the transaction back. PostgreSQL and MySQL only.
 
 Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStorage (the OS keychain), never in settings files.
 
@@ -36,6 +41,8 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | `dataStudio.pageSize` | 200 | Rows per page in the table editor |
 | `dataStudio.maxQueryRows` | 10000 | Rows kept from one query result or table export; PostgreSQL and MySQL stop the query on the server after this many |
 | `dataStudio.queryTimeoutSeconds` | 300 | Cancel PostgreSQL and MySQL statements that run longer than this; `0` turns it off |
+| `dataStudio.history.enabled` | true | Keep a history of statements run from SQL editors, on this machine only |
+| `dataStudio.history.maxEntries` | 1000 | How many statements the query history keeps (10–10000) |
 
 ## Known limits
 
@@ -46,6 +53,8 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 - Cancelling uses a short second connection (`pg_cancel_backend` / `KILL QUERY`) with the same user, so it needs the right to open one more connection.
 - MySQL 8 logins with `caching_sha2_password` need TLS until the server has cached the password; Data Studio explains this when it happens instead of sending the password insecurely.
 - Binary columns are shown as hex previews and cannot be edited.
+- The read-only and missing-WHERE checks classify statements by their keywords, and comments and strings are ignored. Unusual SQL can be misclassified. For PostgreSQL and MySQL, the server-side read-only session is the real guarantee, not the keyword check.
+- Manual transactions are not available for SQLite.
 
 ## Development
 

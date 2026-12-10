@@ -24,6 +24,8 @@ export interface MysqlOptions extends NetworkTarget {
   readonly ssl: boolean;
   /** Reject servers whose certificate is not trusted. */
   readonly sslVerify: boolean;
+  /** Make every transaction in this session read-only on the server. */
+  readonly readOnly?: boolean;
 }
 
 const SYSTEM_DATABASES = new Set(['information_schema', 'performance_schema', 'mysql', 'sys']);
@@ -63,6 +65,9 @@ export class MysqlAdapter implements DatabaseAdapter {
     };
     connection.on('error', markDead);
     connection.on('end', markDead);
+    if (this.options.readOnly) {
+      await connection.query('SET SESSION TRANSACTION READ ONLY');
+    }
     this.connectionHandle = connection;
   }
 
@@ -237,7 +242,9 @@ export class MysqlAdapter implements DatabaseAdapter {
 
     try {
       await new Promise<void>((resolve, reject) => {
-        const query = core.query({ sql, values: [...params], rowsAsArray: true });
+        // Without parameters, pass no values: the driver's client-side formatting would otherwise
+        // treat a "?" inside a string literal as a placeholder.
+        const query = core.query(params.length ? { sql, values: [...params], rowsAsArray: true } : { sql, rowsAsArray: true });
         query.on('fields', (fields: FieldPacket[]) => {
           // A new result set (several come back from CALL): keep only the last one.
           columns = (fields ?? []).map((f) => f.name);

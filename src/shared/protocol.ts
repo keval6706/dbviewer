@@ -3,13 +3,57 @@
  * The host validates every incoming message; the webview is not trusted to build SQL.
  */
 import type { FieldErrors } from './connectionRules';
-import type { ColumnInfo, Dialect, QueryResult, RowEdit, TableRef } from './types';
+import type { CellValue, ColumnInfo, Dialect, QueryResult, RowEdit, TableRef } from './types';
 
 export type ExportFormat = 'csv' | 'json';
 
 export interface SortState {
   readonly column: string;
   readonly descending: boolean;
+}
+
+export type FilterOperator =
+  | 'eq'
+  | 'neq'
+  | 'contains'
+  | 'notContains'
+  | 'startsWith'
+  | 'endsWith'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'in'
+  | 'isNull'
+  | 'notNull';
+
+export interface ColumnFilter {
+  readonly column: string;
+  readonly op: FilterOperator;
+  /** Ignored for isNull/notNull; comma-separated for "in". */
+  readonly value: string;
+}
+
+/** What the table tab is showing: column filters, a search across columns, and a raw WHERE. */
+export interface TableQuery {
+  readonly filters: readonly ColumnFilter[];
+  readonly search: string;
+  readonly where: string;
+}
+
+export const EMPTY_TABLE_QUERY: TableQuery = { filters: [], search: '', where: '' };
+
+export interface SavedFilter {
+  readonly name: string;
+  readonly query: TableQuery;
+}
+
+export interface ForeignKeyLink {
+  readonly name: string;
+  readonly columns: readonly string[];
+  readonly refSchema: string;
+  readonly refTable: string;
+  readonly refColumns: readonly string[];
 }
 
 export interface TablePage {
@@ -25,6 +69,12 @@ export interface TablePage {
   readonly keyColumns: readonly string[];
   /** Why editing is off, shown to the user. Null when editing is allowed. */
   readonly readOnlyReason: string | null;
+  readonly query: TableQuery;
+  readonly savedFilters: readonly SavedFilter[];
+  /** Foreign keys of this table, so their cells can link to the referenced row. */
+  readonly foreignKeys: readonly ForeignKeyLink[];
+  readonly connectionName: string;
+  readonly environment: 'none' | 'development' | 'staging' | 'production';
 }
 
 /** Form values for the connection editor. Secrets are only sent from webview to host, never back. */
@@ -38,6 +88,8 @@ export interface ConnectionFormValues {
   readonly database: string;
   readonly ssl: boolean;
   readonly sslVerify: boolean;
+  readonly environment: 'none' | 'development' | 'staging' | 'production';
+  readonly readOnly: boolean;
   readonly filePath: string;
   readonly useSsh: boolean;
   readonly sshHost: string;
@@ -67,7 +119,10 @@ export type WebviewMessage =
   | { readonly type: 'ready' }
   | { readonly type: 'cancelQuery' }
   | { readonly type: 'openQuery' }
-  | { readonly type: 'loadPage'; readonly offset: number; readonly sort: SortState | null }
+  | { readonly type: 'loadPage'; readonly offset: number; readonly sort: SortState | null; readonly query?: TableQuery }
+  | { readonly type: 'saveFilter'; readonly name: string; readonly query: TableQuery }
+  | { readonly type: 'deleteFilter'; readonly name: string }
+  | { readonly type: 'followForeignKey'; readonly name: string; readonly values: readonly CellValue[] }
   | { readonly type: 'previewEdits'; readonly edits: readonly RowEdit[] }
   | { readonly type: 'applyEdits'; readonly edits: readonly RowEdit[] }
   | { readonly type: 'export'; readonly format: ExportFormat; readonly resultIndex: number }
