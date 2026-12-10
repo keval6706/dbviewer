@@ -233,6 +233,8 @@ function defineTests(): void {
       const observer = new PostgresAdapter(target);
       try {
         await observer.connect();
+        // Cleanup must never hang the suite behind a lock another session still holds briefly.
+        await observer.query("SET lock_timeout = '10s'", [], { maxRows: 1 });
       } catch {
         this.skip();
       }
@@ -257,6 +259,8 @@ function defineTests(): void {
         await transactions.rollback(document);
         assert.equal(await count(), 0, 'rolled back');
 
+        // Run Query acts on the active editor; make sure it is this one again.
+        await vscode.window.showTextDocument(document);
         await vscode.commands.executeCommand('dataStudio.runQuery');
         await transactions.commit(document);
         assert.equal(await count(), 1, 'committed insert is visible');

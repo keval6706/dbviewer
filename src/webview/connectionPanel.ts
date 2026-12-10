@@ -5,6 +5,8 @@ import type { DatabaseAdapter } from '../adapters/types';
 import type { ConnectionManager } from '../connections/manager';
 import { DEFAULT_PORTS, validateConnection, type ConnectionConfig, type ConnectionSecrets } from '../connections/model';
 import { openSession } from '../connections/session';
+import { listFolders } from '../features/connectionSetup/folders';
+import { readSshHosts } from '../features/connectionSetup/sshConfigReader';
 import { normalizeHost } from '../shared/connectionRules';
 import { parseConnectionForm } from '../shared/connectionSchema';
 import type { ConnectionFormValues, WebviewMessage } from '../shared/protocol';
@@ -16,6 +18,7 @@ function toFormValues(config: ConnectionConfig | undefined): ConnectionFormValue
   return {
     id: config?.id ?? randomUUID(),
     name: config?.name ?? '',
+    folder: config?.folder ?? '',
     dialect: config?.dialect ?? 'postgres',
     host: config?.host || 'localhost',
     port: String(config?.port || DEFAULT_PORTS.postgres),
@@ -43,6 +46,7 @@ function fromFormValues(values: ConnectionFormValues): unknown {
   return {
     id: values.id,
     name: values.name,
+    folder: values.folder ?? '',
     dialect: values.dialect,
     host: normalizeHost(values.host),
     port: values.port,
@@ -119,6 +123,12 @@ export class ConnectionPanel {
           isNew: !this.existing,
           hasPassword: Boolean(saved?.password),
           hasSshSecret: Boolean(saved?.sshSecret),
+        });
+        // Suggestions arrive separately so a slow or missing ~/.ssh/config never delays the form.
+        this.post({
+          type: 'connectionFormOptions',
+          folders: listFolders(this.manager.store.list()),
+          sshHosts: await readSshHosts(),
         });
         return;
       }

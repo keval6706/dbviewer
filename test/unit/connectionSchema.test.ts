@@ -103,3 +103,16 @@ describe('normalizeHost', () => {
     expect(normalizeHost('db.internal')).toBe('db.internal');
   });
 });
+
+describe('connection form folder', () => {
+  it('accepts a missing or empty folder, for forms saved before folders existed', () => {
+    expect(parseConnectionForm(base).ok).toBe(true);
+    expect(parseConnectionForm({ ...base, folder: '' }).ok).toBe(true);
+    expect(parseConnectionForm({ ...base, folder: 'Team' }).ok).toBe(true);
+  });
+
+  it('rejects long folders and wrong types', () => {
+    expect(errorsFor({ folder: 'x'.repeat(61) }).folder).toMatch(/60/);
+    expect(parseConnectionForm({ ...base, folder: 7 }).ok).toBe(false);
+  });
+});

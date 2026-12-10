@@ -56,6 +56,10 @@
       {
         "view": "dataStudio.history",
         "contents": "Statements you run from SQL editors appear here, newest first.\nHistory stays on this machine."
+      },
+      {
+        "view": "dataStudio.connections",
+        "contents": "Already have database settings in this project?\n[Find Connections in Workspace](command:dataStudio.findConnections)\nLooks in .env, docker-compose, config/database.yml and application.properties/yml files.\n[Add Connection from URL](command:dataStudio.addConnectionFromUrl)\n[Import Connections](command:dataStudio.importConnections)"
       }
     ],
     "commands": [
@@ -232,6 +236,116 @@
         "command": "dataStudio.transactionMenu",
         "title": "Transaction\u2026",
         "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.openMonitor",
+        "title": "Open Monitor",
+        "category": "Data Studio",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "dataStudio.backupDatabase",
+        "title": "Backup Database\u2026",
+        "category": "Data Studio",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "dataStudio.restoreDatabase",
+        "title": "Restore Database\u2026",
+        "category": "Data Studio",
+        "icon": "$(history)"
+      },
+      {
+        "command": "dataStudio.compareData",
+        "title": "Compare Data\u2026",
+        "category": "Data Studio",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "dataStudio.addConnectionFromUrl",
+        "title": "Add Connection from URL\u2026",
+        "category": "Data Studio",
+        "icon": "$(link)"
+      },
+      {
+        "command": "dataStudio.findConnections",
+        "title": "Find Connections in Workspace",
+        "category": "Data Studio",
+        "icon": "$(search)"
+      },
+      {
+        "command": "dataStudio.moveToFolder",
+        "title": "Move to Folder\u2026",
+        "category": "Data Studio",
+        "icon": "$(folder)"
+      },
+      {
+        "command": "dataStudio.renameFolder",
+        "title": "Rename Folder\u2026",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.exportConnections",
+        "title": "Export Connections\u2026",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.importConnections",
+        "title": "Import Connections\u2026",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.importData",
+        "title": "Import Data\u2026",
+        "category": "Data Studio",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "dataStudio.formatSql",
+        "title": "Format SQL",
+        "category": "Data Studio",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "dataStudio.runSqlScript",
+        "title": "Run SQL Script\u2026",
+        "category": "Data Studio",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "dataStudio.runSqlFolder",
+        "title": "Run SQL Scripts in Folder\u2026",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.explainStatement",
+        "title": "Explain Statement",
+        "category": "Data Studio",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "dataStudio.explainAnalyzeStatement",
+        "title": "Explain Analyze Statement",
+        "category": "Data Studio",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "dataStudio.showErDiagram",
+        "title": "Show ER Diagram",
+        "category": "Data Studio",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "dataStudio.showCreateStatement",
+        "title": "Show CREATE Statement",
+        "category": "Data Studio",
+        "icon": "$(code)"
+      },
+      {
+        "command": "dataStudio.editDefinition",
+        "title": "Edit Definition",
+        "category": "Data Studio",
+        "icon": "$(edit)"
       }
     ],
     "keybindings": [
@@ -283,17 +397,37 @@
           "command": "dataStudio.saveQuery",
           "when": "view == dataStudio.saved",
           "group": "navigation@2"
+        },
+        {
+          "command": "dataStudio.addConnectionFromUrl",
+          "when": "view == dataStudio.connections",
+          "group": "2_connections@1"
+        },
+        {
+          "command": "dataStudio.findConnections",
+          "when": "view == dataStudio.connections",
+          "group": "2_connections@2"
+        },
+        {
+          "command": "dataStudio.importConnections",
+          "when": "view == dataStudio.connections",
+          "group": "3_transfer@1"
+        },
+        {
+          "command": "dataStudio.exportConnections",
+          "when": "view == dataStudio.connections",
+          "group": "3_transfer@2"
         }
       ],
       "view/item/context": [
         {
           "command": "dataStudio.newQuery",
-          "when": "view == dataStudio.connections && viewItem =~ /^(connection|database|schema|table)/",
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database|schema|table)/",
           "group": "inline@1"
         },
         {
           "command": "dataStudio.newQuery",
-          "when": "view == dataStudio.connections && viewItem =~ /^(connection|database|schema|table)/",
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database|schema|table)/",
           "group": "1_query@1"
         },
         {
@@ -313,12 +447,12 @@
         },
         {
           "command": "dataStudio.showDefinition",
-          "when": "view == dataStudio.connections && viewItem == object.withDefinition",
+          "when": "view == dataStudio.connections && viewItem =~ /^object\\..*\\.withDefinition$/",
           "group": "inline"
         },
         {
           "command": "dataStudio.showDefinition",
-          "when": "view == dataStudio.connections && viewItem == object.withDefinition",
+          "when": "view == dataStudio.connections && viewItem =~ /^object\\..*\\.withDefinition$/",
           "group": "1_query"
         },
         {
@@ -333,17 +467,17 @@
         },
         {
           "command": "dataStudio.editConnection",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection\\./",
           "group": "3_manage"
         },
         {
           "command": "dataStudio.removeConnection",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection/",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection\\./",
           "group": "3_manage"
         },
         {
           "command": "dataStudio.copyName",
-          "when": "view == dataStudio.connections && viewItem =~ /^(connection|database|schema|table|object)/",
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database|schema|table|object)/",
           "group": "9_copy"
         },
         {
@@ -405,6 +539,61 @@
           "command": "dataStudio.deleteSavedQuery",
           "when": "view == dataStudio.saved && viewItem == savedQuery",
           "group": "2_edit@2"
+        },
+        {
+          "command": "dataStudio.openMonitor",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection\\./",
+          "group": "6_admin@1"
+        },
+        {
+          "command": "dataStudio.openMonitor",
+          "when": "view == dataStudio.connections && viewItem == database",
+          "group": "6_admin@1"
+        },
+        {
+          "command": "dataStudio.backupDatabase",
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database$)/",
+          "group": "6_admin@2"
+        },
+        {
+          "command": "dataStudio.restoreDatabase",
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database$)/",
+          "group": "6_admin@3"
+        },
+        {
+          "command": "dataStudio.compareData",
+          "when": "view == dataStudio.connections && viewItem == table",
+          "group": "3_compare@1"
+        },
+        {
+          "command": "dataStudio.moveToFolder",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
+          "group": "7_folder@1"
+        },
+        {
+          "command": "dataStudio.renameFolder",
+          "when": "view == dataStudio.connections && viewItem == connectionFolder",
+          "group": "7_folder@1"
+        },
+        {
+          "command": "dataStudio.importData",
+          "when": "view == dataStudio.connections && viewItem == table",
+          "group": "3_data@1"
+        },
+        {
+          "command": "dataStudio.showErDiagram",
+          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database|schema)/",
+          "group": "4_schema@1"
+        },
+        {
+          "command": "dataStudio.showCreateStatement",
+          "when": "view == dataStudio.connections && (viewItem == table || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
+          "group": "4_schema@2"
+        },
+        {
+          "command": "dataStudio.editDefinition",
+          "when": "view == dataStudio.connections && (viewItem == table || viewItem =~ /^object\\.routine(\\.|$)/)",
+          "group": "4_schema@3"
         }
       ],
       "editor/title": [
@@ -427,6 +616,16 @@
           "command": "dataStudio.rollback",
           "when": "editorLangId == sql && dataStudio.transactionOpen",
           "group": "navigation@4"
+        },
+        {
+          "command": "dataStudio.runSqlScript",
+          "when": "resourceExtname == .sql",
+          "group": "navigation@20"
+        },
+        {
+          "submenu": "dataStudio.explainMenu",
+          "when": "editorLangId == sql",
+          "group": "navigation@5"
         }
       ],
       "commandPalette": [
@@ -505,6 +704,34 @@
         {
           "command": "dataStudio.rollback",
           "when": "dataStudio.transactionOpen"
+        },
+        {
+          "command": "dataStudio.moveToFolder",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.renameFolder",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.formatSql",
+          "when": "editorLangId == sql"
+        },
+        {
+          "command": "dataStudio.explainStatement",
+          "when": "editorLangId == sql"
+        },
+        {
+          "command": "dataStudio.explainAnalyzeStatement",
+          "when": "editorLangId == sql"
+        },
+        {
+          "command": "dataStudio.showCreateStatement",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.editDefinition",
+          "when": "false"
         }
       ],
       "editor/context": [
@@ -517,6 +744,50 @@
           "command": "dataStudio.toggleAutoCommit",
           "when": "editorLangId == sql",
           "group": "dataStudio@2"
+        },
+        {
+          "command": "dataStudio.formatSql",
+          "when": "editorLangId == sql",
+          "group": "1_modification@20"
+        },
+        {
+          "command": "dataStudio.explainStatement",
+          "when": "editorLangId == sql",
+          "group": "dataStudio@3"
+        },
+        {
+          "command": "dataStudio.explainAnalyzeStatement",
+          "when": "editorLangId == sql",
+          "group": "dataStudio@4"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "dataStudio.runSqlScript",
+          "when": "resourceExtname == .sql",
+          "group": "dataStudio@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "dataStudio.runSqlScript",
+          "when": "resourceExtname == .sql",
+          "group": "dataStudio@1"
+        },
+        {
+          "command": "dataStudio.runSqlFolder",
+          "when": "explorerResourceIsFolder",
+          "group": "dataStudio@2"
+        }
+      ],
+      "dataStudio.explainMenu": [
+        {
+          "command": "dataStudio.explainStatement",
+          "group": "explain@1"
+        },
+        {
+          "command": "dataStudio.explainAnalyzeStatement",
+          "group": "explain@2"
         }
       ]
     },
@@ -555,9 +826,89 @@
           "minimum": 10,
           "maximum": 10000,
           "description": "How many statements the query history keeps."
+        },
+        "dataStudio.monitor.refreshSeconds": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "How often the Monitor refreshes the open tab, in seconds."
+        },
+        "dataStudio.backup.pgDumpPath": {
+          "type": "string",
+          "default": "pg_dump",
+          "scope": "machine",
+          "description": "pg_dump command or full path, used by Backup Database for PostgreSQL. Only user settings are used, never workspace settings."
+        },
+        "dataStudio.backup.pgRestorePath": {
+          "type": "string",
+          "default": "pg_restore",
+          "scope": "machine",
+          "description": "pg_restore command or full path, used to restore custom, tar and directory archives. Only user settings are used."
+        },
+        "dataStudio.backup.psqlPath": {
+          "type": "string",
+          "default": "psql",
+          "scope": "machine",
+          "description": "psql command or full path, used to restore plain SQL dumps into PostgreSQL. Only user settings are used."
+        },
+        "dataStudio.backup.mysqldumpPath": {
+          "type": "string",
+          "default": "mysqldump",
+          "scope": "machine",
+          "description": "mysqldump command or full path, used by Backup Database for MySQL and MariaDB. Only user settings are used."
+        },
+        "dataStudio.backup.mysqlPath": {
+          "type": "string",
+          "default": "mysql",
+          "scope": "machine",
+          "description": "mysql client command or full path, used by Restore Database for MySQL and MariaDB. Only user settings are used."
+        },
+        "dataStudio.compare.maxRows": {
+          "type": "integer",
+          "default": 200000,
+          "minimum": 1,
+          "maximum": 10000000,
+          "markdownDescription": "Rows read from each table by **Compare Data\u2026**. Beyond this the compare stops at the last key it reached and says so; its counts and sync script then cover only that part of the tables."
+        },
+        "dataStudio.format.keywordCase": {
+          "type": "string",
+          "enum": [
+            "upper",
+            "lower",
+            "preserve"
+          ],
+          "enumDescriptions": [
+            "SELECT, FROM, WHERE",
+            "select, from, where",
+            "Keep keywords as written"
+          ],
+          "default": "upper",
+          "description": "Case of SQL keywords when Data Studio formats SQL."
+        },
+        "dataStudio.format.indent": {
+          "type": "number",
+          "default": 2,
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Spaces per indentation level when Data Studio formats SQL."
+        },
+        "dataStudio.erd.maxTables": {
+          "type": "number",
+          "default": 300,
+          "minimum": 1,
+          "maximum": 2000,
+          "description": "Most tables an ER diagram reads and draws. Larger schemas show the first tables (alphabetically) and a warning."
         }
       }
-    }
+    },
+    "submenus": [
+      {
+        "id": "dataStudio.explainMenu",
+        "label": "Explain",
+        "icon": "$(type-hierarchy)"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",
@@ -570,6 +921,7 @@
     "test:e2e:installed": "npm run package && node test/e2e/runInstalled.mjs"
   },
   "devDependencies": {
+    "@mantine/charts": "^9.9.1",
     "@mantine/code-highlight": "^9.9.1",
     "@mantine/core": "^9.9.1",
     "@mantine/dates": "^9.9.1",
@@ -579,6 +931,7 @@
     "@tabler/icons-react": "^3.57.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "^24.19.5",
+    "@types/papaparse": "^5.5.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -587,14 +940,19 @@
     "@types/vscode": "^1.146.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
+    "@xyflow/react": "^13.1.0",
     "dayjs": "^1.11.23",
     "esbuild": "^0.28.2",
+    "exceljs": "^4.4.0",
     "get-nonce": "^1.0.1",
     "mocha": "^12.0.3",
     "mysql2": "^3.26.6",
+    "papaparse": "^5.7.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "sql-formatter": "^15.10.0",
     "sql.js": "^1.17.0",
     "ssh2": "^1.17.0",
     "typescript": "^7.0.2",

@@ -31,3 +31,64 @@ export function toJson(result: Pick<QueryResult, 'columns' | 'rows'>): string {
   const objects = result.rows.map((row) => Object.fromEntries(keys.map((key, i) => [key, row[i] ?? null])));
   return JSON.stringify(objects, null, 2) + '\n';
 }
+
+/** Plain decimal text with no leading zeros (so "00123" stays text) and at most 15 significant digits. */
+const SAFE_NUMBER_TEXT = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+const MAX_SIGNIFICANT_DIGITS = 15;
+
+/**
+ * The value written to a spreadsheet cell. Numbers stay numbers; text that is a plain number which a
+ * double holds exactly (e.g. Postgres bigint/numeric sent as text) becomes a number; everything else,
+ * including dates and text starting with = + - @, stays a string, so it is never run as a formula.
+ * NULL becomes an empty cell.
+ */
+export function xlsxCellValue(value: CellValue): string | number | boolean | null {
+  if (value === null || typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : String(value);
+  }
+  if (!SAFE_NUMBER_TEXT.test(value)) {
+    return value;
+  }
+  const digits = value.replace(/^-/, '').replace('.', '').replace(/^0+/, '');
+  if (digits.length > MAX_SIGNIFICANT_DIGITS) {
+    return value;
+  }
+  const number = Number(value);
+  return Number.isSafeInteger(number) || !Number.isInteger(number) ? number : value;
+}
+
+const MIN_WIDTH = 8;
+const MAX_WIDTH = 60;
+const WIDTH_SAMPLE_ROWS = 500;
+
+/** Column widths (in characters) from the header and the first rows. */
+export function xlsxColumnWidths(result: Pick<QueryResult, 'columns' | 'rows'>): number[] {
+  const sample = result.rows.slice(0, WIDTH_SAMPLE_ROWS);
+  return result.columns.map((name, i) => {
+    const longest = sample.reduce((max, row) => Math.max(max, row[i] === null || row[i] === undefined ? 0 : String(row[i]).length), name.length);
+    return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, longest + 2));
+  });
+}
+
+/** An .xlsx workbook with one sheet: a bold, frozen header row and one row per result row. */
+export async function toXlsx(result: Pick<QueryResult, 'columns' | 'rows'>, sheetName = 'Result'): Promise<Uint8Array> {
+  // Loaded on demand: exceljs is large and only needed for this export.
+  const { default: ExcelJS } = await import('exceljs');
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet(sheetName.replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || 'Result', {
+    views: [{ state: 'frozen', ySplit: 1 }],
+  });
+  const widths = xlsxColumnWidths(result);
+  sheet.columns = result.columns.map((_, i) => ({ key: `c${i}`, width: widths[i] }));
+  const header = sheet.addRow([...result.columns]);
+  header.font = { bold: true };
+  for (const row of result.rows) {
+    // exceljs writes a JS string as a string cell; only {formula} objects become formulas, and we never create one.
+    sheet.addRow(row.map(xlsxCellValue));
+  }
+  const buffer = await workbook.xlsx.writeBuffer();
+  return new Uint8Array(buffer as ArrayBuffer);
+}

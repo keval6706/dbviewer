@@ -26,6 +26,34 @@ Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** database
 
 Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStorage (the OS keychain), never in settings files.
 
+### Query editor
+- **Format SQL** (Format Document, or *Data Studio: Format SQL*) in the dialect of the editor's connection; keyword case and indent are settings.
+- **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL.
+- **Run SQL scripts**: *Run SQL Script…* on a `.sql` file (editor title, tab or Explorer menu) or *Run SQL Scripts in Folder…* runs every statement with a live progress list, Stop, an option to continue after errors and an option to run everything in one transaction (PostgreSQL/MySQL).
+- **Execution plans**: *Explain Statement* and *Explain Analyze Statement* (editor title or context menu) show the plan as a tree with estimated and actual rows, cost and time, the most expensive step highlighted and big misestimates flagged, plus the raw plan. Analyze on a statement that changes data runs inside a transaction that is rolled back (PostgreSQL) or is refused (MySQL).
+
+### Results and tables
+- **Charts**: switch a result from Grid to Chart (bar, line, area, pie, scatter) and pick the X and Y columns.
+- **Auto-refresh** for query results (read-only queries only) and for table tabs, every 5–60 seconds; it pauses while you edit.
+- **Row inspector**: *Inspect* (or Space/Enter) shows the selected row as a form with JSON values expanded, copy as JSON or INSERT, and **Referenced by**: tables whose foreign keys point at this row, with counts and a link that opens them filtered. **Transpose** shows the page with rows as columns.
+- **Import Data…** (table context menu): CSV, TSV, JSON and Excel files with a preview, column mapping and type warnings; runs in a transaction with stop or skip on errors, and Cancel. **Export to Excel** from tables and results.
+- **Compare Data…** (table context menu): compares two tables (on any connections) by key and lists added, changed and removed rows; **Generate Sync Script** opens the statements that make the target match the source in an editor for review. Nothing runs automatically.
+
+### Schema
+- **Show ER Diagram** on a connection, database or schema: tables, columns and foreign keys with automatic layout, search, focus on a table and its neighbours, minimap, double-click to open a table, and SVG export.
+- **Show CREATE Statement** for tables, views, indexes, constraints, triggers, sequences, types and functions; **Edit Definition** opens a view or function as `CREATE OR REPLACE` to change and run.
+
+### Administration
+- **Open Monitor** on a connection: sessions and running queries, locks and blocking chains, and server details; cancel a query or end a session (asks first, refused on read-only connections).
+- **Backup Database…** and **Restore Database…** run `pg_dump`/`pg_restore`/`psql` or `mysqldump`/`mysql` with their common options, or copy a SQLite file. Passwords go through environment variables or a temporary option file, never the command line. Tool paths are machine settings. Restore is refused on read-only connections and asks you to type the name on production.
+
+### Connections
+- **Connection URL**: paste `postgres://…`, `mysql://…` or a `sqlite:` path into the form, or use *Add Connection from URL…*.
+- **Find Connections in Workspace** reads `.env` files, docker-compose, Rails `database.yml` and Spring `application.properties`/`yml` and offers what it finds (passwords are never shown).
+- **SSH hosts** from `~/.ssh/config` are suggested in the form.
+- **Folders** group connections in the tree (*Move to Folder…*, *Rename Folder…*).
+- **Export Connections…** / **Import Connections…** share connection settings as JSON without passwords.
+
 ## Install (team)
 
 ```bash
@@ -43,6 +71,12 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | `dataStudio.queryTimeoutSeconds` | 300 | Cancel PostgreSQL and MySQL statements that run longer than this; `0` turns it off |
 | `dataStudio.history.enabled` | true | Keep a history of statements run from SQL editors, on this machine only |
 | `dataStudio.history.maxEntries` | 1000 | How many statements the query history keeps (10–10000) |
+| `dataStudio.format.keywordCase` | upper | Keyword case when formatting SQL (upper, lower, preserve) |
+| `dataStudio.format.indent` | 2 | Spaces per indent when formatting SQL |
+| `dataStudio.compare.maxRows` | 200000 | Rows read per table by Compare Data |
+| `dataStudio.erd.maxTables` | 300 | Tables drawn in an ER diagram |
+| `dataStudio.monitor.refreshSeconds` | 5 | Monitor refresh interval |
+| `dataStudio.backup.*Path` | tool name | Paths to `pg_dump`, `pg_restore`, `psql`, `mysqldump`, `mysql` (machine setting) |
 
 ## Known limits
 
@@ -55,6 +89,12 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 - Binary columns are shown as hex previews and cannot be edited.
 - The read-only and missing-WHERE checks classify statements by their keywords, and comments and strings are ignored. Unusual SQL can be misclassified. For PostgreSQL and MySQL, the server-side read-only session is the real guarantee, not the keyword check.
 - Manual transactions are not available for SQLite.
+
+- MySQL procedures and functions with a `BEGIN … END` body can't be run from the editor yet: the statement splitter splits on their inner semicolons. Use the mysql client for those.
+- MySQL: a `?` inside a string literal in a statement that also uses `:name` parameters is treated as a placeholder by the driver.
+- ER diagrams draw each foreign key from its first column pair; PNG export isn't available (SVG is).
+- Compare Data can't compare binary columns, and sync INSERTs into `GENERATED ALWAYS` identity columns fail.
+- Backup with certificate verification on needs the CA configured for the command-line tools outside Data Studio.
 
 ## Development
 

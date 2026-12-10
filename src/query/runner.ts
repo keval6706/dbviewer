@@ -10,8 +10,16 @@ import type { QueryHistory } from './history';
 import type { TransactionManager } from './transactions';
 import { ResultsPanel } from '../webview/resultsPanel';
 import type { EditorConnections } from './editorConnections';
+import type { Dialect } from '../shared/types';
+import { bindParameters, parameterNames, type BoundStatement } from '../features/parameters/namedParameters';
+import type { ParameterPrompt } from '../features/parameters/promptParameters';
 
-export type RunScope = 'all' | 'selectionOrStatement' | { readonly start: number; readonly end: number };
+export type RunScope =
+  | 'all'
+  | 'selectionOrStatement'
+  | { readonly start: number; readonly end: number }
+  /** Exactly this SQL, e.g. when auto-refresh repeats the last run. */
+  | { readonly text: string };
 
 function maxRows(): number {
   return vscode.workspace.getConfiguration('dataStudio').get<number>('maxQueryRows', 10_000);
@@ -30,7 +38,7 @@ export function queryTimeoutMs(): number {
 function sqlToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boolean): string {
   const document = editor.document;
   if (typeof scope === 'object') {
-    return document.getText().slice(scope.start, scope.end);
+    return 'text' in scope ? scope.text : document.getText().slice(scope.start, scope.end);
   }
   if (scope === 'all') {
     return document.getText();
@@ -43,6 +51,8 @@ function sqlToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boole
 }
 
 export class QueryRunner {
+  private parameterPrompt: ParameterPrompt | undefined;
+
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly manager: ConnectionManager,
@@ -50,6 +60,24 @@ export class QueryRunner {
     private readonly transactions: TransactionManager,
     private readonly history?: QueryHistory,
   ) {}
+
+  /** Turns on `:name` parameters: they are asked for with this prompt before a run. */
+  setParameterPrompt(prompt: ParameterPrompt | undefined): void {
+    this.parameterPrompt = prompt;
+  }
+
+  /**
+   * Asks for `:name` parameter values and rewrites the statements to use driver placeholders.
+   * Undefined when the user cancels. Without a prompt, statements run unchanged.
+   */
+  private async bindStatements(statements: readonly string[], dialect: Dialect): Promise<readonly BoundStatement[] | undefined> {
+    const names = this.parameterPrompt ? parameterNames(statements, dialect === 'mysql') : [];
+    if (!this.parameterPrompt || names.length === 0) {
+      return statements.map((sql) => ({ sql, params: [] }));
+    }
+    const values = await this.parameterPrompt(names);
+    return values ? statements.map((sql) => bindParameters(sql, dialect, values)) : undefined;
+  }
 
   async run(editor: vscode.TextEditor, scope: RunScope): Promise<void> {
     const connectionId = await this.editors.resolve(editor.document);
@@ -76,7 +104,14 @@ export class QueryRunner {
       }
       return;
     }
+    // Guard, transactions and history all see the original text; only the driver gets placeholders.
+    const bound = await this.bindStatements(statements, config.dialect);
+    if (!bound) {
+      return;
+    }
     const panel = ResultsPanel.for(this.extensionUri, editor.document.uri, title);
+    // Auto-refresh repeats exactly this SQL, not whatever the editor holds by then.
+    panel.setRerun(() => this.run(editor, { text }));
     const signal = panel.startRun();
     panel.running();
     const database = this.editors.database(editor.document);
@@ -85,14 +120,16 @@ export class QueryRunner {
     const manual = this.transactions.isManual(editor.document);
     try {
       // Statements run one at a time so each gets its own result tab and errors point at one statement.
-      for (const sql of statements) {
+      for (const [index, sql] of statements.entries()) {
         // Asked per statement: in manual mode a statement may have ended the transaction (COMMIT,
         // or MySQL DDL), and the next one must start a new transaction rather than autocommit.
         const adapter = await this.transactions.adapterFor(editor.document, connectionId, database, sql, manual);
         log.trace(`Running on "${config.name}": ${sql}`);
         let result: QueryResult;
         try {
-          result = await adapter.query(sql, [], { maxRows: maxRows(), signal, timeoutMs: queryTimeoutMs() });
+          const ran = await adapter.query(bound[index].sql, bound[index].params, { maxRows: maxRows(), signal, timeoutMs: queryTimeoutMs() });
+          // Show the statement as written (with :names), not the placeholder rewrite.
+          result = { ...ran, sql };
         } catch (error) {
           this.transactions.noteStatement(editor.document, sql, false);
           throw error;

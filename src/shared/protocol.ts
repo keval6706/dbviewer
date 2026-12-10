@@ -5,7 +5,7 @@
 import type { FieldErrors } from './connectionRules';
 import type { CellValue, ColumnInfo, Dialect, QueryResult, RowEdit, TableRef } from './types';
 
-export type ExportFormat = 'csv' | 'json';
+export type ExportFormat = 'csv' | 'json' | 'xlsx';
 
 export interface SortState {
   readonly column: string;
@@ -56,6 +56,20 @@ export interface ForeignKeyLink {
   readonly refColumns: readonly string[];
 }
 
+/** A foreign key in another table that points at the open table ("Referenced by"). */
+export interface ReferencingKey {
+  /** Stable id within one table tab, used to address the key in later messages. */
+  readonly id: string;
+  readonly name: string;
+  /** The referencing (child) table. */
+  readonly schema: string;
+  readonly table: string;
+  /** Child columns, in key order. */
+  readonly columns: readonly string[];
+  /** Columns of the open table they reference, in the same order. */
+  readonly refColumns: readonly string[];
+}
+
 export interface TablePage {
   readonly table: TableRef;
   readonly dialect: Dialect;
@@ -81,6 +95,8 @@ export interface TablePage {
 export interface ConnectionFormValues {
   readonly id: string;
   readonly name: string;
+  /** Connection folder in the tree; empty or missing means ungrouped. */
+  readonly folder?: string;
   readonly dialect: Dialect;
   readonly host: string;
   readonly port: string;
@@ -105,28 +121,54 @@ export interface ConnectionFormValues {
   readonly clearSshSecret: boolean;
 }
 
+/** A Host entry from ~/.ssh/config, offered as a suggestion for the SSH host field. */
+export interface SshHostSuggestion {
+  readonly alias: string;
+  /** HostName, or the alias when the config has none. */
+  readonly hostName: string;
+  readonly user: string;
+  /** Empty when the config sets no port. */
+  readonly port: string;
+  /** First IdentityFile, as written (may start with ~/). */
+  readonly identityFile: string;
+}
+
 export type HostMessage =
   | { readonly type: 'queryResults'; readonly title: string; readonly results: readonly QueryResult[]; readonly error: string | null; readonly running: boolean }
+  /** Results tab: whether auto-refresh may re-run the last run; `reason` says why not. */
+  | { readonly type: 'autoRefreshState'; readonly available: boolean; readonly reason: string | null }
   | { readonly type: 'tablePage'; readonly page: TablePage }
   | { readonly type: 'tableError'; readonly error: string }
   /** The table's saved filters changed; the grid and any unsaved edits stay as they are. */
   | { readonly type: 'savedFilters'; readonly filters: readonly SavedFilter[] }
   /** Show the table with this query (e.g. a followed foreign key); the webview loads it unless edits are pending. */
   | { readonly type: 'applyQuery'; readonly query: TableQuery }
+  /** Answer to loadReferencedBy: foreign keys of other tables pointing at this one. */
+  | { readonly type: 'referencedBy'; readonly keys: readonly ReferencingKey[]; readonly error: string | null }
+  /** Answer to countReferences; count is null when counting failed or timed out. */
+  | { readonly type: 'referenceCount'; readonly requestId: number; readonly keyId: string; readonly count: number | null; readonly error: string | null }
   | { readonly type: 'editPreview'; readonly statements: readonly string[]; readonly error: string | null }
   | { readonly type: 'editApplied'; readonly ok: boolean; readonly message: string }
   | { readonly type: 'connectionForm'; readonly values: ConnectionFormValues; readonly isNew: boolean; readonly hasPassword: boolean; readonly hasSshSecret: boolean }
   | { readonly type: 'formStatus'; readonly kind: 'error' | 'success' | 'info'; readonly messages: readonly string[]; readonly fieldErrors?: FieldErrors }
-  | { readonly type: 'pickedPath'; readonly field: 'filePath' | 'sshKeyPath'; readonly path: string };
+  | { readonly type: 'pickedPath'; readonly field: 'filePath' | 'sshKeyPath'; readonly path: string }
+  /** Suggestions for the connection form: existing folders and ~/.ssh/config hosts. */
+  | { readonly type: 'connectionFormOptions'; readonly folders: readonly string[]; readonly sshHosts: readonly SshHostSuggestion[] };
 
 export type WebviewMessage =
   | { readonly type: 'ready' }
   | { readonly type: 'cancelQuery' }
+  /** Results tab auto-refresh: run the last run again. The host re-checks that it is allowed. */
+  | { readonly type: 'rerunQuery' }
   | { readonly type: 'openQuery' }
   | { readonly type: 'loadPage'; readonly offset: number; readonly sort: SortState | null; readonly query?: TableQuery }
   | { readonly type: 'saveFilter'; readonly name: string; readonly query: TableQuery }
   | { readonly type: 'deleteFilter'; readonly name: string }
   | { readonly type: 'followForeignKey'; readonly name: string; readonly values: readonly CellValue[] }
+  | { readonly type: 'loadReferencedBy' }
+  /** values are the open row's values for the key's refColumns, in order. */
+  | { readonly type: 'countReferences'; readonly requestId: number; readonly keyId: string; readonly values: readonly CellValue[] }
+  | { readonly type: 'openReferences'; readonly keyId: string; readonly values: readonly CellValue[] }
   | { readonly type: 'previewEdits'; readonly edits: readonly RowEdit[] }
   | { readonly type: 'applyEdits'; readonly edits: readonly RowEdit[] }
   | { readonly type: 'export'; readonly format: ExportFormat; readonly resultIndex: number }
@@ -135,4 +177,15 @@ export type WebviewMessage =
   | { readonly type: 'pickPath'; readonly field: 'filePath' | 'sshKeyPath'; readonly dialect: Dialect };
 
 /** Which screen the shared webview bundle should render. */
-export type WebviewKind = 'results' | 'table' | 'connection';
+/** Which screen the shared webview bundle renders; see webview-ui/main.tsx. */
+export type WebviewKind =
+  | 'results'
+  | 'table'
+  | 'connection'
+  | 'plan'
+  | 'erd'
+  | 'import'
+  | 'compare'
+  | 'monitor'
+  | 'backup'
+  | 'scripts';

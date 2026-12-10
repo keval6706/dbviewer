@@ -9,6 +9,13 @@ import type { WebviewKind } from '../src/shared/protocol';
 import { ConnectionForm } from './ConnectionForm';
 import { ResultsView } from './ResultsView';
 import { TableView } from './TableView';
+import { BackupView } from './features/backup/BackupView';
+import { CompareView } from './features/compare/CompareView';
+import { ErdView } from './features/erd/ErdView';
+import { ImportView } from './features/import/ImportView';
+import { MonitorView } from './features/monitor/MonitorView';
+import { PlanView } from './features/plan/PlanView';
+import { ScriptsView } from './features/scripts/ScriptsView';
 import { AppProvider } from './theme';
 
 // Mantine's scroll lock (used by Modal and Drawer) injects a <style> tag; it must carry the CSP nonce.
@@ -19,6 +26,13 @@ const views: Record<WebviewKind, () => React.JSX.Element> = {
   results: ResultsView,
   table: TableView,
   connection: ConnectionForm,
+  plan: PlanView,
+  erd: ErdView,
+  import: ImportView,
+  compare: CompareView,
+  monitor: MonitorView,
+  backup: BackupView,
+  scripts: ScriptsView,
 };
 const View = views[kind] ?? ResultsView;
 

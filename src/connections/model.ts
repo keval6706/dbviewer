@@ -1,3 +1,4 @@
+import { folderIssue, normalizeFolder } from '../shared/connectionRules';
 import type { Dialect } from '../shared/types';
 
 export type SshAuth = 'password' | 'privateKey';
@@ -30,6 +31,8 @@ export interface ConnectionConfig {
   readonly environment: Environment;
   /** Block every statement that could change data, both here and on the server session. */
   readonly readOnly: boolean;
+  /** Folder shown in the Connections tree. Absent (never empty) when the connection is ungrouped. */
+  readonly folder?: string;
 }
 
 export type Environment = 'none' | 'development' | 'staging' | 'production';
@@ -114,13 +117,18 @@ export function validateConnection(input: unknown): ValidationResult<ConnectionC
   const name = str(record, 'name');
   if (!id) errors.push('Connection id is missing');
   if (!name) errors.push('Name is required');
+  const folder = normalizeFolder(record.folder);
+  const issue = folderIssue(folder);
+  if (issue) errors.push(issue);
+  // Saved connections from before folders have no key at all; keep it that way for ungrouped ones.
+  const grouping = folder ? { folder } : {};
 
   if (dialect === 'sqlite') {
     const filePath = str(record, 'filePath');
     if (!filePath) errors.push('Database file is required');
     const value: ConnectionConfig = {
       id, name, dialect, host: '', port: 0, user: '', database: '', ssl: false, sslVerify: true, filePath, ssh: null,
-      environment: environmentOf(record), readOnly: record.readOnly === true,
+      environment: environmentOf(record), readOnly: record.readOnly === true, ...grouping,
     };
     return errors.length ? { ok: false, errors } : { ok: true, value };
   }
@@ -140,6 +148,7 @@ export function validateConnection(input: unknown): ValidationResult<ConnectionC
     ssh: validateSsh(record.ssh, errors),
     environment: environmentOf(record),
     readOnly: record.readOnly === true,
+    ...grouping,
   };
   if (!value.host) errors.push('Host is required');
   if (!validPort(value.port)) errors.push('Port must be between 1 and 65535');

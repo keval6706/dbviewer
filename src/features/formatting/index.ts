@@ -1,0 +1,1 @@
+export { registerFormatting } from './formattingProvider';

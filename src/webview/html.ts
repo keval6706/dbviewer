@@ -37,16 +37,27 @@ export function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri, ki
 </html>`;
 }
 
-/** Typed wrapper so panels only send and receive protocol messages. */
+/** Typed wrapper so panels only send and receive core protocol messages. */
 export function bindPanel(
   panel: vscode.WebviewPanel,
   onMessage: (message: WebviewMessage) => void | Promise<void>,
 ): { post: (message: HostMessage) => void; disposable: vscode.Disposable } {
+  return bindFeaturePanel<WebviewMessage, HostMessage>(panel, onMessage);
+}
+
+/**
+ * Like bindPanel, for feature panels with their own message types (`In` from the webview, `Out` to it).
+ * Incoming messages are untrusted: handlers must validate every field they use.
+ */
+export function bindFeaturePanel<In extends { readonly type: string }, Out>(
+  panel: vscode.WebviewPanel,
+  onMessage: (message: In) => void | Promise<void>,
+): { post: (message: Out) => void; disposable: vscode.Disposable } {
   const disposable = panel.webview.onDidReceiveMessage((raw: unknown) => {
     if (typeof raw !== 'object' || raw === null || typeof (raw as { type?: unknown }).type !== 'string') {
       return;
     }
-    void Promise.resolve(onMessage(raw as WebviewMessage)).catch((error: unknown) => {
+    void Promise.resolve(onMessage(raw as In)).catch((error: unknown) => {
       showError('Request failed', error);
     });
   });

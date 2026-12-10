@@ -14,6 +14,8 @@ import { clearHistory, deleteSaved, openSql, renameSaved, saveQuery, searchQueri
 import { QueryHistory, SavedQueries } from './query/history';
 import { TransactionManager } from './query/transactions';
 import { HistoryProvider, SavedProvider, type HistoryNode } from './tree/historyViews';
+import type { FeatureContext } from './features/context';
+import { FEATURES } from './features/registry';
 import { ConnectionPanel } from './webview/connectionPanel';
 import { TablePanel } from './webview/tablePanel';
 
@@ -197,6 +199,23 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       }
     }),
   );
+  const featureContext: FeatureContext = {
+    context,
+    extensionUri,
+    manager: connections,
+    store,
+    editors,
+    runner,
+    transactions,
+    history,
+    refreshExplorer: () => explorer.refresh(),
+    refreshCodeLenses: () => codeLensChanged.fire(),
+    command,
+  };
+  for (const register of FEATURES) {
+    context.subscriptions.push(...register(featureContext));
+  }
+
   return { store, manager: connections, editors, explorer, history, saved, transactions };
 }
 

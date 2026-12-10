@@ -37,6 +37,18 @@ export class ConnectionStore {
     await this.state.update(CONNECTIONS_KEY, [...others, config]);
   }
 
+  /**
+   * Replaces the settings of existing connections (matched by id) without touching their secrets,
+   * e.g. to move them between folders. Unknown ids are ignored.
+   */
+  async updateConfigs(configs: readonly ConnectionConfig[]): Promise<void> {
+    const byId = new Map(configs.map((c) => [c.id, c]));
+    await this.state.update(
+      CONNECTIONS_KEY,
+      this.list().map((c) => byId.get(c.id) ?? c),
+    );
+  }
+
   async remove(id: string): Promise<void> {
     await this.state.update(
       CONNECTIONS_KEY,

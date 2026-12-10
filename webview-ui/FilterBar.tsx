@@ -1,7 +1,7 @@
 import { ActionIcon, Badge, Button, CloseButton, Group, Menu, Popover, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { useDebouncedCallback } from '@mantine/hooks';
 import { IconBookmark, IconFilter, IconPlus, IconSearch, IconSql, IconTrash, IconX } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ColumnFilter, FilterOperator, SavedFilter, TableQuery } from '../src/shared/protocol';
 import type { ColumnInfo } from '../src/shared/types';
 
@@ -32,6 +32,8 @@ export interface FilterBarProps {
   readonly onChange: (query: TableQuery) => void;
   readonly onSave: (name: string, query: TableQuery) => void;
   readonly onDeleteSaved: (name: string) => void;
+  /** Reports whether a filter popover or the saved-filters menu is open (auto-refresh pauses meanwhile). */
+  readonly onOverlayChange?: (open: boolean) => void;
 }
 
 function isEmpty(query: TableQuery): boolean {
@@ -39,7 +41,11 @@ function isEmpty(query: TableQuery): boolean {
 }
 
 /** Search box, column filters, a raw WHERE condition and saved filters for one table. */
-export function FilterBar({ columns, query, saved, disabled, onChange, onSave, onDeleteSaved }: FilterBarProps) {
+export function FilterBar({ columns, query, saved, disabled, onChange, onSave, onDeleteSaved, onOverlayChange }: FilterBarProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const overlayOpen = menuOpen || editorOpen;
+  useEffect(() => onOverlayChange?.(overlayOpen), [overlayOpen]);
   const [search, setSearch] = useState(query.search);
   const [seenSearch, setSeenSearch] = useState(query.search);
   const [whereOpen, setWhereOpen] = useState(Boolean(query.where));
@@ -90,7 +96,7 @@ export function FilterBar({ columns, query, saved, disabled, onChange, onSave, o
           rightSection={search ? <CloseButton size="xs" aria-label="Clear search" onClick={() => { setSearch(''); onChange({ ...query, search: '' }); }} /> : null}
           style={{ flex: 1, maxWidth: 360 }}
         />
-        <FilterEditor columns={columns} columnNames={columnNames} query={query} disabled={disabled} onChange={onChange} />
+        <FilterEditor columns={columns} columnNames={columnNames} query={query} disabled={disabled} onChange={onChange} onOpenChange={setEditorOpen} />
         <Tooltip label="Write your own WHERE condition">
           <Button
             size="compact-sm"
@@ -102,7 +108,7 @@ export function FilterBar({ columns, query, saved, disabled, onChange, onSave, o
             WHERE
           </Button>
         </Tooltip>
-        <Menu position="bottom-start" withinPortal shadow="md" onClose={() => { setSaving(false); setSaveName(''); }}>
+        <Menu position="bottom-start" withinPortal shadow="md" onOpen={() => setMenuOpen(true)} onClose={() => { setMenuOpen(false); setSaving(false); setSaveName(''); }}>
           <Menu.Target>
             <Button size="compact-sm" variant="default" leftSection={<IconBookmark size={14} />} disabled={disabled}>
               Saved{saved.length ? ` (${saved.length})` : ''}
@@ -220,11 +226,13 @@ interface FilterEditorProps {
   readonly query: TableQuery;
   readonly disabled: boolean;
   readonly onChange: (query: TableQuery) => void;
+  readonly onOpenChange: (open: boolean) => void;
 }
 
 /** Popover for adding one column filter at a time. */
-function FilterEditor({ columns, columnNames, query, disabled, onChange }: FilterEditorProps) {
+function FilterEditor({ columns, columnNames, query, disabled, onChange, onOpenChange }: FilterEditorProps) {
   const [opened, setOpened] = useState(false);
+  useEffect(() => onOpenChange(opened), [opened]);
   const [column, setColumn] = useState<string | null>(columnNames[0] ?? null);
   const [op, setOp] = useState<FilterOperator>('eq');
   const [value, setValue] = useState('');

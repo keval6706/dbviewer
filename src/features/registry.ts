@@ -1,0 +1,24 @@
+import type * as vscode from 'vscode';
+import { register as registerCompare } from './compare';
+import { register as registerConnectionSetup } from './connectionSetup';
+import type { FeatureContext } from './context';
+import { register as registerDdl } from './ddl';
+import { register as registerErd } from './erd';
+import { register as registerBackup } from './backup';
+import { register as registerImport } from './import';
+import { register as registerMonitor } from './monitor';
+import { register as registerResults } from './plan';
+import { register as registerQuery } from './query';
+
+/** Every feature module, registered in this order when the extension activates. */
+export const FEATURES: readonly ((ctx: FeatureContext) => vscode.Disposable[])[] = [
+  registerQuery,
+  registerResults,
+  registerImport,
+  registerCompare,
+  registerConnectionSetup,
+  registerMonitor,
+  registerBackup,
+  registerErd,
+  registerDdl,
+];

@@ -1,0 +1,29 @@
+import type * as vscode from 'vscode';
+import type { ConnectionManager } from '../connections/manager';
+import type { ConnectionStore } from '../connections/store';
+import type { EditorConnections } from '../query/editorConnections';
+import type { QueryHistory } from '../query/history';
+import type { QueryRunner } from '../query/runner';
+import type { TransactionManager } from '../query/transactions';
+
+/**
+ * Everything a feature module needs. Each feature exports
+ * `register(ctx: FeatureContext): vscode.Disposable[]` from src/features/<name>/index.ts,
+ * and lists its commands, menus and settings in contrib/<name>.json (merged into package.json).
+ */
+export interface FeatureContext {
+  readonly context: vscode.ExtensionContext;
+  readonly extensionUri: vscode.Uri;
+  readonly manager: ConnectionManager;
+  readonly store: ConnectionStore;
+  readonly editors: EditorConnections;
+  readonly runner: QueryRunner;
+  readonly transactions: TransactionManager;
+  readonly history: QueryHistory;
+  /** Refreshes the Connections tree. */
+  readonly refreshExplorer: () => void;
+  /** Re-reads code lenses after an editor's connection changes. */
+  readonly refreshCodeLenses: () => void;
+  /** Wraps a command handler so errors show a message instead of disappearing. */
+  readonly command: (id: string, fn: (...args: never[]) => unknown) => vscode.Disposable;
+}

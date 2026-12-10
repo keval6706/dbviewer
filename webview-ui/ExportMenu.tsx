@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Menu, Tooltip } from '@mantine/core';
-import { IconBraces, IconChevronDown, IconDownload, IconFileSpreadsheet } from '@tabler/icons-react';
+import { IconBraces, IconChevronDown, IconDownload, IconFileSpreadsheet, IconTable } from '@tabler/icons-react';
 import type { ExportFormat } from '../src/shared/protocol';
 
 export interface ExportMenuProps {
@@ -37,6 +37,9 @@ export function ExportMenu({ disabled, onExport, compact }: ExportMenuProps) {
         </Menu.Item>
         <Menu.Item leftSection={<IconBraces size={14} />} onClick={() => onExport('json')}>
           JSON file
+        </Menu.Item>
+        <Menu.Item leftSection={<IconTable size={14} />} onClick={() => onExport('xlsx')}>
+          Excel file
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>

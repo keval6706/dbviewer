@@ -1,6 +1,7 @@
 import {
   Alert,
   Anchor,
+  Autocomplete,
   Button,
   Checkbox,
   Collapse,
@@ -21,12 +22,16 @@ import {
 import { useForm } from '@mantine/form';
 import { IconAlertCircle, IconCircleCheck, IconFolderOpen, IconPlugConnected } from '@tabler/icons-react';
 import { useState } from 'react';
-import { NAME_MAX, validateConnectionForm } from '../src/shared/connectionRules';
-import type { ConnectionFormValues, HostMessage } from '../src/shared/protocol';
+import { FOLDER_MAX, NAME_MAX, validateConnectionForm } from '../src/shared/connectionRules';
+import { suggestConnectionName, type ParsedConnectionUrl } from '../src/shared/connectionUrl';
+import type { ConnectionFormValues, HostMessage, SshHostSuggestion } from '../src/shared/protocol';
 import type { Dialect } from '../src/shared/types';
+import { ConnectionUrlField } from './features/connectionSetup/ConnectionUrlField';
+import { SshHostField } from './features/connectionSetup/SshHostField';
 import { post, useHostMessages } from './vscode';
 
 type FormInit = Extract<HostMessage, { type: 'connectionForm' }>;
+type FormOptions = Extract<HostMessage, { type: 'connectionFormOptions' }>;
 type Banner = { readonly kind: 'error' | 'success'; readonly messages: readonly string[] } | null;
 type Action = 'test' | 'save' | null;
 
@@ -49,12 +54,14 @@ export function ConnectionForm() {
   const [init, setInit] = useState<FormInit | null>(null);
   const [status, setStatus] = useState<Extract<HostMessage, { type: 'formStatus' }> | null>(null);
   const [picked, setPicked] = useState<Extract<HostMessage, { type: 'pickedPath' }> | null>(null);
+  const [options, setOptions] = useState<FormOptions | null>(null);
 
   // One listener for the whole view, so "ready" is sent once; the body reacts to the latest message.
   useHostMessages((message) => {
     if (message.type === 'connectionForm') setInit(message);
     else if (message.type === 'formStatus') setStatus(message);
     else if (message.type === 'pickedPath') setPicked(message);
+    else if (message.type === 'connectionFormOptions') setOptions(message);
   });
 
   if (!init) {
@@ -64,13 +71,17 @@ export function ConnectionForm() {
       </Group>
     );
   }
-  return <ConnectionFormBody init={init} status={status} picked={picked} />;
+  return <ConnectionFormBody init={init} status={status} picked={picked} folders={options?.folders ?? []} sshHosts={options?.sshHosts ?? []} />;
 }
 
 interface BodyProps {
   readonly init: FormInit;
   readonly status: Extract<HostMessage, { type: 'formStatus' }> | null;
   readonly picked: Extract<HostMessage, { type: 'pickedPath' }> | null;
+  /** Existing connection folders, offered in the Folder field. */
+  readonly folders: readonly string[];
+  /** Hosts from ~/.ssh/config, offered in the SSH host field. */
+  readonly sshHosts: readonly SshHostSuggestion[];
 }
 
 /** Moves focus to the first field showing an error, once React has rendered the errors. */
@@ -82,7 +93,7 @@ function focusFirstInvalid(): void {
   });
 }
 
-function ConnectionFormBody({ init, status, picked }: BodyProps) {
+function ConnectionFormBody({ init, status, picked, folders, sshHosts }: BodyProps) {
   const [banner, setBanner] = useState<Banner>(null);
   const [action, setAction] = useState<Action>(null);
   const [seenStatus, setSeenStatus] = useState(status);
@@ -139,6 +150,37 @@ function ConnectionFormBody({ init, status, picked }: BodyProps) {
     setBanner(null);
   };
 
+  /** Fills the form from a pasted URL. The password only goes to the password field. */
+  const applyUrl = (parsed: ParsedConnectionUrl) => {
+    const server =
+      parsed.dialect === 'sqlite'
+        ? { filePath: parsed.filePath }
+        : {
+            host: parsed.host,
+            port: parsed.port || DEFAULT_PORT[parsed.dialect],
+            user: parsed.user,
+            database: parsed.database,
+            ssl: parsed.ssl,
+            sslVerify: parsed.sslVerify,
+            ...(parsed.password ? { password: parsed.password, clearPassword: false } : {}),
+          };
+    const name = values.name.trim() ? {} : { name: suggestConnectionName(parsed).slice(0, NAME_MAX) };
+    form.setValues({ dialect: parsed.dialect, ...server, ...name });
+    form.clearErrors();
+    setBanner(null);
+  };
+
+  /** Picking a ~/.ssh/config alias fills the real host name, port, user and key file. */
+  const applySshHost = (host: SshHostSuggestion) => {
+    form.setValues({
+      sshHost: host.hostName,
+      ...(host.port ? { sshPort: host.port } : {}),
+      ...(host.user ? { sshUser: host.user } : {}),
+      ...(host.identityFile ? { sshAuth: 'privateKey' as const, sshKeyPath: host.identityFile } : {}),
+    });
+    form.clearFieldError('sshHost');
+  };
+
   const savedHint = (has: boolean) => (!init.isNew && has ? 'Leave empty to keep the saved value' : undefined);
   const busy = action !== null;
 
@@ -181,6 +223,16 @@ function ConnectionFormBody({ init, status, picked }: BodyProps) {
                 autoFocus
                 {...form.getInputProps('name')}
               />
+              <Autocomplete
+                label="Folder"
+                placeholder="None"
+                description="Optional. Groups the connection in the Connections view."
+                data={[...folders]}
+                maxLength={FOLDER_MAX}
+                spellCheck={false}
+                {...form.getInputProps('folder')}
+              />
+              <ConnectionUrlField disabled={busy} onApply={applyUrl} />
               <div>
                 <Text size="sm" fw={500} mb={4}>
                   Database type
@@ -293,7 +345,14 @@ function ConnectionFormBody({ init, status, picked }: BodyProps) {
                 <Collapse expanded={values.useSsh}>
                   <Grid gap="sm" pt="xs">
                     <Grid.Col span={{ base: 12, xs: 9 }}>
-                      <TextInput label="SSH host" withAsterisk spellCheck={false} {...form.getInputProps('sshHost')} />
+                      <SshHostField
+                        label="SSH host"
+                        withAsterisk
+                        spellCheck={false}
+                        hosts={sshHosts}
+                        onPick={applySshHost}
+                        {...form.getInputProps('sshHost')}
+                      />
                     </Grid.Col>
                     <Grid.Col span={{ base: 12, xs: 3 }}>
                       <TextInput label="SSH port" withAsterisk inputMode="numeric" maxLength={5} {...form.getInputProps('sshPort')} />

@@ -1,13 +1,22 @@
 import * as vscode from 'vscode';
 import { exportResult } from '../export/exporter';
+import { rerunAvailability } from '../features/plan/rerunCheck';
 import type { HostMessage, WebviewMessage } from '../shared/protocol';
 import type { QueryResult } from '../shared/types';
+import { errorMessage } from '../util/errors';
+import { log } from '../util/log';
 import { bindPanel, renderHtml, webviewOptions } from './html';
 
 /** Shows query results beside the SQL editor. One panel per SQL document. */
 export class ResultsPanel {
   private static readonly panels = new Map<string, ResultsPanel>();
   private results: readonly QueryResult[] = [];
+  private lastError: string | null = null;
+  /** Re-runs the last run through the normal runner (and its guard); set by the runner. */
+  private rerun: (() => Promise<void>) | undefined;
+  /** True from running() until show(), so auto-refresh never stacks runs. */
+  private inProgress = false;
+  private rerunning = false;
   private lastMessage: HostMessage | undefined;
   private ready = false;
   /** Cancels the run in progress, if any. */
@@ -63,13 +72,48 @@ export class ResultsPanel {
     return !this.disposed && this.controller?.signal === signal;
   }
 
+  /** Lets the webview's auto-refresh re-run the last run. Replaces any earlier callback. */
+  setRerun(rerun: () => Promise<void>): void {
+    this.rerun = rerun;
+    this.sendRerunState();
+  }
+
   running(): void {
+    this.inProgress = true;
     this.send({ type: 'queryResults', title: this.title, results: this.results, error: null, running: true });
   }
 
   show(results: readonly QueryResult[], error: string | null): void {
     this.results = results;
+    this.lastError = error;
+    this.inProgress = false;
     this.send({ type: 'queryResults', title: this.title, results, error, running: false });
+    this.sendRerunState();
+  }
+
+  private sendRerunState(): void {
+    if (this.disposed || !this.ready) return;
+    const { available, reason } = rerunAvailability(this.rerun !== undefined, this.results, this.lastError);
+    // Not stored as lastMessage: it is re-sent after every run and on ready.
+    this.post({ type: 'autoRefreshState', available, reason });
+  }
+
+  /** An auto-refresh tick. Skipped while a run is going; refused unless the last run only read. */
+  private async rerunFromTimer(): Promise<void> {
+    if (!this.rerun || this.inProgress || this.rerunning) return;
+    if (!rerunAvailability(true, this.results, this.lastError).available) {
+      this.sendRerunState();
+      return;
+    }
+    this.rerunning = true;
+    try {
+      await this.rerun();
+    } catch (error) {
+      log.warn(`Auto-refresh failed: ${errorMessage(error)}`);
+      this.show(this.results, `Auto-refresh stopped: ${errorMessage(error)}`);
+    } finally {
+      this.rerunning = false;
+    }
   }
 
   /** Messages sent before the webview loads are replayed once it reports ready. */
@@ -89,6 +133,11 @@ export class ResultsPanel {
       if (this.lastMessage) {
         this.post(this.lastMessage);
       }
+      this.sendRerunState();
+      return;
+    }
+    if (message.type === 'rerunQuery') {
+      await this.rerunFromTimer();
       return;
     }
     if (message.type === 'cancelQuery') {
@@ -98,7 +147,7 @@ export class ResultsPanel {
     if (message.type === 'export') {
       const result = this.results[message.resultIndex];
       if (result) {
-        await exportResult(result, message.format === 'json' ? 'json' : 'csv', `${this.title}-result-${message.resultIndex + 1}`);
+        await exportResult(result, message.format === 'json' || message.format === 'xlsx' ? message.format : 'csv', `${this.title}-result-${message.resultIndex + 1}`);
       }
     }
   }

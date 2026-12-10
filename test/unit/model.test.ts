@@ -63,3 +63,30 @@ describe('describeConnection', () => {
     expect(result.ok && describeConnection(result.value)).toBe('me@localhost:5432/app via bastion');
   });
 });
+
+describe('connection folders', () => {
+  it('keeps saved connections without a folder unchanged', () => {
+    const result = validateConnection(base);
+    expect(result.ok && 'folder' in result.value).toBe(false);
+  });
+
+  it('trims the folder and drops an empty one', () => {
+    const named = validateConnection({ ...base, folder: '  Team   A ' });
+    expect(named.ok && named.value.folder).toBe('Team A');
+    const empty = validateConnection({ ...base, folder: '   ' });
+    expect(empty.ok && 'folder' in empty.value).toBe(false);
+    const wrongType = validateConnection({ ...base, folder: 42 });
+    expect(wrongType.ok && 'folder' in wrongType.value).toBe(false);
+  });
+
+  it('keeps the folder for SQLite too', () => {
+    const result = validateConnection({ id: 's', name: 'L', dialect: 'sqlite', filePath: '/tmp/a.db', folder: 'Local' });
+    expect(result.ok && result.value.folder).toBe('Local');
+  });
+
+  it('rejects folder names that are too long', () => {
+    const result = validateConnection({ ...base, folder: 'x'.repeat(61) });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors).toContain('Folder must be at most 60 characters');
+  });
+});

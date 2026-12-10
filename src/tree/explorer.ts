@@ -3,6 +3,7 @@ import type { DatabaseAdapter, TableKind } from '../adapters/types';
 import { effectiveDatabase, type ConnectionManager } from '../connections/manager';
 import { describeConnection, type ConnectionConfig } from '../connections/model';
 import type { TableRef } from '../shared/types';
+import { connectionsIn, listFolders } from '../features/connectionSetup/folders';
 import { errorMessage } from '../util/errors';
 import { tableFolders } from './tableObjects';
 
@@ -13,7 +14,23 @@ export interface Scope {
   readonly database?: string;
 }
 
+/** A database object shown as a tree leaf. */
+export interface ObjectRef {
+  readonly kind: 'routine' | 'sequence' | 'type' | 'index' | 'trigger' | 'constraint' | 'foreignKey' | 'column';
+  readonly scope: Scope;
+  readonly schema: string;
+  readonly name: string;
+  /** Routines: argument list, e.g. "(a integer)"; with the name it identifies an overload. */
+  readonly signature?: string;
+  /** Routines: function, procedure, aggregate or window. */
+  readonly routineKind?: string;
+  /** Table-level objects: the table they belong to. */
+  readonly table?: string;
+}
+
 export type ExplorerNode =
+  /** A folder of saved connections (contextValue 'connectionFolder'). */
+  | { readonly type: 'connectionFolder'; readonly name: string }
   | { readonly type: 'connection'; readonly config: ConnectionConfig }
   | { readonly type: 'database'; readonly scope: Scope; readonly name: string; readonly isDefault: boolean }
   | { readonly type: 'schema'; readonly scope: Scope; readonly schema: string }
@@ -37,6 +54,8 @@ export type ExplorerNode =
       readonly definition?: string;
       /** Expandable leaves (enum values, composite fields). */
       readonly children?: readonly ExplorerNode[];
+      /** What the leaf stands for, so commands (definitions, DDL) can act on it. */
+      readonly object?: ObjectRef;
     }
   | { readonly type: 'message'; readonly text: string; readonly isError: boolean };
 
@@ -73,6 +92,13 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
 
   getTreeItem(node: ExplorerNode): vscode.TreeItem {
     switch (node.type) {
+      case 'connectionFolder': {
+        const item = new vscode.TreeItem(node.name, vscode.TreeItemCollapsibleState.Expanded);
+        item.id = `connectionFolder:${node.name}`;
+        item.iconPath = vscode.ThemeIcon.Folder;
+        item.contextValue = 'connectionFolder';
+        return item;
+      }
       case 'connection':
         return this.connectionItem(node.config);
       case 'database': {
@@ -113,7 +139,7 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
         item.description = node.description;
         item.tooltip = node.tooltip ?? node.definition;
         item.iconPath = new vscode.ThemeIcon(node.icon);
-        item.contextValue = node.definition ? 'object.withDefinition' : 'object';
+        item.contextValue = `object.${node.object?.kind ?? 'other'}${node.definition ? '.withDefinition' : ''}`;
         return item;
       }
       case 'message': {
@@ -127,10 +153,15 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
 
   async getChildren(node?: ExplorerNode): Promise<ExplorerNode[]> {
     if (!node) {
-      return this.manager.store
-        .list()
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((config) => ({ type: 'connection', config }));
+      // Folders first, then ungrouped connections, each sorted by name.
+      const configs = this.manager.store.list();
+      return [
+        ...listFolders(configs).map((name): ExplorerNode => ({ type: 'connectionFolder', name })),
+        ...connectionsIn(configs, '').map((config): ExplorerNode => ({ type: 'connection', config })),
+      ];
+    }
+    if (node.type === 'connectionFolder') {
+      return connectionsIn(this.manager.store.list(), node.name).map((config) => ({ type: 'connection', config }));
     }
     try {
       return await this.loadChildren(node);
@@ -152,7 +183,7 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
         return this.schemaFolders(node.scope, node.schema);
       case 'table': {
         const adapter = await this.manager.adapter(node.scope.connectionId, node.scope.database);
-        return tableFolders(adapter, `${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`, node.table);
+        return tableFolders(adapter, `${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`, node.table, node.scope);
       }
       case 'folder':
         return node.items.length ? [...node.items] : [{ type: 'message', text: 'None', isError: false }];
@@ -205,9 +236,11 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
       description: `${r.signature}${r.returns ? ` → ${r.returns}` : ''}`,
       tooltip: `${r.kind} ${r.name}${r.signature}${r.returns ? ` returns ${r.returns}` : ''}`,
       icon: r.kind === 'procedure' ? 'symbol-event' : 'symbol-method',
+      object: { kind: 'routine', scope, schema, name: r.name, signature: r.signature, routineKind: r.kind },
     }));
     const sequences: ExplorerNode[] = objects.sequences.map((name) => ({
       type: 'leaf', id: `seq:${base}/${name}`, label: name, icon: 'symbol-number',
+      object: { kind: 'sequence', scope, schema, name },
     }));
     const types: ExplorerNode[] = objects.types.map((t) => ({
       type: 'leaf',
@@ -216,6 +249,7 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
       description: t.kind === 'enum' ? `enum · ${t.details.length} values` : t.kind === 'domain' ? `domain · ${t.details[0] ?? ''}` : t.kind,
       tooltip: t.kind === 'enum' ? `${t.name}: ${t.details.join(', ')}` : undefined,
       icon: t.kind === 'enum' ? 'symbol-enum' : 'symbol-struct',
+      object: { kind: 'type', scope, schema, name: t.name },
       children:
         t.kind === 'enum' || t.kind === 'composite'
           ? t.details.map((value, i) => ({

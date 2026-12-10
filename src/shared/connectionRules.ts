@@ -5,6 +5,8 @@
 import type { ConnectionFormValues } from './protocol';
 
 export const NAME_MAX = 64;
+/** Connection folders are flat: one level, shown above ungrouped connections. */
+export const FOLDER_MAX = 60;
 const TEXT_MAX = 255;
 const PATH_MAX = 4096;
 
@@ -58,6 +60,19 @@ function pathIssue(value: string, label: string, allowHome: boolean): string | n
   return allowHome ? `${label} must be a full path, or start with ~/` : `${label} must be a full path`;
 }
 
+/** Problem with a folder name, or null. Empty means "no folder". */
+export function folderIssue(value: string | undefined): string | null {
+  const text = (value ?? '').trim();
+  if (text.length > FOLDER_MAX) return `Folder must be at most ${FOLDER_MAX} characters`;
+  // Control characters would break tree labels and the exported JSON's readability.
+  return /[\u0000-\u001f\u007f]/.test(text) ? 'Folder cannot contain control characters' : null;
+}
+
+/** The stored spelling of a folder name: trimmed, inner whitespace collapsed; empty for none. */
+export function normalizeFolder(value: unknown): string {
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
 /**
  * Checks every field and returns one message per invalid field. Used directly by the webview form
  * and, behind a shape check, by the extension host.
@@ -69,6 +84,7 @@ export function validateConnectionForm(v: ConnectionFormValues): FieldErrors {
   };
 
   add('name', required(v.name, 'Name', NAME_MAX));
+  add('folder', folderIssue(v.folder));
 
   if (v.dialect === 'sqlite') {
     add('filePath', pathIssue(v.filePath, 'Database file', true));

@@ -13,6 +13,8 @@ export { NAME_MAX, validateConnectionForm } from './connectionRules';
 const shape = z.object({
   id: z.string().max(255),
   name: z.string(),
+  // Optional so forms from before connection folders still validate.
+  folder: z.string().max(1024).optional(),
   dialect: z.enum(['postgres', 'mysql', 'sqlite']),
   host: z.string(),
   port: z.string(),

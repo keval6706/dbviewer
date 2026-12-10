@@ -1,9 +1,11 @@
-import { Alert, Badge, Box, Button, Group, Loader, Stack, Tabs, Text } from '@mantine/core';
+import { Alert, Badge, Box, Button, Group, Loader, SegmentedControl, Stack, Tabs, Text } from '@mantine/core';
 import { useInterval } from '@mantine/hooks';
-import { IconAlertCircle, IconCircleCheck, IconPlayerStop, IconTable } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { IconAlertCircle, IconChartBar, IconCircleCheck, IconInfoCircle, IconPlayerStop, IconTable } from '@tabler/icons-react';
+import { useEffect, useRef, useState } from 'react';
 import type { HostMessage } from '../src/shared/protocol';
 import { ExportMenu } from './ExportMenu';
+import { ChartPanel } from './features/charts/ChartPanel';
+import { AutoRefreshControl } from './features/plan/AutoRefreshControl';
 import { Grid } from './Grid';
 import { isJsonText } from './jsonText';
 import { JsonViewerDialog } from './JsonViewerDialog';
@@ -48,18 +50,37 @@ export function ResultsView() {
   const [active, setActive] = useState('0');
   const [cancelling, setCancelling] = useState(false);
   const [jsonCell, setJsonCell] = useState<{ row: number; col: number } | null>(null);
+  const [view, setView] = useState<'grid' | 'chart'>('grid');
+  const [autoRefresh, setAutoRefresh] = useState<{ available: boolean; reason: string | null }>({ available: false, reason: null });
+  const [runs, setRuns] = useState({ count: 0, failed: false });
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  /** Shape of the last results (statement count and columns), to keep the open tab across refreshes. */
+  const lastShape = useRef('');
   const elapsed = useElapsed(Boolean(state?.running));
 
   useHostMessages((message) => {
+    if (message.type === 'autoRefreshState') {
+      setAutoRefresh({ available: message.available, reason: message.reason });
+      return;
+    }
     if (message.type !== 'queryResults') return;
     setState(message);
-    setJsonCell(null);
-    if (!message.running) {
-      setCancelling(false);
-      // Show the last result that returned rows, which is usually the one people want.
-      const withRows = message.results.map((r, i) => (r.columns.length ? i : -1)).filter((i) => i >= 0);
-      setActive(String(withRows.length ? withRows[withRows.length - 1] : Math.max(0, message.results.length - 1)));
+    if (message.running) {
+      setRefreshNotice(null);
+      return;
     }
+    setCancelling(false);
+    setRuns((r) => ({ count: r.count + 1, failed: message.error !== null }));
+    const shape = message.results.map((r) => r.columns.join('\u0000')).join('\u0001');
+    if (shape === lastShape.current && message.error === null) {
+      // Same statements again (e.g. auto-refresh): keep the tab, view and open JSON cell.
+      return;
+    }
+    lastShape.current = shape;
+    setJsonCell(null);
+    // Show the last result that returned rows, which is usually the one people want.
+    const withRows = message.results.map((r, i) => (r.columns.length ? i : -1)).filter((i) => i >= 0);
+    setActive(String(withRows.length ? withRows[withRows.length - 1] : Math.max(0, message.results.length - 1)));
   });
 
   if (!state) {
@@ -109,10 +130,34 @@ export function ResultsView() {
           </Group>
         ) : null}
         <Box style={{ flex: 1 }} />
+        {result && result.columns.length > 0 && result.rows.length > 0 && (
+          <SegmentedControl
+            size="xs"
+            value={view}
+            onChange={(v) => setView(v === 'chart' ? 'chart' : 'grid')}
+            data={[
+              { value: 'grid', label: <Group gap={4} wrap="nowrap"><IconTable size={14} />Grid</Group> },
+              { value: 'chart', label: <Group gap={4} wrap="nowrap"><IconChartBar size={14} />Chart</Group> },
+            ]}
+          />
+        )}
+        <AutoRefreshControl
+          available={autoRefresh.available}
+          reason={autoRefresh.reason}
+          running={state.running}
+          runCount={runs.count}
+          failed={runs.failed}
+          onStopped={setRefreshNotice}
+        />
         {result && result.columns.length > 0 && (
           <ExportMenu disabled={state.running} onExport={(format) => post({ type: 'export', format, resultIndex: index })} />
         )}
       </Group>
+      {refreshNotice && (
+        <Alert color="yellow" variant="light" radius={0} py={6} icon={<IconInfoCircle size={16} />} withCloseButton onClose={() => setRefreshNotice(null)}>
+          <Text size="sm">{refreshNotice}</Text>
+        </Alert>
+      )}
       {state.error && (
         <Alert color="red" variant="light" radius={0} icon={<IconAlertCircle size={18} />} title="Query failed">
           <Text size="sm" ff="monospace" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
@@ -131,7 +176,12 @@ export function ResultsView() {
           </Tabs.List>
         </Tabs>
       )}
-      {result && result.columns.length > 0 ? (
+      {result && result.columns.length > 0 && result.rows.length > 0 && view === 'chart' ? (
+        <Box style={{ flex: 1, minHeight: 0 }}>
+          {/* Keyed by result and columns, so the chart settings survive a refresh of the same query. */}
+          <ChartPanel key={`${index}:${result.columns.join('\u0000')}`} columns={result.columns} rows={result.rows} />
+        </Box>
+      ) : result && result.columns.length > 0 ? (
         <Grid
           columns={result.columns}
           rows={result.rows.map((cells, i) => ({ key: String(i), cells }))}

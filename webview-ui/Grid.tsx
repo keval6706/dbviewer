@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { CellValue } from '../src/shared/types';
 import { isJsonText, tokenizeJson } from './jsonText';
 
@@ -35,6 +35,8 @@ export interface GridProps {
   /** Columns that are foreign keys; their non-NULL cells get a link to the referenced row. */
   readonly links?: ReadonlyMap<number, { readonly refTable: string }>;
   readonly onFollowLink?: (rowIndex: number, colIndex: number) => void;
+  /** Key presses on the focused grid (not inside editors), e.g. Space/Enter to inspect the selected row. */
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
 
 /** One-line, syntax-colored JSON for a grid cell. */
@@ -85,6 +87,20 @@ export function Grid(props: GridProps) {
     previousCount.current = rows.length;
   }, [rows]);
 
+  // Keep the selected row visible when the selection moves by keyboard.
+  useEffect(() => {
+    const el = scroller.current;
+    const index = props.selectedRow;
+    if (!el || index === null || index === undefined) return;
+    const header = ROW_HEIGHT;
+    const top = index * ROW_HEIGHT + header;
+    if (top < el.scrollTop + header) {
+      el.scrollTop = top - header;
+    } else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) {
+      el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
+    }
+  }, [props.selectedRow]);
+
   const onScroll = useCallback(() => {
     const el = scroller.current;
     if (el) {
@@ -113,7 +129,16 @@ export function Grid(props: GridProps) {
   };
 
   return (
-    <div className="grid-scroll" ref={scroller} onScroll={onScroll} role="grid" aria-rowcount={rows.length}>
+    <div
+      className="grid-scroll"
+      ref={scroller}
+      onScroll={onScroll}
+      role="grid"
+      aria-rowcount={rows.length}
+      tabIndex={0}
+      onKeyDown={props.onKeyDown}
+      style={{ outline: 'none' }}
+    >
       <div className="grid-header" style={{ gridTemplateColumns: template }} role="row">
         <div className="cell rownum" />
         {columns.map((name, i) => {

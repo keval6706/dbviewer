@@ -3,9 +3,11 @@ import type { DatabaseAdapter, TableKind } from '../adapters/types';
 import { isBinaryType, isComparableType } from '../adapters/values';
 import type { ConnectionManager } from '../connections/manager';
 import { exportResult } from '../export/exporter';
+import { RelationshipService } from '../features/relationships/service';
 import {
   EMPTY_TABLE_QUERY,
   type ColumnFilter,
+  type ExportFormat,
   type ForeignKeyLink,
   type SavedFilter,
   type SortState,
@@ -83,6 +85,7 @@ export class TablePanel {
   private query: TableQuery;
   private foreignKeys: ForeignKeyLink[] | undefined;
   private readonly post: ReturnType<typeof bindPanel>['post'];
+  private readonly relationships: RelationshipService;
 
   static show(extensionUri: vscode.Uri, manager: ConnectionManager, state: vscode.Memento, target: TableTarget): void {
     const key = tableKey(target);
@@ -117,6 +120,20 @@ export class TablePanel {
     this.query = target.query ?? EMPTY_TABLE_QUERY;
     const binding = bindPanel(panel, (message) => this.handle(message));
     this.post = binding.post;
+    this.relationships = new RelationshipService({
+      table: target.table,
+      adapter: () => this.adapter(),
+      post: (message) => this.post(message),
+      open: (table, query) =>
+        TablePanel.show(this.extensionUri, this.manager, this.state, {
+          connectionId: this.target.connectionId,
+          database: this.target.database,
+          table,
+          kind: 'table',
+          query,
+        }),
+      showError: (message) => void vscode.window.showErrorMessage(message),
+    });
     panel.onDidDispose(() => binding.disposable.dispose());
     panel.webview.html = renderHtml(panel.webview, extensionUri, 'table');
   }
@@ -143,6 +160,12 @@ export class TablePanel {
         return this.deleteFilter(message.name);
       case 'followForeignKey':
         return this.followForeignKey(message.name, message.values);
+      case 'loadReferencedBy':
+        return this.relationships.loadKeys();
+      case 'countReferences':
+        return this.relationships.count(message.requestId, message.keyId, message.values);
+      case 'openReferences':
+        return this.relationships.openReferencing(message.keyId, message.values);
       case 'previewEdits':
         return this.preview(message.edits);
       case 'applyEdits':
@@ -365,7 +388,7 @@ export class TablePanel {
     }
   }
 
-  private async export(format: 'csv' | 'json'): Promise<void> {
+  private async export(format: ExportFormat): Promise<void> {
     const adapter = await this.adapter();
     const limit = maxRows();
     // Export what the tab shows: the same filters and sort, without paging.

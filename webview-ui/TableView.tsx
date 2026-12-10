@@ -7,14 +7,16 @@ import {
   IconChevronRight,
   IconCode,
   IconDeviceFloppy,
+  IconEye,
   IconLock,
   IconPencil,
   IconPlus,
   IconRefresh,
   IconTable,
+  IconTransform,
   IconTrash,
 } from '@tabler/icons-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { ForeignKeyLink, HostMessage, TablePage, TableQuery } from '../src/shared/protocol';
 import type { CellValue } from '../src/shared/types';
 import { CellEditor } from './CellEditor';
@@ -38,6 +40,10 @@ import { RowDrawer } from './RowDrawer';
 import { editorKind } from './columnKinds';
 import { isJsonText, parseJson } from './jsonText';
 import { JsonViewerDialog } from './JsonViewerDialog';
+import { AutoRefreshControl, useAutoRefresh, type AutoRefreshSeconds } from './features/inspector/AutoRefresh';
+import { rowKeyAction } from './features/inspector/keys';
+import { TableInspector } from './features/inspector/TableInspector';
+import { TransposedView } from './features/inspector/TransposedView';
 import { post, useHostMessages } from './vscode';
 
 type Preview = { readonly statements: readonly string[]; readonly error: string | null } | null;
@@ -48,6 +54,11 @@ const ENV_COLOR = { development: 'green', staging: 'yellow', production: 'red' }
 function notify(kind: 'info' | 'success' | 'error', message: string): void {
   const color = kind === 'error' ? 'red' : kind === 'success' ? 'teal' : 'blue';
   notifications.show({ color, message, autoClose: kind === 'error' ? 8000 : 4000 });
+}
+
+/** After an auto-refresh the selected row stays selected if it still exists; any other load clears it. */
+function keptSelection(keep: boolean, rowCount: number) {
+  return (current: number | null): number | null => (keep && current !== null && current < rowCount ? current : null);
 }
 
 function useTableState() {
@@ -61,6 +72,9 @@ function useTableState() {
   const [saving, setSaving] = useState(false);
   /** A query the host asked to show (e.g. a followed foreign key); applied through load(). */
   const [requestedQuery, setRequestedQuery] = useState<{ query: TableQuery } | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState(0);
+  /** Set by auto-refresh so the reloaded page keeps the selected row. */
+  const keepSelection = useRef(false);
 
   useHostMessages((message: HostMessage) => {
     switch (message.type) {
@@ -69,10 +83,13 @@ function useTableState() {
         setLoadError(null);
         setEdits(EMPTY_EDITS);
         setEditing(null);
-        setSelected(null);
+        setSelected(keptSelection(keepSelection.current, message.page.result.rows.length));
+        keepSelection.current = false;
+        setLastLoadedAt(Date.now());
         setBusy(false);
         break;
       case 'tableError':
+        keepSelection.current = false;
         setLoadError(message.error);
         setBusy(false);
         break;
@@ -103,7 +120,7 @@ function useTableState() {
   return {
     page, loadError, setLoadError, edits, setEdits, editing, setEditing,
     selected, setSelected, preview, setPreview, busy, setBusy, saving, setSaving,
-    requestedQuery, setRequestedQuery,
+    requestedQuery, setRequestedQuery, lastLoadedAt, keepSelection,
   };
 }
 
@@ -111,6 +128,10 @@ export function TableView() {
   const s = useTableState();
   const [drawer, setDrawer] = useState<{ mode: 'new' } | { mode: 'edit'; row: number } | null>(null);
   const [jsonCell, setJsonCell] = useState<{ row: number; col: number } | null>(null);
+  const [inspected, setInspected] = useState<number | null>(null);
+  const [transposed, setTransposed] = useState(false);
+  const [autoSeconds, setAutoSeconds] = useState<AutoRefreshSeconds>(0);
+  const [filterOverlay, setFilterOverlay] = useState(false);
   const { page, edits, editing } = s;
 
   const columns = useMemo(() => page?.result.columns ?? [], [page]);
@@ -138,6 +159,48 @@ export function TableView() {
     }));
     return [...existing, ...inserted];
   }, [page, edits, columns]);
+
+  const pausedReason =
+    count > 0 ? 'there are unsaved changes'
+    : s.busy || s.saving ? 'a load is in progress'
+    : editing || jsonCell || drawer || s.preview || inspected !== null || filterOverlay ? 'an editor or dialog is open'
+    : null;
+
+  useAutoRefresh({
+    seconds: autoSeconds,
+    pausedReason: page ? pausedReason : 'the table is not loaded',
+    lastLoadedAt: s.lastLoadedAt,
+    reload: () => {
+      if (!page) return;
+      s.keepSelection.current = true;
+      s.setBusy(true);
+      post({ type: 'loadPage', offset: page.offset, sort: page.sort, query: page.query });
+    },
+  });
+
+  // The inspected row can disappear when the page reloads with fewer rows.
+  useEffect(() => {
+    if (inspected !== null && inspected >= rows.length) setInspected(null);
+  }, [rows, inspected]);
+
+  const inspect = (row: number | null) => {
+    if (row === null || row >= rows.length) return;
+    s.setSelected(row);
+    setInspected(row);
+  };
+
+  const onGridKey = (vertical: boolean) => (event: KeyboardEvent<HTMLDivElement>) => {
+    const action = rowKeyAction(event, vertical);
+    if (!action) return;
+    event.preventDefault();
+    const current = s.selected;
+    if (action === 'inspect') {
+      inspect(current);
+    } else if (rows.length > 0) {
+      const next = current === null ? 0 : action === 'next' ? Math.min(rows.length - 1, current + 1) : Math.max(0, current - 1);
+      s.setSelected(next);
+    }
+  };
 
   const load = (offset: number, sort = page?.sort ?? null, query: TableQuery | undefined = page?.query) => {
     if (count > 0) {
@@ -377,6 +440,27 @@ export function TableView() {
             </Button>
           </>
         )}
+        <Divider orientation="vertical" />
+        <Tooltip label="Show the selected row vertically (Space or Enter)">
+          <Button size="compact-sm" variant="default" leftSection={<IconEye size={14} />} disabled={s.selected === null} onClick={() => inspect(s.selected)}>
+            Inspect
+          </Button>
+        </Tooltip>
+        <Tooltip label={transposed ? 'Back to the editable grid' : 'Show rows as columns (read-only)'}>
+          <Button
+            size="compact-sm"
+            variant={transposed ? 'light' : 'default'}
+            leftSection={<IconTransform size={14} />}
+            aria-pressed={transposed}
+            onClick={() => {
+              setTransposed((t) => !t);
+              s.setEditing(null);
+            }}
+          >
+            Transpose
+          </Button>
+        </Tooltip>
+        <AutoRefreshControl seconds={autoSeconds} onChange={setAutoSeconds} pausedReason={pausedReason} lastLoadedAt={s.lastLoadedAt} />
         <Box style={{ flex: 1 }} />
         {count > 0 && (
           <Group gap={6} wrap="nowrap">
@@ -413,15 +497,29 @@ export function TableView() {
         onChange={(query) => load(0, page.sort, query)}
         onSave={(name, query) => post({ type: 'saveFilter', name, query })}
         onDeleteSaved={(name) => post({ type: 'deleteFilter', name })}
+        onOverlayChange={setFilterOverlay}
       />
       {/* Always one line tall, so the grid never jumps while the user is clicking cells. */}
       <Text size="xs" c="dimmed" px="sm" py={4} truncate="end">
-        {!editable
+        {transposed
+          ? 'Transposed view (read-only): each column is a row of this page. Double-click a row header to inspect it.'
+          : !editable
           ? 'This table is read-only.'
           : count === 0
             ? 'Double-click a cell to edit it, or a row number to edit the whole row. Nothing is saved until you review the changes.'
             : `${count} unsaved change${count === 1 ? '' : 's'}. Use Review & save to see the exact SQL before anything is written.`}
       </Text>
+      {transposed ? (
+        <TransposedView
+          columns={columns}
+          rows={rows}
+          rowNumberOffset={page.offset}
+          selectedRow={s.selected}
+          onSelectRow={s.setSelected}
+          onInspect={inspect}
+          onKeyDown={onGridKey(false)}
+        />
+      ) : (
       <Grid
         columns={columns}
         rows={rows}
@@ -436,7 +534,18 @@ export function TableView() {
         onCellView={(row, col) => setJsonCell({ row, col })}
         links={links}
         onFollowLink={followLink}
+        onKeyDown={onGridKey(true)}
       />
+      )}
+      {inspected !== null && (
+        <TableInspector
+          page={page}
+          rows={rows}
+          index={inspected}
+          onNavigate={inspect}
+          onClose={() => setInspected(null)}
+        />
+      )}
       <JsonViewerDialog
         opened={jsonCell !== null}
         title={jsonCell ? columns[jsonCell.col] : ''}
