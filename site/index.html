@@ -53,14 +53,7 @@
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="hero">
-    <nav class="top" aria-label="Site">
-      <a class="brand" href="./"><img src="assets/icon.png" alt="" width="32" height="32"><span>Data Studio</span></a>
-      <div class="top-links">
-        <a href="#features">Features</a>
-        <a href="#install">Install</a>
-        <a href="https://github.com/keval6706/dbviewer">GitHub</a>
-      </div>
-    </nav>
+    <!-- site:nav -->
 
     <div class="hero-copy">
       <h1>Your databases, inside VS&nbsp;Code.</h1>
@@ -114,7 +107,9 @@
     </figure>
   </header>
 
-  <main id="main">
+  <main id="main" class="home">
+    <!-- site:release -->
+
     <section class="engines" aria-labelledby="engines-title">
       <h2 id="engines-title">One extension for three databases</h2>
       <ul>
@@ -160,6 +155,7 @@
           </ul>
         </article>
       </div>
+      <p class="more"><a href="features/">See every feature in detail</a></p>
     </section>
 
     <section class="safety" aria-labelledby="safety-title">
@@ -183,32 +179,12 @@
         <button type="button" class="copy" data-copy="install-cmd">Copy</button>
       </div>
       <p>Then open <strong>Data Studio</strong> in the activity bar and choose <strong>Add Connection</strong>. Requires VS&nbsp;Code 1.146 or newer. You can also download the <code>.vsix</code> from <a href="https://github.com/keval6706/dbviewer/releases/latest">GitHub Releases</a>.</p>
+      <p class="more"><a href="docs/">Read the getting started guide</a></p>
     </section>
   </main>
 
-  <footer class="footer">
-    <p>Data Studio is free software under the <a href="https://github.com/keval6706/dbviewer/blob/main/LICENSE">MIT license</a>.</p>
-    <nav aria-label="Project">
-      <a href="https://github.com/keval6706/dbviewer">Source</a>
-      <a href="https://github.com/keval6706/dbviewer/blob/main/CHANGELOG.md">Changelog</a>
-      <a href="https://github.com/keval6706/dbviewer/issues">Report a problem</a>
-      <a href="https://github.com/keval6706/dbviewer/blob/main/CONTRIBUTING.md">Contribute</a>
-    </nav>
-    <p class="fine">PostgreSQL, MySQL and SQLite names and logos are trademarks of their owners.</p>
-  </footer>
+  <!-- site:footer -->
 
-  <script>
-    document.querySelectorAll('[data-copy]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var text = document.getElementById(button.getAttribute('data-copy')).textContent;
-        navigator.clipboard.writeText(text).then(function () {
-          button.textContent = 'Copied';
-          setTimeout(function () { button.textContent = 'Copy'; }, 1600);
-        }, function () {
-          button.textContent = 'Select and copy';
-        });
-      });
-    });
-  </script>
+  <script src="copy.js" defer></script>
 </body>
 </html>
