@@ -68,7 +68,6 @@ describe('explorer menus', () => {
     'dataStudio.selectTop',
     'dataStudio.openTable',
     'dataStudio.showCreateStatement',
-    'dataStudio.editDefinition',
     'dataStudio.compareData',
     'dataStudio.copyName',
     'dataStudio.renameObject',
@@ -86,6 +85,17 @@ describe('explorer menus', () => {
       expect(shownOn(command, value), `${command} on ${value}`).toBe(isTable);
     }
     expect(shownOn('dataStudio.refreshMaterializedView', value)).toBe(isMatview);
+    // Edit Definition rewrites views and routines; tables and foreign tables have no such script.
+    const isViewLike = /^table\.(view|matview)(\.favorite)?$/.test(value);
+    expect(shownOn('dataStudio.editDefinition', value), `Edit Definition on ${value}`).toBe(isViewLike);
+  });
+
+  it('offer Edit Definition on routines but not on other objects', () => {
+    expect(shownOn('dataStudio.editDefinition', 'object.routine')).toBe(true);
+    expect(shownOn('dataStudio.editDefinition', 'object.routine.withDefinition')).toBe(true);
+    for (const value of ['object.index', 'object.trigger', 'object.sequence', 'object.column', 'object.constraint']) {
+      expect(shownOn('dataStudio.editDefinition', value), `Edit Definition on ${value}`).toBe(false);
+    }
   });
 
   it('keep relation actions off other tree items', () => {
