@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { SqlCompletionProvider } from './completion/provider';
 import { SchemaCache } from './completion/schemaCache';
+import { ExpandStarCodeActionProvider } from './completion/expandStarAction';
 import { ConnectionManager } from './connections/manager';
 import { ConnectionStore } from './connections/store';
 import { RunCodeLensProvider } from './query/codeLens';
@@ -150,6 +151,9 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
     }),
     vscode.languages.registerCodeLensProvider(sqlSelector, codeLens),
     vscode.languages.registerCompletionItemProvider(sqlSelector, new SqlCompletionProvider(connections, editors, cache), '.', ' ', '"', '`'),
+    vscode.languages.registerCodeActionsProvider(sqlSelector, new ExpandStarCodeActionProvider(connections, editors, cache), {
+      providedCodeActionKinds: ExpandStarCodeActionProvider.kinds,
+    }),
 
     command('dataStudio.addConnection', () => ConnectionPanel.show(extensionUri, connections)),
     command('dataStudio.editConnection', (node: ConnectionNode) => ConnectionPanel.show(extensionUri, connections, node.config)),

@@ -1,6 +1,8 @@
 import type { ConnectionManager } from '../connections/manager';
 import type { ColumnInfo } from '../shared/types';
-import type { TableInfo } from '../adapters/types';
+import type { ForeignKeyInfo, TableInfo } from '../adapters/types';
+import { findReferencingKeys } from '../features/relationships/referencingKeys';
+import type { ReferencingKey } from '../shared/protocol';
 
 const TTL_MS = 60_000;
 
@@ -40,6 +42,20 @@ export class SchemaCache {
   columns(connectionId: string, database: string | undefined, schema: string, table: string): Promise<ColumnInfo[]> {
     return this.cached(`${connectionId}|${database ?? ''}|columns|${schema}|${table}`, async () =>
       (await this.manager.adapter(connectionId, database)).listColumns({ schema, name: table }),
+    );
+  }
+
+  /** Foreign keys declared on `table` (it is the child). */
+  foreignKeys(connectionId: string, database: string | undefined, schema: string, table: string): Promise<ForeignKeyInfo[]> {
+    return this.cached(`${connectionId}|${database ?? ''}|fks|${schema}|${table}`, async () =>
+      (await this.manager.adapter(connectionId, database)).listForeignKeys({ schema, name: table }),
+    );
+  }
+
+  /** Foreign keys in any table that reference `table` (it is the parent). One catalog query per table. */
+  referencingKeys(connectionId: string, database: string | undefined, schema: string, table: string): Promise<ReferencingKey[]> {
+    return this.cached(`${connectionId}|${database ?? ''}|refs|${schema}|${table}`, async () =>
+      findReferencingKeys(await this.manager.adapter(connectionId, database), { schema, name: table }),
     );
   }
 
