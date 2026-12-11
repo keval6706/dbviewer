@@ -45,6 +45,7 @@ All notable changes to Data Studio are listed here. The format follows
 
 ### Fixed
 
+- Saved queries, history, favorites and other stored lists could briefly look unchanged right after a change on Linux (VS Code can return an older stored value just after a write).
 - A MySQL query sent just as the server closed the connection (for example after `KILL`) could wait forever instead of failing.
 - A connection saved or removed a moment earlier could look missing or still present on Linux.
 
