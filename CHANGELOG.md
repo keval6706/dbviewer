@@ -5,6 +5,8 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
 ### Added
 - Open SQLite database files (`.sqlite`, `.sqlite3`, `.db`, `.db3`, `.s3db`, `.sl3`) from the Explorer in Data Studio:
   an overview with the file's details, tables and views with row counts, and Open, New query, ER diagram and
@@ -105,5 +107,6 @@ First public release: a free, open-source database client for VS Code.
   parameter prompt, which now also shows a type written next to a parameter (`$1::int`, `CAST(? AS DATE)`).
 - Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
 
-[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/keval6706/dbviewer/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/keval6706/dbviewer/releases/tag/v1.0.0
