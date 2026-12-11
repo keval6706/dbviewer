@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { withLatestState } from './util/latestMemento';
 import { SqlCompletionProvider } from './completion/provider';
 import { SchemaCache } from './completion/schemaCache';
 import { ConnectionManager } from './connections/manager';
@@ -55,7 +56,9 @@ function safe<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) =>
   };
 }
 
-export function activate(context: vscode.ExtensionContext): DataStudioApi {
+export function activate(extensionContext: vscode.ExtensionContext): DataStudioApi {
+  // Every reader of globalState/workspaceState sees this window's latest writes (see latestMemento).
+  const context = withLatestState(extensionContext);
   const extensionUri = context.extensionUri;
   context.subscriptions.push(initLog());
   log.info(`Data Studio ${String(context.extension.packageJSON.version ?? '')} activated`);
