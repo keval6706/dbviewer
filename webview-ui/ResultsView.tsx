@@ -6,7 +6,8 @@ import type { HostMessage } from '../src/shared/protocol';
 import { ExportMenu } from './ExportMenu';
 import { ChartPanel } from './features/charts/ChartPanel';
 import { AutoRefreshControl } from './features/plan/AutoRefreshControl';
-import { Grid } from './Grid';
+import { Grid, type CellRange, type GridRow } from './Grid';
+import { SelectionStatus } from './grid/SelectionStatus';
 import { isJsonText } from './jsonText';
 import { JsonViewerDialog } from './JsonViewerDialog';
 import { post, useHostMessages } from './vscode';
@@ -45,6 +46,18 @@ function useElapsed(running: boolean): number {
   return running ? Math.max(0, now - started) : 0;
 }
 
+const rowsCache = new WeakMap<Result, GridRow[]>();
+
+/** Grid rows for a result, built once per result so selection totals don't recompute on every render. */
+function resultRows(result: Result | undefined): GridRow[] {
+  if (!result) return [];
+  const cached = rowsCache.get(result);
+  if (cached) return cached;
+  const rows = result.rows.map((cells, i) => ({ key: String(i), cells }));
+  rowsCache.set(result, rows);
+  return rows;
+}
+
 export function ResultsView() {
   const [state, setState] = useState<ResultsMessage | null>(null);
   const [active, setActive] = useState('0');
@@ -57,6 +70,7 @@ export function ResultsView() {
   /** Shape of the last results (statement count and columns), to keep the open tab across refreshes. */
   const lastShape = useRef('');
   const elapsed = useElapsed(Boolean(state?.running));
+  const [selectedRange, setSelectedRange] = useState<CellRange | null>(null);
 
   useHostMessages((message) => {
     if (message.type === 'autoRefreshState') {
@@ -96,6 +110,7 @@ export function ResultsView() {
 
   const index = Number(active);
   const result = state.results[index];
+  const gridRows = resultRows(result);
 
   return (
     <Stack gap={0} h="100%">
@@ -129,6 +144,7 @@ export function ResultsView() {
             )}
           </Group>
         ) : null}
+        {view === 'grid' && <SelectionStatus range={selectedRange} rows={gridRows} />}
         <Box style={{ flex: 1 }} />
         {result && result.columns.length > 0 && result.rows.length > 0 && (
           <SegmentedControl
@@ -183,8 +199,10 @@ export function ResultsView() {
         </Box>
       ) : result && result.columns.length > 0 ? (
         <Grid
+          key={index}
           columns={result.columns}
-          rows={result.rows.map((cells, i) => ({ key: String(i), cells }))}
+          rows={gridRows}
+          onSelectionChange={setSelectedRange}
           onCellView={(row, col) => setJsonCell({ row, col })}
           onCellActivate={(row, col) => isJsonText(result.rows[row]?.[col]) && setJsonCell({ row, col })}
         />
