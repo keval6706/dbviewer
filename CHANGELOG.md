@@ -11,6 +11,13 @@ All notable changes to Data Studio are listed here. The format follows
   *Show all* and *Reset*) and an "N hidden" indicator. Remembered per table (connection, database, schema, table); new
   columns appear at the end and dropped ones are forgotten. Query results keep the layout for the session. Copy As,
   filters and row actions use the visible columns as selected.
+- **Expand `*` into columns** from the completion list or the lightbulb on a select-list `*` / `t.*`, qualified by
+  alias when needed and quoted only where needed.
+- **Foreign-key joins in autocomplete**: after `JOIN`, related tables are suggested as `table alias ON …`; after
+  `JOIN table alias ON`, join conditions from foreign keys in both directions (multi-column keys joined with `AND`).
+- Autocomplete understands the statement better: aliases with or without `AS`, quoted and schema-qualified names,
+  CTE names, subqueries scoped to their own tables, and nothing suggested inside strings or comments.
+- Extension icon for the Marketplace and Extensions view, and a matching Data Studio icon in the activity bar.
 - **Favorite tables**: *Add to Favorites* / *Remove from Favorites* on tables and views; favorites show in a Favorites
   folder first under their connection and open like the table.
 - **Recent tables**: the last 10 tables opened per connection in a collapsed Recent folder, with *Clear Recent Tables*
@@ -40,6 +47,13 @@ All notable changes to Data Studio are listed here. The format follows
 - Typed grid display: numbers right-aligned, numbers, booleans and dates in theme colors, data types in the column
   headers, and SQL NULL as a dim badge distinct from the text `'NULL'` (`dataStudio.grid.nullText` setting).
 
+- **Run MySQL routines**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT` with `BEGIN … END` bodies (nested blocks, `IF`,
+  `LOOP`, `WHILE`, `REPEAT`, `CASE`, labels) run as one statement, and `DELIMITER $$` / `DELIMITER //` lines switch the
+  delimiter as in the mysql client. PostgreSQL `BEGIN ATOMIC … END` and SQLite `CREATE TRIGGER … BEGIN … END` also stay
+  whole. Run, the Run code lenses, Run Script, Explain and the read-only/production checks all split the same way.
+- **`$1` and `?` parameters**: `$1, $2 …` on PostgreSQL and `?` on MySQL/SQLite (plus SQLite `?NNN`), asked for with the
+  parameter prompt, which now also shows a type written next to a parameter (`$1::int`, `CAST(? AS DATE)`).
+
 ### Changed
 
 - Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
@@ -49,6 +63,10 @@ All notable changes to Data Studio are listed here. The format follows
 
 ### Fixed
 
+- MySQL: a `?` inside a string literal or comment of a statement with parameters is no longer taken as a placeholder.
+- MySQL: `CALL` of a procedure that returns rows showed no rows.
+- MySQL "Edit Definition" scripts for procedures with a `BEGIN … END` body now run in Data Studio.
+- Saved queries, history, favorites and other stored lists could briefly look unchanged right after a change on Linux (VS Code can return an older stored value just after a write).
 - A MySQL query sent just as the server closed the connection (for example after `KILL`) could wait forever instead of failing.
 - A connection saved or removed a moment earlier could look missing or still present on Linux.
 

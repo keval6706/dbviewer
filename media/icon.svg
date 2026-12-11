@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#123B66"/>
+      <stop offset="1" stop-color="#0B6F82"/>
+    </linearGradient>
+    <linearGradient id="band" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#C9E3F1"/>
+      <stop offset="0.42" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#B6D8EA"/>
+    </linearGradient>
+    <radialGradient id="top" cx="0.42" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DDEEF7"/>
+    </radialGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFCB66"/>
+      <stop offset="1" stop-color="#FFAA33"/>
+    </linearGradient>
+    <clipPath id="cardClip">
+      <rect x="252" y="256" width="212" height="184" rx="30"/>
+    </clipPath>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <path d="M86 128 a128 42 0 0 0 256 0 v58 a128 42 0 0 1 -256 0 z" fill="url(#band)"/>
+  <ellipse cx="214" cy="128" rx="128" ry="42" fill="url(#top)"/>
+  <path d="M86 206 a128 42 0 0 0 256 0 v58 a128 42 0 0 1 -256 0 z" fill="url(#band)"/>
+  <path d="M86 284 a128 42 0 0 0 256 0 v58 a128 42 0 0 1 -256 0 z" fill="url(#band)"/>
+  <rect x="244" y="248" width="228" height="200" rx="38" fill="#0D6379"/>
+  <g clip-path="url(#cardClip)">
+    <rect x="252" y="256" width="212" height="184" fill="url(#card)"/>
+    <rect x="252" y="256" width="212" height="56" fill="#F29318"/>
+    <path d="M252 356 H464 M252 398 H464 M323 312 V440 M393 312 V440" stroke="#7A4A06" stroke-opacity="0.45" stroke-width="7"/>
+  </g>
+</svg>

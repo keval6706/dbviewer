@@ -1,3 +1,5 @@
+<p align="center"><img src="media/icon.png" width="128" height="128" alt="Data Studio icon"></p>
+
 # Data Studio
 
 Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** databases without leaving VS Code.
@@ -60,8 +62,12 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 | `txn` | `BEGIN; … COMMIT;` |
 
 ### Query editor
+- **Autocomplete** from the editor's connection (once connected): schemas, tables, and columns, including the columns of an alias (`o.` lists the columns of the table aliased `o`).
+- **Expand `*`**: with the caret right after `*` (or `t.*`) in a SELECT list, *Expand \* into columns* in the suggestions (Ctrl+Space) or the lightbulb replaces it with the column list, qualified by alias when the query has several tables or an alias, and quoted only where needed.
+- **Joins from foreign keys**: after `JOIN ` the suggestions start with tables related by a foreign key to the tables already in the query, inserted as `table alias ON …`; after `JOIN table alias ON ` they start with the join conditions, in either direction, with multi-column keys joined by `AND`.
 - **Format SQL** (Format Document, or *Data Studio: Format SQL*) in the dialect of the editor's connection; keyword case and indent are settings.
-- **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL.
+- **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL. SQL pasted from ORMs and logs works too: `$1`, `$2` … on PostgreSQL and `?` on MySQL and SQLite (asked for in order, remembered by position). A type written next to a parameter (`$1::int`, `CAST(? AS DATE)`) is shown in the prompt. Parameters inside strings, comments and quoted names are left alone, and on PostgreSQL `?`, `?|` and `?&` stay jsonb operators.
+- **Routines and triggers**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT … BEGIN … END` bodies (MySQL, including `IF`, `LOOP`, `WHILE`, `REPEAT`, `CASE` and labels), PostgreSQL `BEGIN ATOMIC … END` and dollar-quoted bodies, and SQLite `CREATE TRIGGER … BEGIN … END` run as one statement. MySQL scripts can also use `DELIMITER $$` / `DELIMITER //` lines as in the mysql client.
 - **Run SQL scripts**: *Run SQL Script…* on a `.sql` file (editor title, tab or Explorer menu) or *Run SQL Scripts in Folder…* runs every statement with a live progress list, Stop, an option to continue after errors and an option to run everything in one transaction (PostgreSQL/MySQL).
 - **Execution plans**: *Explain Statement* and *Explain Analyze Statement* (editor title or context menu) show the plan as a tree with estimated and actual rows, cost and time, the most expensive step highlighted and big misestimates flagged, plus the raw plan. Analyze on a statement that changes data runs inside a transaction that is rolled back (PostgreSQL) or is refused (MySQL).
 
@@ -162,8 +168,7 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 - Binary columns are shown as hex previews and cannot be edited.
 - The read-only and missing-WHERE checks classify statements by their keywords, and comments and strings are ignored. Unusual SQL can be misclassified. For PostgreSQL and MySQL, the server-side read-only session is the real guarantee, not the keyword check.
 - Manual transactions are not available for SQLite.
-- MySQL procedures and functions with a `BEGIN … END` body can't be run from the editor yet: the statement splitter splits on their inner semicolons. Use the mysql client for those.
-- MySQL: a `?` inside a string literal in a statement that also uses `:name` parameters is treated as a placeholder by the driver.
+- Routine bodies are recognised by their keywords. A MySQL routine whose body starts with `IF`, `LOOP`, `WHILE` or `REPEAT` without a `BEGIN` (other than a trigger's) is split on its semicolons; wrap the body in `BEGIN … END` or use `DELIMITER`.
 - ER diagrams draw each foreign key from its first column pair; PNG export isn't available (SVG is).
 - Compare Data can't compare binary columns, and sync INSERTs into `GENERATED ALWAYS` identity columns fail.
 - Backup with certificate verification on needs the CA configured for the command-line tools outside Data Studio.

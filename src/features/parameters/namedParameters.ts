@@ -1,83 +1,105 @@
 /**
- * Finds `:name` query parameters in SQL text and rewrites them to driver placeholders.
- * Pure (no vscode import) so it can be unit tested.
- *
- * Not parameters: `::type` casts, `:=` assignments, anything inside comments, string literals,
- * quoted identifiers or dollar-quoted bodies, and a colon glued to a word (array slices like `a[lo:hi]`).
+ * Binds query parameters (`:name`, PostgreSQL `$n`, MySQL/SQLite `?`; see scanParameters.ts) by
+ * rewriting them to driver placeholders. Pure (no vscode import) so it can be unit tested.
  */
 import type { CellValue, Dialect } from '../../shared/types';
 import { placeholder } from '../../sql/dialect';
-import { blankCommentsAndStrings } from '../../sql/statementSafety';
+import { mysqlLiteral } from './mysqlLiteral';
+import { parameterLabel, scanParameters, type ParameterOccurrence } from './scanParameters';
 
-export interface ParameterOccurrence {
-  readonly name: string;
-  /** Offset of the colon in the original text. */
-  readonly start: number;
-  /** Offset just past the name. */
-  readonly end: number;
-}
+export { parameterLabel, type ParameterOccurrence } from './scanParameters';
 
 export interface BoundStatement {
   readonly sql: string;
   readonly params: readonly CellValue[];
 }
 
-const NAME_START = /[A-Za-z_]/;
-const NAME_CHAR = /[A-Za-z0-9_]/;
-/** A colon right after one of these belongs to something else (cast, slice, label). */
-const GLUED_BEFORE = /[A-Za-z0-9_$:\]]/;
+/** One parameter to ask for. */
+export interface ParameterSpec {
+  /** Key in the values map: `name`, `$1` or `?1`. */
+  readonly name: string;
+  /** As written in SQL: `:name`, `$1`, `?1`. */
+  readonly label: string;
+  /** Type written next to it in the SQL, if any. */
+  readonly typeHint: string | undefined;
+}
 
-/** Every `:name` occurrence in order of appearance. */
-export function findParameters(sql: string, mysqlSyntax = false): ParameterOccurrence[] {
-  const scan = blankCommentsAndStrings(sql, mysqlSyntax);
-  const found: ParameterOccurrence[] = [];
-  for (let i = 0; i < scan.length; i += 1) {
-    if (scan[i] !== ':' || !NAME_START.test(scan[i + 1] ?? '')) {
-      continue;
-    }
-    if (i > 0 && GLUED_BEFORE.test(scan[i - 1])) {
-      continue;
-    }
-    let end = i + 2;
-    while (end < scan.length && NAME_CHAR.test(scan[end])) {
-      end += 1;
-    }
-    found.push({ name: sql.slice(i + 1, end), start: i, end });
-    i = end - 1;
-  }
-  return found;
+/** Every parameter in order of appearance; positional `?` numbers start after `lastPositional`. */
+export function findParameters(sql: string, dialect: Dialect = 'postgres', lastPositional = 0): readonly ParameterOccurrence[] {
+  return scanParameters(sql, dialect, lastPositional).occurrences;
+}
+
+/** Occurrences per statement, with `?` numbered on across statements. */
+function scanAll(statements: readonly string[], dialect: Dialect): readonly (readonly ParameterOccurrence[])[] {
+  let last = 0;
+  return statements.map((sql) => {
+    const scan = scanParameters(sql, dialect, last);
+    last = scan.lastPositional;
+    return scan.occurrences;
+  });
+}
+
+/** Distinct parameters across the statements, in order of first appearance, with the first type hint seen. */
+export function parameterSpecs(statements: readonly string[], dialect: Dialect = 'postgres'): readonly ParameterSpec[] {
+  const occurrences = scanAll(statements, dialect).flat();
+  const names = [...new Set(occurrences.map((o) => o.name))];
+  return names.map((name) => ({
+    name,
+    label: parameterLabel(name),
+    typeHint: occurrences.find((o) => o.name === name && o.typeHint)?.typeHint,
+  }));
 }
 
 /** Distinct parameter names across the statements, in order of first appearance. */
-export function parameterNames(statements: readonly string[], mysqlSyntax = false): string[] {
-  const names = statements.flatMap((sql) => findParameters(sql, mysqlSyntax).map((p) => p.name));
-  return [...new Set(names)];
+export function parameterNames(statements: readonly string[], dialect: Dialect = 'postgres'): string[] {
+  return parameterSpecs(statements, dialect).map((spec) => spec.name);
+}
+
+function valueOf(values: Readonly<Record<string, CellValue>>, name: string): CellValue {
+  if (!Object.prototype.hasOwnProperty.call(values, name)) {
+    throw new Error(`No value was given for the parameter ${parameterLabel(name)}.`);
+  }
+  return values[name];
+}
+
+/** The driver fills in `?` without looking at quotes, so any `?` left in a string or comment would be taken too. */
+function hasStrayQuestionMark(sql: string, occurrences: readonly ParameterOccurrence[]): boolean {
+  const marks = sql.split('?').length - 1;
+  const placeholders = occurrences.filter((o) => sql[o.start] === '?').length;
+  return marks > placeholders;
+}
+
+function bindOccurrences(sql: string, dialect: Dialect, values: Readonly<Record<string, CellValue>>, occurrences: readonly ParameterOccurrence[]): BoundStatement {
+  if (occurrences.length === 0) {
+    return { sql, params: [] };
+  }
+  const params = occurrences.map((o) => valueOf(values, o.name));
+  // MySQL placeholders are filled in by the driver on the client anyway; doing it here keeps a
+  // literal `?` in a string or comment intact.
+  const inline = dialect === 'mysql' && hasStrayQuestionMark(sql, occurrences);
+  const pieces = occurrences.map((o, index) => {
+    const previousEnd = index === 0 ? 0 : occurrences[index - 1].end;
+    const replacement = inline ? mysqlLiteral(params[index]) : placeholder(dialect, index + 1);
+    return sql.slice(previousEnd, o.start) + replacement;
+  });
+  const tail = sql.slice(occurrences[occurrences.length - 1].end);
+  return { sql: pieces.join('') + tail, params: inline ? [] : params };
 }
 
 /**
- * Rewrites `:name` to the dialect's placeholders and lists the values in placeholder order.
+ * Rewrites parameters to the dialect's placeholders and lists the values in placeholder order.
  * Every occurrence gets its own placeholder, even on PostgreSQL: the server infers each
  * placeholder's type from where it is used, so `id = :v OR name = :v` works with one text value.
- * Throws when a name has no value, so a statement never runs with a missing parameter.
+ * Throws when a parameter has no value, so a statement never runs with a missing parameter.
  */
-export function bindParameters(
-  sql: string,
-  dialect: Dialect,
-  values: Readonly<Record<string, CellValue>>,
-): BoundStatement {
-  const occurrences = findParameters(sql, dialect === 'mysql');
-  const params: CellValue[] = [];
-  let out = '';
-  let last = 0;
-  for (const occurrence of occurrences) {
-    if (!Object.prototype.hasOwnProperty.call(values, occurrence.name)) {
-      throw new Error(`No value was given for the parameter :${occurrence.name}.`);
-    }
-    params.push(values[occurrence.name]);
-    out += sql.slice(last, occurrence.start) + placeholder(dialect, params.length);
-    last = occurrence.end;
-  }
-  return { sql: out + sql.slice(last), params };
+export function bindParameters(sql: string, dialect: Dialect, values: Readonly<Record<string, CellValue>>, lastPositional = 0): BoundStatement {
+  return bindOccurrences(sql, dialect, values, findParameters(sql, dialect, lastPositional));
+}
+
+/** Binds several statements run together, with `?` numbered on across them as the prompt asked for them. */
+export function bindAllParameters(statements: readonly string[], dialect: Dialect, values: Readonly<Record<string, CellValue>>): readonly BoundStatement[] {
+  const scans = scanAll(statements, dialect);
+  return statements.map((sql, index) => bindOccurrences(sql, dialect, values, scans[index]));
 }
 
 /** The literal a user types to mean SQL NULL. */
