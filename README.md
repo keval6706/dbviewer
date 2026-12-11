@@ -2,6 +2,9 @@
 
 Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** databases without leaving VS Code.
 
+Free and open source under the [MIT license](LICENSE). No account, no telemetry: Data Studio connects straight from
+your machine to your databases and keeps passwords in your operating system's keychain.
+
 ## Features
 
 - **Connections sidebar**: every database on a PostgreSQL server (each opens on demand), then schemas, then folders with counts: Tables, Views, Materialized Views, Foreign Tables, Functions, Sequences and Types (enums with their values, domains, composite and range types). Each table expands into Columns (type, PK, FK target, NOT NULL, default), Indexes, Foreign Keys, Constraints and Triggers; right-click an index, constraint or trigger and choose **Show Definition** to see its SQL. MySQL lists its databases, routines, indexes, foreign keys, CHECK constraints and triggers; SQLite its tables, views, indexes, foreign keys and triggers.
@@ -54,13 +57,16 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 - **Folders** group connections in the tree (*Move to Folder…*, *Rename Folder…*).
 - **Export Connections…** / **Import Connections…** share connection settings as JSON without passwords.
 
-## Install (team)
+## Install
 
-```bash
-code --install-extension data-studio-0.1.0.vsix
-```
+- **VS Code Marketplace**: search for "Data Studio" in the Extensions view.
+- **GitHub Releases**: download the `.vsix` from the latest release and run
 
-Then open the **Data Studio** icon in the activity bar and choose **Add Connection**.
+  ```bash
+  code --install-extension data-studio-<version>.vsix
+  ```
+
+Then open the **Data Studio** icon in the activity bar and choose **Add Connection**. Requires VS Code 1.146 or newer.
 
 ## Settings
 
@@ -112,7 +118,7 @@ docker compose -f docker-compose.test.yml -p datastudio-test up -d
 npm run test:integration
 ```
 
-End-to-end tests run inside a real VS Code window (set `VSCODE_PATH` if VS Code is not in `/Applications`):
+End-to-end tests run inside a real VS Code window: your local VS Code on macOS, otherwise a downloaded one (`VSCODE_VERSION` picks the version, `VSCODE_PATH` a specific binary):
 
 ```bash
 npm run test:e2e
@@ -130,8 +136,18 @@ src/ssh/          SSH tunnel
 src/webview/      host side of the table, results and connection panels
 src/query/        running SQL, code lenses, per-file connection
 src/completion/   autocomplete
-src/shared/       types, webview protocol, connection-form rules (shared by host and webview)
+src/features/     feature modules (plans, scripts, ERD, DDL, import, compare, monitor, backup…), see registry.ts
+src/shared/       types, webview protocols, connection-form rules (shared by host and webview)
 webview-ui/       React + Mantine UI for the panels; colors follow the active VS Code theme
 ```
 
 The webview runs under a strict Content Security Policy: scripts and Mantine's style tags need the page's nonce, and nothing may use `eval`. Check new UI libraries against it.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); for security issues see
+[SECURITY.md](SECURITY.md). Releases are described in [docs/RELEASING.md](docs/RELEASING.md).
+
+## License
+
+[MIT](LICENSE)

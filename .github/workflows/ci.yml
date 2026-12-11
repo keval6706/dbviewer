@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # The release workflow runs the same checks before it publishes.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: 22
+  FORCE_COLOR: 1
+
+jobs:
+  check:
+    name: Typecheck, unit tests, package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Package .vsix
+        run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: '*.vsix'
+          if-no-files-found: error
+          retention-days: 14
+
+  integration:
+    name: Integration tests (PostgreSQL, MySQL, SQLite, SSH)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Start test databases
+        run: docker compose -f docker-compose.test.yml -p datastudio-test up -d --wait
+      - name: Show client tool versions (backup tests use them when present)
+        run: |
+          pg_dump --version || true
+          mysqldump --version || true
+      - run: npm run test:integration
+      - name: Database logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.test.yml -p datastudio-test logs --tail=200
+      - name: Stop test databases
+        if: always()
+        run: docker compose -f docker-compose.test.yml -p datastudio-test down -v
+
+  e2e:
+    name: VS Code e2e (${{ matrix.vscode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Newest VS Code, and the oldest version package.json's engine allows.
+        vscode: [stable, 1.146.0]
+    env:
+      VSCODE_VERSION: ${{ matrix.vscode }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Cache VS Code download
+        uses: actions/cache@v6
+        with:
+          path: .vscode-test
+          key: vscode-${{ runner.os }}-${{ matrix.vscode }}-${{ matrix.vscode == 'stable' && github.run_id || 'pinned' }}
+          restore-keys: vscode-${{ runner.os }}-${{ matrix.vscode }}-
+      - name: Start PostgreSQL for the transaction test
+        run: docker compose -f docker-compose.test.yml -p datastudio-test up -d --wait postgres
+      - name: Run e2e suite
+        run: xvfb-run -a npm run test:e2e
+      - name: Run e2e suite against the packaged .vsix
+        if: matrix.vscode == 'stable'
+        run: xvfb-run -a npm run test:e2e:installed
+      - name: Stop test databases
+        if: always()
+        run: docker compose -f docker-compose.test.yml -p datastudio-test down -v

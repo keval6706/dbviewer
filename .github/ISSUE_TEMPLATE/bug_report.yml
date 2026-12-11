@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in Data Studio doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Connect to …
+        2. Run …
+        3. See …
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      multiple: true
+      options: [PostgreSQL, MySQL, MariaDB, SQLite]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Data Studio, VS Code, operating system, and database server versions.
+      placeholder: Data Studio 0.1.0, VS Code 1.150, macOS 15, PostgreSQL 16
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: 'Run "Data Studio: Show Logs" and paste the relevant lines. Remove anything private.'
+      render: text
+  - type: markdown
+    attributes:
+      value: "Please don't paste passwords, connection strings with secrets, or private data."

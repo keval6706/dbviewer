@@ -1,17 +1,46 @@
 {
   "name": "data-studio",
   "displayName": "Data Studio",
-  "description": "Browse, query and edit PostgreSQL, MySQL and SQLite databases inside VS Code.",
+  "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
   "version": "0.1.0",
   "publisher": "internal",
-  "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/keval6706/dbviewer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/keval6706/dbviewer/issues"
+  },
+  "homepage": "https://github.com/keval6706/dbviewer#readme",
+  "keywords": [
+    "database",
+    "sql",
+    "postgresql",
+    "postgres",
+    "mysql",
+    "mariadb",
+    "sqlite",
+    "sql client",
+    "database client",
+    "query",
+    "er diagram",
+    "explain",
+    "ssh tunnel"
+  ],
+  "categories": [
+    "Other",
+    "Data Science",
+    "Visualization"
+  ],
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
+  },
+  "qna": false,
   "engines": {
     "vscode": "^1.146.0"
   },
-  "categories": [
-    "Other"
-  ],
   "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:sql"
@@ -916,7 +945,7 @@
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p webview-ui",
     "test": "vitest run test/unit",
     "test:integration": "vitest run test/integration",
-    "package": "npm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies --skip-license --allow-missing-repository",
+    "package": "npm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies",
     "test:e2e": "node esbuild.mjs && node test/e2e/runTest.mjs",
     "test:e2e:installed": "npm run package && node test/e2e/runInstalled.mjs"
   },

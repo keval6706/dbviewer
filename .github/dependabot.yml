@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      mantine:
+        patterns: ['@mantine/*']
+      types:
+        patterns: ['@types/*']
+      test-tools:
+        patterns: ['vitest', 'mocha', '@vscode/test-electron']
+    ignore:
+      # @types/vscode sets the minimum VS Code version; raise it on purpose, not automatically.
+      - dependency-name: '@types/vscode'
+      # Match the Node.js version that VS Code runs extensions on.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

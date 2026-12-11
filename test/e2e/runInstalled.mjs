@@ -3,14 +3,17 @@
 import { runTests } from '@vscode/test-electron';
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { codeCli, platformLaunchArgs, vscodeExecutable } from './vscode.mjs';
 
 const root = resolve('.');
-const vsix = join(root, 'data-studio-0.1.0.vsix');
-const vscodeExecutablePath = process.env.VSCODE_PATH || '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
-const cli = process.env.VSCODE_CLI || 'code';
+// The packaged file is named after package.json's name and version.
+const { name, version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const vsix = join(root, `${name}-${version}.vsix`);
+const vscodeExecutablePath = await vscodeExecutable();
+const [cli, ...cliArgs] = codeCli(vscodeExecutablePath);
 
 await esbuild.build({
   entryPoints: ['test/e2e/suite.ts'],
@@ -24,7 +27,7 @@ await esbuild.build({
 
 const sandbox = mkdtempSync(join(tmpdir(), 'ds-installed-'));
 const extensionsDir = join(sandbox, 'extensions');
-execFileSync(cli, ['--extensions-dir', extensionsDir, '--install-extension', vsix, '--force'], { stdio: 'inherit' });
+execFileSync(cli, [...cliArgs, '--extensions-dir', extensionsDir, '--install-extension', vsix, '--force'], { stdio: 'inherit' });
 
 // The test runner needs a development extension; this empty one contributes nothing.
 const stub = join(sandbox, 'stub');
@@ -38,5 +41,5 @@ await runTests({
   vscodeExecutablePath,
   extensionDevelopmentPath: stub,
   extensionTestsPath: join(root, 'dist-test/suite.js'),
-  launchArgs: ['--extensions-dir', extensionsDir, '--user-data-dir', join(sandbox, 'user'), '--new-window'],
+  launchArgs: ['--extensions-dir', extensionsDir, '--user-data-dir', join(sandbox, 'user'), '--new-window', ...platformLaunchArgs()],
 });

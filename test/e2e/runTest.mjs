@@ -4,6 +4,7 @@ import * as esbuild from 'esbuild';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { platformLaunchArgs, vscodeExecutable } from './vscode.mjs';
 
 const root = resolve('.');
 await esbuild.build({
@@ -16,10 +17,10 @@ await esbuild.build({
   external: ['vscode', 'mocha', 'cpu-features', './crypto/build/Release/sshcrypto.node'],
 });
 
-const vscodeExecutablePath = process.env.VSCODE_PATH || '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
+const vscodeExecutablePath = await vscodeExecutable();
 await runTests({
   vscodeExecutablePath,
   extensionDevelopmentPath: root,
   extensionTestsPath: join(root, 'dist-test/suite.js'),
-  launchArgs: ['--disable-extensions', '--user-data-dir', mkdtempSync(join(tmpdir(), 'ds-e2e-')), '--new-window'],
+  launchArgs: ['--disable-extensions', '--user-data-dir', mkdtempSync(join(tmpdir(), 'ds-e2e-')), '--new-window', ...platformLaunchArgs()],
 });
