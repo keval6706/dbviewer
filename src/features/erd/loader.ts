@@ -44,7 +44,10 @@ export async function loadErdModel(
     const ref = { schema: info.schema, name: info.name };
     const columns = await adapter.listColumns(ref);
     const foreignKeys = await adapter.listForeignKeys(ref);
-    loaded.push({ info, columns, foreignKeys });
+    // Unique keys only refine cardinality in exports; a failure to read them must not stop the diagram.
+    const indexes = await adapter.listIndexes(ref).catch(() => []);
+    const uniqueKeys = indexes.filter((i) => i.unique || i.primary).map((i) => [...i.columns]);
+    loaded.push({ info, columns, foreignKeys, uniqueKeys });
     progress.report(loaded.length, kept.length);
   }
   return buildErdModel({ title, dialect: adapter.dialect, schemas, tables: loaded, totalTables: found.length });

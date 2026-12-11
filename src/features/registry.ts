@@ -12,6 +12,7 @@ import { register as registerObjects } from './objects';
 import { register as registerResults } from './plan';
 import { register as registerQuery } from './query';
 import { register as registerRunToFile } from './runToFile';
+import { register as registerQuickOpen } from './quickOpen';
 
 /** Every feature module, registered in this order when the extension activates. */
 export const FEATURES: readonly ((ctx: FeatureContext) => vscode.Disposable[])[] = [
@@ -27,4 +28,5 @@ export const FEATURES: readonly ((ctx: FeatureContext) => vscode.Disposable[])[]
   registerFavorites,
   registerObjects,
   registerRunToFile,
+  registerQuickOpen,
 ];

@@ -1,7 +1,8 @@
-import { ActionIcon, Badge, Button, MultiSelect, Select, Text, TextInput, Tooltip } from '@mantine/core';
-import { IconDownload, IconFocus2, IconLayoutGrid, IconMaximize, IconRefresh, IconSearch } from '@tabler/icons-react';
+import { ActionIcon, Badge, Button, Menu, MultiSelect, Select, Text, TextInput, Tooltip } from '@mantine/core';
+import { IconChevronDown, IconCopy, IconDownload, IconFocus2, IconLayoutGrid, IconMaximize, IconRefresh, IconSearch } from '@tabler/icons-react';
 import { useMemo } from 'react';
 import type { ErdModel } from '../../../src/shared/erdProtocol';
+import type { ErdExportKind } from './exportActions';
 import { tableLabel, type ViewFilter } from './graph';
 
 export interface ErdToolbarProps {
@@ -15,7 +16,7 @@ export interface ErdToolbarProps {
   readonly onShowMatches: () => void;
   readonly onArrange: () => void;
   readonly onFit: () => void;
-  readonly onExport: () => void;
+  readonly onExport: (kind: ErdExportKind) => void;
   readonly onReload: () => void;
 }
 
@@ -82,9 +83,24 @@ export function ErdToolbar(props: ErdToolbarProps) {
           <IconMaximize size={14} />
         </ActionIcon>
       </Tooltip>
-      <Button size="xs" variant="default" leftSection={<IconDownload size={14} />} onClick={props.onExport}>
-        Export SVG
-      </Button>
+      <Menu position="bottom-start" shadow="md" withinPortal>
+        <Menu.Target>
+          <Button size="xs" variant="default" leftSection={<IconDownload size={14} />} rightSection={<IconChevronDown size={12} />}>
+            Export
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Label>Visible tables</Menu.Label>
+          <Menu.Item onClick={() => props.onExport('svg')}>SVG image…</Menu.Item>
+          <Menu.Item onClick={() => props.onExport('png')}>PNG image (2×)…</Menu.Item>
+          <Menu.Item onClick={() => props.onExport('mermaid')}>Mermaid erDiagram…</Menu.Item>
+          <Menu.Item onClick={() => props.onExport('plantuml')}>PlantUML…</Menu.Item>
+          <Menu.Divider />
+          <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => props.onExport('copyMermaid')}>
+            Copy as Mermaid
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
       <Tooltip label="Read the schema again">
         <ActionIcon variant="default" aria-label="Reload" onClick={props.onReload}>
           <IconRefresh size={14} />

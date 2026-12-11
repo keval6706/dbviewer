@@ -8,6 +8,7 @@ import { errorMessage } from '../util/errors';
 import { shortcutChildren, shortcutDescription, shortcutFolders, shortcutOf, shortcutsItem, type ExplorerShortcuts, type ShortcutList } from './shortcutNodes';
 import type { ShortcutChange } from '../features/favorites/store';
 import { tableFolders } from './tableObjects';
+import { relationContextValue } from './contextValues';
 
 /** Which connection, and for PostgreSQL which database, a node belongs to. */
 export interface Scope {
@@ -86,6 +87,9 @@ function scopeKey(scope: Scope): string {
 export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<ExplorerNode | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
+  private readonly refreshed = new vscode.EventEmitter<void>();
+  /** Fires on an explicit refresh (the Refresh button, object changes), not when a connection opens or closes. */
+  readonly onDidRefresh = this.refreshed.event;
   private readonly subscriptions: vscode.Disposable[];
   /** Nodes last handed to the tree, so a change to one connection's shortcuts refreshes only that part. */
   private readonly shownConnections = new Map<string, ExplorerNode>();
@@ -98,18 +102,21 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
     private readonly shortcuts?: ExplorerShortcuts,
   ) {
     this.subscriptions = [
-      manager.onDidChange(() => this.refresh()),
+      // Connecting changes icons and children; it is not a catalog change, so onDidRefresh stays quiet.
+      manager.onDidChange(() => this.changed.fire(undefined)),
       ...(shortcuts ? [shortcuts.onDidChange((change) => this.shortcutsChanged(change))] : []),
     ];
   }
 
   refresh(): void {
+    this.refreshed.fire();
     this.changed.fire(undefined);
   }
 
   dispose(): void {
     this.subscriptions.forEach((s) => s.dispose());
     this.changed.dispose();
+    this.refreshed.dispose();
   }
 
   /** Favorites change table context menus everywhere; a recent table only changes its connection's Recent folder. */
@@ -155,7 +162,7 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
         const item = new vscode.TreeItem(node.table.name, vscode.TreeItemCollapsibleState.Collapsed);
         item.id = `${node.origin ? `${node.origin}:` : ''}table:${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`;
         item.iconPath = new vscode.ThemeIcon(KIND_ICON[node.kind]);
-        item.contextValue = this.shortcuts?.isFavorite(shortcutOf(node)) ? 'table.favorite' : 'table';
+        item.contextValue = relationContextValue(node.kind, this.shortcuts?.isFavorite(shortcutOf(node)) ?? false);
         item.tooltip = `${node.scope.database ? `${node.scope.database}: ` : ''}${node.table.schema}.${node.table.name}`;
         item.description = node.origin ? shortcutDescription(node) : undefined;
         item.command = { command: 'dataStudio.openTable', title: 'Open Table', arguments: [node] };

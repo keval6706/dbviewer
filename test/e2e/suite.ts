@@ -325,6 +325,48 @@ function defineTests(): void {
       assert.ok(findTab(), 'orders tab is open');
     });
 
+    test('expands * and completes JOIN conditions from foreign keys', async () => {
+      const { editors } = await api();
+      const labelOf = (i: vscode.CompletionItem): string => (typeof i.label === 'string' ? i.label : i.label.label);
+      const textOf = (i: vscode.CompletionItem | undefined): string =>
+        i?.insertText instanceof vscode.SnippetString ? i.insertText.value : String(i?.insertText ?? '');
+      const complete = async (content: string, caret: string): Promise<vscode.CompletionItem[]> => {
+        const document = await vscode.workspace.openTextDocument({ language: 'sql', content });
+        await editors.set(document, connectionId);
+        const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+          'vscode.executeCompletionItemProvider',
+          document.uri,
+          document.positionAt(content.indexOf(caret) + caret.length),
+        );
+        return list.items;
+      };
+
+      const star = (await complete('select * from orders o', 'select *')).find((i) => labelOf(i) === 'Expand * into columns');
+      assert.equal(textOf(star), 'o.id, o.person_id');
+
+      const conditions = await complete('select * from orders o join people p on ', ' on ');
+      assert.ok(conditions.some((i) => labelOf(i) === 'p.id = o.person_id'), 'suggests the FK join condition');
+
+      const tables = await complete('select * from people p join ', 'join ');
+      const join = tables.find((i) => labelOf(i) === 'orders' && i.insertText instanceof vscode.SnippetString);
+      assert.equal(textOf(join), 'orders o ON o.person_id = p.id$0');
+
+      const columns = await complete('select p. from people p', 'p.');
+      assert.ok(columns.some((i) => labelOf(i) === 'name'), 'suggests columns of the aliased table');
+
+      const document = await vscode.workspace.openTextDocument({ language: 'sql', content: 'select p.* from people p' });
+      await editors.set(document, connectionId);
+      const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+        'vscode.executeCodeActionProvider',
+        document.uri,
+        new vscode.Range(0, 9, 0, 9),
+      );
+      const expand = actions.find((a) => a.title === 'Expand * into columns');
+      assert.ok(expand?.edit, 'offers the expand-star code action');
+      await vscode.workspace.applyEdit(expand.edit);
+      assert.equal(document.getText(), 'select p.id, p.name from people p');
+    });
+
     test('manages objects from the tree: duplicate, add/rename column, drop with typed confirmation', async () => {
       const api_ = await api();
       const commands = await vscode.commands.getCommands(true);
@@ -466,6 +508,39 @@ function defineTests(): void {
       await vscode.commands.executeCommand('dataStudio.clearRecentTables', top[1]);
       const after = await explorer.getChildren({ type: 'connection', config });
       assert.ok(!after.some((n) => n.type === 'shortcuts'), 'empty Favorites and Recent folders are hidden');
+    });
+
+    test('gives views their own contextValue and lists objects for Go to Table/Object', async () => {
+      const { explorer, manager } = await api();
+      const adapter = await manager.adapter(connectionId);
+      await adapter.query('CREATE VIEW IF NOT EXISTS people_names AS SELECT name FROM people', [], { maxRows: 1 });
+      await vscode.commands.executeCommand('dataStudio.refresh');
+
+      const scope = { connectionId };
+      const view = { type: 'table', scope, table: { schema: 'main', name: 'people_names' }, kind: 'view' } as const;
+      assert.equal(explorer.getTreeItem(view).contextValue, 'table.view');
+      assert.equal(explorer.getTreeItem({ ...view, kind: 'materializedView' }).contextValue, 'table.matview');
+      assert.equal(explorer.getTreeItem({ ...view, table: { schema: 'main', name: 'people' }, kind: 'table' }).contextValue, 'table');
+
+      const commands = await vscode.commands.getCommands(true);
+      assert.ok(commands.includes('dataStudio.goToObject'), 'Go to Table/Object is registered');
+      const items = await vscode.commands.executeCommand<{ label: string; description: string; kind: string; name: string; connectionId: string }[]>(
+        'dataStudio.listObjects',
+      );
+      const ours = items.filter((i) => i.connectionId === connectionId);
+      const people = ours.find((i) => i.name === 'people');
+      assert.ok(people, 'lists the people table');
+      assert.equal(people.label, '$(table) people');
+      assert.equal(people.description, 'table · E2E');
+      assert.equal(ours.find((i) => i.name === 'people_names')?.kind, 'view');
+
+      const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeWorkspaceSymbolProvider', 'people_nam');
+      const symbol = symbols.find((s) => s.name === 'people_names');
+      assert.ok(symbol, 'Cmd+T finds the view');
+      const definition = await vscode.workspace.openTextDocument(symbol.location.uri);
+      assert.match(definition.getText(), /CREATE VIEW/i);
+      await adapter.query('DROP VIEW people_names', [], { maxRows: 1 });
+      await vscode.commands.executeCommand('dataStudio.refresh');
     });
 
     test('drags SQL names of tree nodes, quoted only where needed', async () => {

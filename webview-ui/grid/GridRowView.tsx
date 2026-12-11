@@ -47,7 +47,7 @@ function JsonInline({ text }: { readonly text: string }) {
   );
 }
 
-/** Mouse handlers for selecting cells and rows; see useGridSelection. */
+/** Mouse handlers for selecting cells and rows, in view columns; see useGridSelection. */
 export interface RowSelectionHandlers {
   readonly cellDown: (event: MouseEvent<HTMLElement>, row: number, col: number) => void;
   readonly cellEnter: (row: number, col: number) => void;
@@ -61,10 +61,17 @@ export interface GridRowViewProps {
   readonly row: GridRow;
   readonly index: number;
   readonly template: string;
+  /** Data column index per view column: which cells show, in which order. */
+  readonly visible: readonly number[];
+  readonly pinnedCount: number;
+  /** Sticky left offset per pinned view column. */
+  readonly offsets: readonly number[];
   readonly rowNumber: number;
+  /** Selection and range in view columns. */
   readonly selection: GridSelection | null;
   readonly range: CellRange | null;
   readonly handlers: RowSelectionHandlers;
+  /** The callbacks below, links and kinds use data column indexes. */
   readonly renderEditor?: (rowIndex: number, colIndex: number) => ReactNode | null;
   readonly onCellActivate?: (rowIndex: number, colIndex: number) => void;
   readonly onRowActivate?: (rowIndex: number) => void;
@@ -114,7 +121,9 @@ export function GridRowView(props: GridRowViewProps) {
       >
         {row.state === 'inserted' ? '+' : props.rowNumber}
       </div>
-      {row.cells.map((value, col) => {
+      {props.visible.map((col, view) => {
+        const value = row.cells[col] ?? null;
+        const pinned = view < props.pinnedCount;
         const editor = props.renderEditor?.(index, col);
         const isDefault = row.defaults?.has(col) ?? false;
         const isNull = value === null && !isDefault;
@@ -122,8 +131,8 @@ export function GridRowView(props: GridRowViewProps) {
         const json = !isDefault && !editor && isJsonText(value);
         const kind = isDefault || isNull ? undefined : props.kinds?.[col];
         const link = !editor && !isDefault && value !== null && row.state !== 'inserted' ? props.links?.get(col) : undefined;
-        const selected = rowInRange && range !== null && col >= range.left && col <= range.right;
-        const isActive = active?.row === index && active.col === col;
+        const selected = rowInRange && range !== null && view >= range.left && view <= range.right;
+        const isActive = active?.row === index && active.col === view;
         const className = [
           'cell',
           value === null || isDefault ? 'null' : '',
@@ -134,6 +143,8 @@ export function GridRowView(props: GridRowViewProps) {
           link ? 'link' : '',
           selected ? 'sel' : '',
           isActive ? 'active' : '',
+          pinned ? 'pinned' : '',
+          pinned && view === props.pinnedCount - 1 ? 'pinned-last' : '',
         ].filter(Boolean).join(' ');
         return (
           <div
@@ -141,10 +152,11 @@ export function GridRowView(props: GridRowViewProps) {
             role="gridcell"
             aria-selected={selected}
             className={className}
+            style={pinned ? { left: props.offsets[view] } : undefined}
             title={editor ? undefined : isDefault ? 'DEFAULT (the column default)' : isNull ? 'NULL (no value)' : text}
-            onMouseDown={(e) => handlers.cellDown(e, index, col)}
-            onMouseEnter={() => handlers.cellEnter(index, col)}
-            onContextMenu={() => handlers.ensureCell(index, col)}
+            onMouseDown={(e) => handlers.cellDown(e, index, view)}
+            onMouseEnter={() => handlers.cellEnter(index, view)}
+            onContextMenu={() => handlers.ensureCell(index, view)}
             onDoubleClick={() => props.onCellActivate?.(index, col)}
           >
             {editor ??

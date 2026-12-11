@@ -5,13 +5,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ErdModel, ErdWebviewMessage } from '../../../src/shared/erdProtocol';
 import { postMessage } from '../../vscode';
 import { ErdToolbar } from './ErdToolbar';
-import { edgeSides, handleId, matchTables, tableLabel, visibleTableIds, type ViewFilter } from './graph';
+import { runExport, type ErdExportKind } from './exportActions';
+import { edgeSides, handleId, matchTables, relationColumns, relationLabel, tableLabel, visibleTableIds, type ViewFilter } from './graph';
 import { estimateTableSize, layoutDiagram, type Size } from './layout';
-import { buildSvg, type SvgColors } from './svgExport';
+import type { SvgColors } from './svgExport';
 import { TableNode, type TableFlowNode } from './TableNode';
 
 const nodeTypes: NodeTypes = { table: TableNode };
 const NO_FILTER: ViewFilter = { schemas: [], focus: null };
+const NONE: readonly string[] = [];
 
 function openTable(id: string): void {
   postMessage<ErdWebviewMessage>({ type: 'openTable', tableId: id });
@@ -38,7 +40,7 @@ function initialNodes(model: ErdModel): TableFlowNode[] {
     id: table.id,
     type: 'table',
     position: { x: 0, y: 0 },
-    data: { table, label: tableLabel(model, table), matched: false, onOpen: openTable },
+    data: { table, label: tableLabel(model, table), matched: false, highlighted: NONE, onOpen: openTable },
   }));
   return arrange(nodes, new Set(nodes.map((n) => n.id)), model);
 }
@@ -61,7 +63,7 @@ function themeColors(): SvgColors {
 }
 
 /** Edges follow node positions, so they always leave from the side facing the other table. */
-function useEdges(model: ErdModel, nodes: readonly TableFlowNode[], visible: ReadonlySet<string>): Edge[] {
+function useEdges(model: ErdModel, nodes: readonly TableFlowNode[], visible: ReadonlySet<string>, hovered: string | null): Edge[] {
   return useMemo(() => {
     const byId = new Map(nodes.map((n) => [n.id, n]));
     // A selected table that the filter hides should not dim the edges that are shown.
@@ -72,7 +74,8 @@ function useEdges(model: ErdModel, nodes: readonly TableFlowNode[], visible: Rea
       if (!source || !target) return [];
       const centre = (n: TableFlowNode) => n.position.x + sizeOf(n).width / 2;
       const sides = edgeSides(centre(source), centre(target));
-      const touches = selected !== undefined && (r.sourceTable === selected || r.targetTable === selected);
+      const touches = r.id === hovered || (selected !== undefined && (r.sourceTable === selected || r.targetTable === selected));
+      const label = relationLabel(r);
       return [
         {
           id: r.id,
@@ -83,12 +86,14 @@ function useEdges(model: ErdModel, nodes: readonly TableFlowNode[], visible: Rea
           markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
           hidden: !visible.has(r.sourceTable) || !visible.has(r.targetTable),
           className: touches ? 'erd-edge-active' : selected ? 'erd-edge-dim' : undefined,
+          // Composite keys are one edge, labelled with every column pair.
+          ...(label ? { label, labelShowBg: true, labelBgPadding: [4, 2] as [number, number], labelBgBorderRadius: 3 } : {}),
           ariaLabel: `${r.name}: ${r.sourceColumns.join(', ')} → ${r.targetColumns.join(', ')}`,
           focusable: false,
         },
       ];
     });
-  }, [model, nodes, visible]);
+  }, [model, nodes, visible, hovered]);
 }
 
 export interface ErdDiagramProps {
@@ -103,7 +108,8 @@ export function ErdDiagram({ model, onReload }: ErdDiagramProps) {
   const [search, setSearch] = useState('');
   const visible = useMemo(() => visibleTableIds(model, filter), [model, filter]);
   const matches = useMemo(() => matchTables(model, search), [model, search]);
-  const edges = useEdges(model, nodes, visible);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const edges = useEdges(model, nodes, visible, hovered);
 
   const fit = useCallback(
     (ids?: ReadonlySet<string>) => {
@@ -130,6 +136,18 @@ export function ErdDiagram({ model, onReload }: ErdDiagramProps) {
     setNodes((current) => current.map((n) => (n.data.matched === matches.has(n.id) ? n : { ...n, data: { ...n.data, matched: matches.has(n.id) } })));
   }, [matches, setNodes]);
 
+  // Hovering a foreign key highlights all its columns on both tables.
+  useEffect(() => {
+    const columns = relationColumns(model, new Set(hovered ? [hovered] : []));
+    setNodes((current) =>
+      current.map((n) => {
+        const next = columns.get(n.id);
+        const highlighted = next ? [...next] : NONE;
+        return n.data.highlighted.length === 0 && highlighted.length === 0 ? n : { ...n, data: { ...n.data, highlighted } };
+      }),
+    );
+  }, [hovered, model, setNodes]);
+
   const applyFilter = (next: ViewFilter) => {
     const ids = visibleTableIds(model, next);
     setFilter(next);
@@ -137,13 +155,11 @@ export function ErdDiagram({ model, onReload }: ErdDiagramProps) {
     fit(ids);
   };
 
-  const exportSvg = () => {
+  const exportDiagram = (kind: ErdExportKind) => {
     const tables = nodes
       .filter((n) => visible.has(n.id))
       .map((n) => ({ id: n.id, label: n.data.label, columns: n.data.table.columns, x: n.position.x, y: n.position.y, ...sizeOf(n) }));
-    const relations = model.relations.filter((r) => visible.has(r.sourceTable) && visible.has(r.targetTable));
-    const svg = buildSvg(tables, relations, themeColors());
-    postMessage<ErdWebviewMessage>({ type: 'exportSvg', svg, fileName: model.title.replace(/^ER: /, '') });
+    void runExport(kind, { model, tables, visible, colors: themeColors() });
   };
 
   return (
@@ -162,7 +178,7 @@ export function ErdDiagram({ model, onReload }: ErdDiagramProps) {
           fit(visible);
         }}
         onFit={() => fit(visible)}
-        onExport={exportSvg}
+        onExport={exportDiagram}
         onReload={onReload}
       />
       <ReactFlow<TableFlowNode, Edge>
@@ -171,6 +187,8 @@ export function ErdDiagram({ model, onReload }: ErdDiagramProps) {
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onNodeDoubleClick={(_, node) => openTable(node.id)}
+        onEdgeMouseEnter={(_, edge) => setHovered(edge.id)}
+        onEdgeMouseLeave={() => setHovered(null)}
         nodesConnectable={false}
         edgesFocusable={false}
         zoomOnDoubleClick={false}

@@ -9,6 +9,8 @@ export interface TableNodeData extends Record<string, unknown> {
   readonly table: ErdTable;
   readonly label: string;
   readonly matched: boolean;
+  /** Columns of the foreign key under the pointer, on either end. */
+  readonly highlighted: readonly string[];
   readonly onOpen: (id: string) => void;
 }
 
@@ -34,7 +36,7 @@ function ColumnHandles({ column }: { readonly column: string }) {
 }
 
 function TableNodeView({ data, selected }: NodeProps<TableFlowNode>) {
-  const { table, label, matched, onOpen } = data;
+  const { table, label, matched, highlighted, onOpen } = data;
   const classes = ['erd-table', matched ? 'erd-match' : '', selected ? 'erd-selected' : ''].filter(Boolean).join(' ');
   return (
     <div className={classes} title={`${table.schema}.${table.name}`}>
@@ -56,7 +58,7 @@ function TableNodeView({ data, selected }: NodeProps<TableFlowNode>) {
         </Tooltip>
       </div>
       {table.columns.map((column) => (
-        <div className="erd-column" key={column.name}>
+        <div className={highlighted.includes(column.name) ? 'erd-column erd-column-active' : 'erd-column'} key={column.name}>
           <ColumnHandles column={column.name} />
           <span className="erd-column-icon">
             {column.primaryKey ? <IconKey size={12} className="erd-pk" /> : column.foreignKey ? <IconLink size={12} className="erd-fk" /> : null}

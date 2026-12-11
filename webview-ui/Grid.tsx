@@ -1,24 +1,27 @@
 import { Menu } from '@mantine/core';
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
 import type { Dialect } from '../src/shared/types';
 import { isTypingTarget } from './features/inspector/keys';
 import { copyWithNotice } from './grid/clipboard';
+import { columnScrollLeft, toDataRange } from './grid/columnGeometry';
+import type { ColumnLayout } from './grid/columnLayout';
+import { columnMenuItems } from './grid/columnMenu';
 import { COPY_FORMATS, formatCopy, toColumnNames, toTsv, type CopyFormat, type CopyTable } from './grid/copyFormats';
 import { GridContextMenuDropdown, type GridMenuContext, type GridMenuItem } from './grid/GridContextMenu';
 import { GridHeader } from './grid/GridHeader';
 import { formatCell, GridRowView, nullText, ROW_HEIGHT, type GridRow } from './grid/GridRowView';
-import { gridKey } from './grid/gridKeys';
-import { cellCount, extractBlock, selectAll, selectedColumns, type CellBlock, type CellRange } from './grid/selection';
+import { columnMoveKey, gridKey } from './grid/gridKeys';
+import { cellCount, extractBlock, selectAll, selectedColumns, type CellBlock, type CellRange, type GridSelection } from './grid/selection';
+import { useGridColumns } from './grid/useGridColumns';
 import { useGridSelection } from './grid/useGridSelection';
-import { columnValueKinds, SAMPLE_ROWS, shortTypeName } from './grid/valueKinds';
+import { columnValueKinds, SAMPLE_ROWS } from './grid/valueKinds';
 
 export { formatCell, ROW_HEIGHT, type GridRow };
 export type { GridMenuContext, GridMenuItem } from './grid/GridContextMenu';
 export type { CellRange } from './grid/selection';
+export type { ColumnLayout } from './grid/columnLayout';
 
 const OVERSCAN = 12;
-const MIN_COL = 60;
-const MAX_INITIAL_COL = 320;
 const ROWNUM_WIDTH = 56;
 
 export interface GridProps {
@@ -59,21 +62,16 @@ export interface GridProps {
    * `range` is the selected rectangle at the time of the key press.
    */
   readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>, range: CellRange | null) => void;
+  /**
+   * Hidden, pinned and reordered columns and manual widths. Controlled when given (e.g. remembered
+   * per table); otherwise the grid keeps its own layout until it is unmounted.
+   */
+  readonly columnLayout?: ColumnLayout;
+  readonly onColumnLayoutChange?: (layout: ColumnLayout) => void;
 }
 
-function initialWidths(columns: readonly string[], rows: readonly GridRow[], types?: readonly (string | undefined)[]): number[] {
-  const sample = rows.slice(0, 50);
-  return columns.map((name, i) => {
-    const type = types?.[i];
-    // The header type label is smaller than the name, so it counts for a bit less.
-    const header = name.length + (type ? Math.ceil(shortTypeName(type).length * 0.85) + 2 : 0);
-    const longest = sample.reduce((max, r) => Math.max(max, formatCell(r.cells[i] ?? null).length), header);
-    return Math.min(MAX_INITIAL_COL, Math.max(MIN_COL, longest * 7.5 + 24));
-  });
-}
-
-/** Scrolls the grid so the cell at (row, col) is visible below the sticky header and right of the row numbers. */
-function scrollCellIntoView(el: HTMLDivElement, row: number, col: number | null, widths: readonly number[]): void {
+/** Scrolls the grid so the cell at (row, view column) is visible below the header and right of the pinned columns. */
+function scrollCellIntoView(el: HTMLDivElement, row: number, col: number | null, widths: readonly number[], pinnedCount: number): void {
   const top = row * ROW_HEIGHT + ROW_HEIGHT;
   if (top < el.scrollTop + ROW_HEIGHT) {
     el.scrollTop = top - ROW_HEIGHT;
@@ -81,13 +79,8 @@ function scrollCellIntoView(el: HTMLDivElement, row: number, col: number | null,
     el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
   }
   if (col === null) return;
-  const left = ROWNUM_WIDTH + widths.slice(0, col).reduce((a, b) => a + b, 0);
-  const right = left + (widths[col] ?? 0);
-  if (left < el.scrollLeft + ROWNUM_WIDTH) {
-    el.scrollLeft = left - ROWNUM_WIDTH;
-  } else if (right > el.scrollLeft + el.clientWidth) {
-    el.scrollLeft = Math.min(left - ROWNUM_WIDTH, right - el.clientWidth);
-  }
+  const view = { scrollLeft: el.scrollLeft, clientWidth: el.clientWidth, rowNumberWidth: ROWNUM_WIDTH };
+  el.scrollLeft = columnScrollLeft(view, widths, col, pinnedCount);
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
@@ -101,21 +94,32 @@ export function Grid(props: GridProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(600);
-  const [widths, setWidths] = useState<number[] | null>(null);
-  const colWidths = useMemo(
-    () => (widths && widths.length === columns.length ? widths : initialWidths(columns, rows, props.columnTypes)),
-    [widths, columns, rows, props.columnTypes],
-  );
-  const bounds = useMemo(() => ({ rows: rows.length, cols: columns.length }), [rows.length, columns.length]);
+  /** Columns (view indexes) a header right-click opened the menu on; null for other right-clicks. */
+  const [headerTargets, setHeaderTargets] = useState<readonly number[] | null>(null);
+  // The column hook moves the selection along with its columns; the selection hook needs the column count.
+  const setSelectionRef = useRef<Dispatch<SetStateAction<GridSelection | null>> | null>(null);
+  const cols = useGridColumns({
+    columns,
+    types: props.columnTypes,
+    rows,
+    layout: props.columnLayout,
+    onLayoutChange: props.onColumnLayoutChange,
+    setSelection: (update) => setSelectionRef.current?.(update),
+    rowNumberWidth: ROWNUM_WIDTH,
+  });
+  const { visible } = cols;
+  const bounds = useMemo(() => ({ rows: rows.length, cols: visible.length }), [rows.length, visible.length]);
   const kinds = useMemo(() => columnValueKinds(props.columnTypes, rows.slice(0, SAMPLE_ROWS).map((r) => r.cells)), [props.columnTypes, rows]);
   const nullLabel = useMemo(nullText, []);
-  const sel = useGridSelection({
-    bounds,
-    selectedRow: props.selectedRow,
-    onSelectRow: props.onSelectRow,
-    onSelectionChange: props.onSelectionChange,
-  });
+  const sel = useGridSelection({ bounds, selectedRow: props.selectedRow, onSelectRow: props.onSelectRow });
+  setSelectionRef.current = sel.setSelection;
   const { selection, range } = sel;
+  /** The selection in data columns: what the consumer, copying and the menu work with. */
+  const dataRange = useMemo(() => (range ? toDataRange(range, visible) : null), [range, visible]);
+
+  useEffect(() => {
+    props.onSelectionChange?.(dataRange);
+  }, [dataRange]);
 
   // When a new row is appended (for example "+ Row"), bring it into view.
   const previousCount = useRef(rows.length);
@@ -131,7 +135,7 @@ export function Grid(props: GridProps) {
   useEffect(() => {
     const el = scroller.current;
     const row = props.selectedRow;
-    if (el && row !== null && row !== undefined) scrollCellIntoView(el, row, null, colWidths);
+    if (el && row !== null && row !== undefined) scrollCellIntoView(el, row, null, cols.widths, cols.pinnedCount);
   }, [props.selectedRow]);
 
   const onScroll = useCallback(() => {
@@ -144,41 +148,46 @@ export function Grid(props: GridProps) {
 
   const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   const last = Math.min(rows.length, Math.ceil((scrollTop + viewport) / ROW_HEIGHT) + OVERSCAN);
-  const template = `${ROWNUM_WIDTH}px ${colWidths.map((w) => `${w}px`).join(' ')}`;
-
-  const startResize = (index: number, startX: number) => {
-    const startWidth = colWidths[index];
-    const move = (e: MouseEvent) => {
-      const next = [...colWidths];
-      next[index] = Math.max(MIN_COL, startWidth + e.clientX - startX);
-      setWidths(next);
-    };
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  };
 
   const block = (r: CellRange): CellBlock => extractBlock(r, columns, (row, col) => rows[row]?.cells[col] ?? null);
 
   const copy = (format: CopyFormat) => {
-    if (!range) return;
+    if (!dataRange) return;
     const label = COPY_FORMATS.find((f) => f.format === format)?.label ?? format;
-    const what = format === 'tsv' ? plural(cellCount(range), 'cell') : `${plural(cellCount(range), 'cell')} as ${label}`;
-    void copyWithNotice(formatCopy(format, block(range), { dialect: props.dialect, table: props.table }), what);
+    const count = plural(cellCount(dataRange), 'cell');
+    void copyWithNotice(formatCopy(format, block(dataRange), { dialect: props.dialect, table: props.table }), format === 'tsv' ? count : `${count} as ${label}`);
   };
 
   const copyColumnNames = () => {
-    if (!range) return;
-    const names = selectedColumns(range).map((c) => columns[c] ?? '');
+    if (!dataRange) return;
+    const names = selectedColumns(dataRange).map((c) => columns[c] ?? '');
     void copyWithNotice(toColumnNames({ columns: names, rows: [] }, false), plural(names.length, 'column name'));
   };
 
+  // After a keyboard move, the moved column (and the selection with it) is brought into view.
+  const revealAfterMove = useRef(false);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!revealAfterMove.current || !el || !selection) return;
+    revealAfterMove.current = false;
+    scrollCellIntoView(el, selection.anchor.row, selection.anchor.col, cols.widths, cols.pinnedCount);
+  }, [selection]);
+
+  /** Alt+Shift+Left/Right: moves the column of the active cell; the selection moves with it. */
+  const moveKey = (event: KeyboardEvent<HTMLDivElement>): boolean => {
+    const delta = columnMoveKey(event);
+    if (delta === null || !selection) return false;
+    event.preventDefault();
+    // Keep VS Code from handling the key too (the webview forwards unhandled keys to the workbench).
+    event.stopPropagation();
+    revealAfterMove.current = cols.canMoveBy(selection.anchor.col, delta);
+    cols.moveBy(selection.anchor.col, delta);
+    return true;
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    props.onKeyDown?.(event, range);
-    if (event.defaultPrevented || event.target !== event.currentTarget) return;
+    props.onKeyDown?.(event, dataRange);
+    if (event.defaultPrevented || event.target !== event.currentTarget || moveKey(event)) return;
     const pageRows = Math.max(1, Math.floor((scroller.current?.clientHeight ?? viewport) / ROW_HEIGHT) - 2);
     const result = gridKey(event, selection, bounds, pageRows);
     if (!result) return;
@@ -190,19 +199,23 @@ export function Grid(props: GridProps) {
       // Keyboard moves keep the moving corner in view; mouse selections never scroll.
       const focus = result.selection?.focus;
       const selectAllKey = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a';
-      if (focus && scroller.current && !selectAllKey) scrollCellIntoView(scroller.current, focus.row, focus.col, colWidths);
+      if (focus && scroller.current && !selectAllKey) scrollCellIntoView(scroller.current, focus.row, focus.col, cols.widths, cols.pinnedCount);
     }
   };
 
   // Edit > Copy from the VS Code menu fires a copy event rather than a key press.
   const onCopy = (event: ClipboardEvent<HTMLDivElement>) => {
-    if (!range || isTypingTarget(event.target) || !event.clipboardData) return;
+    if (!dataRange || isTypingTarget(event.target) || !event.clipboardData) return;
     event.preventDefault();
-    event.clipboardData.setData('text/plain', toTsv(block(range), false));
+    event.clipboardData.setData('text/plain', toTsv(block(dataRange), false));
   };
 
   const menuContext: GridMenuContext | null =
-    selection && range ? { range, active: selection.anchor, columns: selectedColumns(range).map((c) => columns[c] ?? '') } : null;
+    selection && dataRange
+      ? { range: dataRange, active: { row: selection.anchor.row, col: visible[selection.anchor.col] ?? 0 }, columns: selectedColumns(dataRange).map((c) => columns[c] ?? '') }
+      : null;
+  const wholeColumns = range !== null && range.top === 0 && range.bottom === rows.length - 1 && rows.length > 0;
+  const columnTargets = headerTargets ?? (wholeColumns && range ? selectedColumns(range) : []);
 
   const focusGrid = () => scroller.current?.focus({ preventScroll: true });
 
@@ -215,16 +228,21 @@ export function Grid(props: GridProps) {
           onScroll={onScroll}
           role="grid"
           aria-rowcount={rows.length}
+          aria-colcount={visible.length}
           aria-multiselectable
           tabIndex={0}
           onKeyDown={onKeyDown}
           onCopy={onCopy}
+          onContextMenuCapture={() => setHeaderTargets(null)}
           style={{ outline: 'none' }}
         >
           <GridHeader
             columns={columns}
             types={props.columnTypes}
-            template={template}
+            visible={visible}
+            pinnedCount={cols.pinnedCount}
+            offsets={cols.offsets}
+            template={cols.template}
             sort={props.sort}
             onSort={props.onSort}
             range={range}
@@ -236,8 +254,14 @@ export function Grid(props: GridProps) {
               sel.selectColumn(col, extend);
               focusGrid();
             }}
-            onColumnContextMenu={sel.ensureColumn}
-            onResizeStart={startResize}
+            onColumnContextMenu={(col) => {
+              const keep = wholeColumns && range !== null && col >= range.left && col <= range.right;
+              setHeaderTargets(keep && range ? selectedColumns(range) : [col]);
+              sel.ensureColumn(col);
+            }}
+            onResizeStart={cols.startResize}
+            onAutofit={cols.autofit}
+            onMove={cols.moveTo}
           />
           <div style={{ height: rows.length * ROW_HEIGHT, position: 'relative' }}>
             {rows.slice(first, last).map((row, offset) => {
@@ -247,7 +271,10 @@ export function Grid(props: GridProps) {
                   key={row.key}
                   row={row}
                   index={index}
-                  template={template}
+                  template={cols.template}
+                  visible={visible}
+                  pinnedCount={cols.pinnedCount}
+                  offsets={cols.offsets}
                   rowNumber={(props.rowNumberOffset ?? 0) + index + 1}
                   selection={selection}
                   range={range}
@@ -270,9 +297,9 @@ export function Grid(props: GridProps) {
         context={menuContext}
         onCopy={copy}
         onCopyColumnNames={copyColumnNames}
+        columnItems={columnMenuItems(cols, columnTargets)}
         extraItems={menuContext ? props.contextMenuItems?.(menuContext) : undefined}
       />
     </Menu>
   );
 }
-

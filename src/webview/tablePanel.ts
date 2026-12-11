@@ -4,6 +4,7 @@ import { isBinaryType, isComparableType } from '../adapters/values';
 import type { ConnectionManager } from '../connections/manager';
 import { exportResult } from '../export/exporter';
 import { RelationshipService } from '../features/relationships/service';
+import { isEmptyLayout, sanitizeColumnLayout, withColumnLayout, type ColumnLayout } from '../shared/columnLayout';
 import {
   EMPTY_TABLE_QUERY,
   type ColumnFilter,
@@ -36,6 +37,7 @@ export interface TableTarget {
 
 const SAVED_FILTERS_KEY = 'dataStudio.savedFilters.v1';
 const MAX_SAVED_FILTERS = 50;
+const COLUMN_LAYOUTS_KEY = 'dataStudio.columnLayouts.v1';
 
 const READ_ONLY_KINDS: Readonly<Record<Exclude<TableKind, 'table'>, string>> = {
   view: 'Views are read-only.',
@@ -165,6 +167,8 @@ export class TablePanel {
         return this.saveFilter(message.name, message.query);
       case 'deleteFilter':
         return this.deleteFilter(message.name);
+      case 'saveColumnLayout':
+        return this.saveColumnLayout(message.layout);
       case 'followForeignKey':
         return this.followForeignKey(message.name, message.values);
       case 'loadReferencedBy':
@@ -259,6 +263,7 @@ export class TablePanel {
         readOnlyReason: reason,
         query,
         savedFilters: this.savedFilters(),
+        columnLayout: this.columnLayout(columns),
         foreignKeys: this.foreignKeys,
         connectionName: config.name,
         environment: config.environment,
@@ -311,6 +316,30 @@ export class TablePanel {
   private async storeSavedFilters(list: readonly SavedFilter[]): Promise<void> {
     await this.state.update(SAVED_FILTERS_KEY, { ...this.allSavedFilters(), [tableKey(this.target)]: list });
     this.post({ type: 'savedFilters', filters: list });
+  }
+
+  private allColumnLayouts(): Record<string, unknown> {
+    const stored = this.state.get<unknown>(COLUMN_LAYOUTS_KEY, {});
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+  }
+
+  /** The remembered layout, fitted to the table's current columns (dropped columns are forgotten). */
+  private columnLayout(columns: readonly ColumnInfo[]): ColumnLayout | undefined {
+    const stored = this.allColumnLayouts()[tableKey(this.target)];
+    if (stored === undefined) return undefined;
+    const layout = sanitizeColumnLayout(stored, columns.map((c) => c.name));
+    return isEmptyLayout(layout) ? undefined : layout;
+  }
+
+  private async saveColumnLayout(raw: unknown): Promise<void> {
+    const key = tableKey(this.target);
+    // Before the first load the columns are unknown: keep the keys, they are checked again when read.
+    const layout = sanitizeColumnLayout(raw, this.columns.length ? this.columns.map((c) => c.name) : undefined);
+    try {
+      await this.state.update(COLUMN_LAYOUTS_KEY, withColumnLayout(this.allColumnLayouts(), key, layout));
+    } catch (error) {
+      log.warn(`Could not remember the column layout of ${this.target.table.name}: ${errorMessage(error)}`);
+    }
   }
 
   /** Opens the referenced table filtered to the row this foreign key points at. */

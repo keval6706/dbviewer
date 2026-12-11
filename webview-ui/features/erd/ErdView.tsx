@@ -19,6 +19,8 @@ function reload(): void {
 function notifyExport(message: Extract<ErdHostMessage, { type: 'erdExported' }>): void {
   if (message.error) {
     notifications.show({ color: 'red', message: message.error, autoClose: 8000 });
+  } else if (message.copied) {
+    notifications.show({ color: 'teal', message: `Copied the diagram as ${message.copied}`, autoClose: 4000 });
   } else if (message.path) {
     notifications.show({ color: 'teal', message: `Saved ${message.path}`, autoClose: 4000 });
   }

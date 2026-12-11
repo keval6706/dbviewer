@@ -7,6 +7,8 @@ export interface LoadedTable {
   readonly info: TableInfo;
   readonly columns: readonly ColumnInfo[];
   readonly foreignKeys: readonly ForeignKeyInfo[];
+  /** Column sets of unique indexes and constraints; the primary key is added from the columns. */
+  readonly uniqueKeys?: readonly (readonly string[])[];
 }
 
 export interface ModelInput {
@@ -29,6 +31,19 @@ export function capTables<T>(tables: readonly T[], max: number): { readonly kept
   return { kept: tables.slice(0, limit), dropped: Math.max(0, tables.length - limit) };
 }
 
+/** The primary key and every unique column set, without duplicates. */
+function uniqueKeysOf(table: LoadedTable): (readonly string[])[] {
+  const primary = table.columns.filter((c) => c.isPrimaryKey).map((c) => c.name);
+  const keys = [...(primary.length ? [primary] : []), ...(table.uniqueKeys ?? []).filter((k) => k.length > 0)];
+  const seen = new Set<string>();
+  return keys.filter((key) => {
+    const id = JSON.stringify([...key].sort());
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  }).map((key) => [...key]);
+}
+
 function toErdTable(table: LoadedTable): ErdTable {
   const fkColumns = new Set(table.foreignKeys.flatMap((fk) => fk.columns));
   return {
@@ -43,6 +58,7 @@ function toErdTable(table: LoadedTable): ErdTable {
       primaryKey: c.isPrimaryKey,
       foreignKey: fkColumns.has(c.name),
     })),
+    uniqueKeys: uniqueKeysOf(table),
   };
 }
 

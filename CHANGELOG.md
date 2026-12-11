@@ -14,6 +14,18 @@ All notable changes to Data Studio are listed here. The format follows
   editor until the next edit or run) and schema/table/column/constraint for PostgreSQL; errno and SQLSTATE for MySQL.
 - **Pinned and named result tabs**: pin a tab to keep it across runs, rename by double-click or with a
   `-- title: …` / `-- name: …` comment above the statement, and Close / Close Others / Close All; at most 20 tabs.
+- **Grid columns**: hide, pin (freeze), reorder (drag a header, *Move left/right*, `Alt+Shift+Left/Right`), autofit and
+  resize columns from the header's right-click menu; a **Columns** picker in the table editor (searchable, with types,
+  *Show all* and *Reset*) and an "N hidden" indicator. Remembered per table (connection, database, schema, table); new
+  columns appear at the end and dropped ones are forgotten. Query results keep the layout for the session. Copy As,
+  filters and row actions use the visible columns as selected.
+- **Expand `*` into columns** from the completion list or the lightbulb on a select-list `*` / `t.*`, qualified by
+  alias when needed and quoted only where needed.
+- **Foreign-key joins in autocomplete**: after `JOIN`, related tables are suggested as `table alias ON …`; after
+  `JOIN table alias ON`, join conditions from foreign keys in both directions (multi-column keys joined with `AND`).
+- Autocomplete understands the statement better: aliases with or without `AS`, quoted and schema-qualified names,
+  CTE names, subqueries scoped to their own tables, and nothing suggested inside strings or comments.
+- Extension icon for the Marketplace and Extensions view, and a matching Data Studio icon in the activity bar.
 - **Favorite tables**: *Add to Favorites* / *Remove from Favorites* on tables and views; favorites show in a Favorites
   folder first under their connection and open like the table.
 - **Recent tables**: the last 10 tables opened per connection in a collapsed Recent folder, with *Clear Recent Tables*
@@ -42,6 +54,14 @@ All notable changes to Data Studio are listed here. The format follows
   unsaved changes reviewed before saving.
 - Typed grid display: numbers right-aligned, numbers, booleans and dates in theme colors, data types in the column
   headers, and SQL NULL as a dim badge distinct from the text `'NULL'` (`dataStudio.grid.nullText` setting).
+- **Go to Table/Object…** (`Cmd/Ctrl+Alt+P`): one fuzzy picker over the tables, views, materialized views, functions and
+  sequences of every open connection; saved connections that are not open can be connected from the list. Catalogs are
+  read once per connection and cached until the tree is refreshed or an object changes. Tables open like a tree click
+  (and join Recent); functions and sequences open their CREATE statement.
+- **Workspace Symbols** (`Cmd/Ctrl+T`) find tables, views, functions and sequences of open connections and show their
+  definition.
+- **ER diagram exports**: PNG (2×), Mermaid `erDiagram` and PlantUML (IE notation) files, and **Copy as Mermaid**. The
+  text exports mark primary and foreign keys and derive cardinality from nullability and unique keys.
 
 - **Run MySQL routines**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT` with `BEGIN … END` bodies (nested blocks, `IF`,
   `LOOP`, `WHILE`, `REPEAT`, `CASE`, labels) run as one statement, and `DELIMITER $$` / `DELIMITER //` lines switch the
@@ -56,12 +76,17 @@ All notable changes to Data Studio are listed here. The format follows
 - Development uses pnpm instead of npm.
 - **Copy Name** copies the qualified SQL name (for example `public."Order Items"`), quoted for the connection's
   database, instead of the plain `schema.table` text.
+- ER diagrams draw a composite foreign key as one edge labelled with all its column pairs; hovering an edge highlights
+  every column involved on both tables.
 
 ### Fixed
 
+- Table-only actions (Duplicate Table, Empty Table, Add Column, Create Index…, Import Data) no longer appear on views,
+  materialized views and foreign tables, and **Refresh Materialized View** appears only on materialized views.
 - MySQL: a `?` inside a string literal or comment of a statement with parameters is no longer taken as a placeholder.
 - MySQL: `CALL` of a procedure that returns rows showed no rows.
 - MySQL "Edit Definition" scripts for procedures with a `BEGIN … END` body now run in Data Studio.
+- Saved queries, history, favorites and other stored lists could briefly look unchanged right after a change on Linux (VS Code can return an older stored value just after a write).
 - A MySQL query sent just as the server closed the connection (for example after `KILL`) could wait forever instead of failing.
 - A connection saved or removed a moment earlier could look missing or still present on Linux.
 

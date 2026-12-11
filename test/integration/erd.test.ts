@@ -29,6 +29,8 @@ describe('ER model on PostgreSQL', () => {
       'CREATE TABLE ds_erd_a.customers (id integer PRIMARY KEY, name text)',
       'CREATE TABLE ds_erd_a.orders (id integer PRIMARY KEY, customer_id integer REFERENCES ds_erd_a.customers(id), parent_id integer REFERENCES ds_erd_a.orders(id))',
       'CREATE TABLE ds_erd_b.invoices (id integer, order_id integer NOT NULL REFERENCES ds_erd_a.orders(id))',
+      'CREATE TABLE ds_erd_b.lines (order_id integer, line_no integer, PRIMARY KEY (order_id, line_no))',
+      'CREATE TABLE ds_erd_b.line_notes (order_id integer NOT NULL, line_no integer NOT NULL, UNIQUE (order_id, line_no), FOREIGN KEY (order_id, line_no) REFERENCES ds_erd_b.lines (order_id, line_no))',
       'CREATE VIEW ds_erd_a.v AS SELECT 1 AS one',
     ]) {
       await pg.query(sql, [], opts);
@@ -60,12 +62,22 @@ describe('ER model on PostgreSQL', () => {
     );
   });
 
+  it('reads composite foreign keys as one relation, with unique keys for cardinality', async () => {
+    const model = await loadErdModel(pg, 'ER', ['ds_erd_b'], 300, progress);
+    const composite = model.relations.filter((r) => r.sourceTable === erdTableId('ds_erd_b', 'line_notes'));
+    expect(composite).toHaveLength(1);
+    expect(composite[0]).toMatchObject({ sourceColumns: ['order_id', 'line_no'], targetColumns: ['order_id', 'line_no'] });
+    const notes = model.tables.find((t) => t.name === 'line_notes')!;
+    expect(notes.uniqueKeys.map((k) => [...k].sort())).toEqual([['line_no', 'order_id']]);
+    expect(model.tables.find((t) => t.name === 'lines')!.uniqueKeys.map((k) => [...k].sort())).toEqual([['line_no', 'order_id']]);
+  });
+
   it('links tables across schemas and caps the table count', async () => {
     const both = await loadErdModel(pg, 'ER', ['ds_erd_a', 'ds_erd_b'], 300, progress);
     expect(both.relations.some((r) => r.sourceTable === erdTableId('ds_erd_b', 'invoices'))).toBe(true);
     const capped = await loadErdModel(pg, 'ER', ['ds_erd_a', 'ds_erd_b'], 2, progress);
     expect(capped.tables).toHaveLength(2);
-    expect(capped.warnings[0]).toContain('first 2 of 3');
+    expect(capped.warnings[0]).toContain('first 2 of 5');
     expect(capped.relations.every((r) => capped.tables.some((t) => t.id === r.targetTable))).toBe(true);
   });
 

@@ -35,6 +35,8 @@ export function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri, ki
     `style-src ${webview.cspSource} 'nonce-${nonce}'`,
     `script-src 'nonce-${nonce}'`,
     `font-src ${webview.cspSource}`,
+    // The ER diagram draws its SVG export onto a canvas through a data: image to save it as PNG.
+    'img-src data:',
   ].join('; ');
   return `<!DOCTYPE html>
 <html lang="en">
