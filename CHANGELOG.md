@@ -12,6 +12,7 @@ All notable changes to Data Studio are listed here. The format follows
   `JOIN table alias ON`, join conditions from foreign keys in both directions (multi-column keys joined with `AND`).
 - Autocomplete understands the statement better: aliases with or without `AS`, quoted and schema-qualified names,
   CTE names, subqueries scoped to their own tables, and nothing suggested inside strings or comments.
+- Extension icon for the Marketplace and Extensions view, and a matching Data Studio icon in the activity bar.
 - **Favorite tables**: *Add to Favorites* / *Remove from Favorites* on tables and views; favorites show in a Favorites
   folder first under their connection and open like the table.
 - **Recent tables**: the last 10 tables opened per connection in a collapsed Recent folder, with *Clear Recent Tables*
