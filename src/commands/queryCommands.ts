@@ -75,23 +75,3 @@ export async function showDefinition(node: unknown): Promise<void> {
   const document = await vscode.workspace.openTextDocument({ language: 'sql', content: `${leaf.definition.trim()}\n` });
   await vscode.window.showTextDocument(document, { preview: true });
 }
-
-export async function copyName(node: unknown): Promise<void> {
-  const n = node as ExplorerNode | undefined;
-  const text =
-    n?.type === 'table'
-      ? `${n.table.schema}.${n.table.name}`
-      : n?.type === 'schema'
-        ? n.schema
-        : n?.type === 'database'
-          ? n.name
-          : n?.type === 'leaf'
-            ? n.label
-            : n?.type === 'connection'
-              ? n.config.name
-              : undefined;
-  if (text) {
-    await vscode.env.clipboard.writeText(text);
-    vscode.window.setStatusBarMessage(`Copied ${text}`, 2000);
-  }
-}

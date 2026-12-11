@@ -5,6 +5,21 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Favorite tables**: *Add to Favorites* / *Remove from Favorites* on tables and views; favorites show in a Favorites
+  folder first under their connection and open like the table.
+- **Recent tables**: the last 10 tables opened per connection in a collapsed Recent folder, with *Clear Recent Tables*
+  and the `dataStudio.explorer.showRecentTables` setting.
+- **Duplicate Connection**: copies a connection's settings, folder and saved secrets under a free "(copy)" name.
+- **Drag into the editor**: drag tables, views, columns, schemas and routines from the Connections view into a SQL
+  editor to insert their names, quoted only where needed.
+- **SQL snippets** for common statements (`sel`, `selc`, `ins`, `upd`, `del`, `joi`, `lj`, `cte`, `ct`, `ix`, `exp`,
+  `grp`, `case`, `txn`).
+
+### Changed
+- **Copy Name** copies the qualified SQL name (for example `public."Order Items"`), quoted for the connection's
+  database, instead of the plain `schema.table` text.
+
 ## [0.1.0] - 2026-12-11
 
 First public release: a free, open-source database client for VS Code.

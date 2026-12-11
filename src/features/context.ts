@@ -5,11 +5,12 @@ import type { EditorConnections } from '../query/editorConnections';
 import type { QueryHistory } from '../query/history';
 import type { QueryRunner } from '../query/runner';
 import type { TransactionManager } from '../query/transactions';
+import type { TableShortcuts } from './favorites/store';
 
 /**
  * Everything a feature module needs. Each feature exports
  * `register(ctx: FeatureContext): vscode.Disposable[]` from src/features/<name>/index.ts,
- * and lists its commands, menus and settings in contrib/<name>.json (merged into package.json).
+ * and lists its commands, menus and settings in package.json.
  */
 export interface FeatureContext {
   readonly context: vscode.ExtensionContext;
@@ -20,6 +21,8 @@ export interface FeatureContext {
   readonly runner: QueryRunner;
   readonly transactions: TransactionManager;
   readonly history: QueryHistory;
+  /** Favorite and recently opened tables shown in the Connections view. */
+  readonly shortcuts: TableShortcuts;
   /** Refreshes the Connections tree. */
   readonly refreshExplorer: () => void;
   /** Re-reads code lenses after an editor's connection changes. */

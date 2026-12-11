@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const root = join(__dirname, '..', '..');
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+  contributes: {
+    snippets: { language: string; path: string }[];
+    menus: Record<string, { command: string; when?: string }[]>;
+    configuration: { properties: Record<string, { default: unknown }> };
+  };
+};
+const itemMenus = pkg.contributes.menus['view/item/context'];
+const whenOf = (command: string): string[] => itemMenus.filter((m) => m.command === command).map((m) => m.when ?? '');
+
+describe('SQL snippets', () => {
+  const contribution = pkg.contributes.snippets.find((s) => s.language === 'sql');
+  const snippets = JSON.parse(readFileSync(join(root, contribution?.path ?? 'missing'), 'utf8')) as Record<string, { prefix: string; body: string[] }>;
+
+  it('are contributed for sql and packaged', () => {
+    expect(contribution).toBeDefined();
+    expect(readFileSync(join(root, '.vscodeignore'), 'utf8')).toMatch(/^!snippets\/\*\*$/m);
+  });
+
+  it('cover the documented prefixes, each with tab stops', () => {
+    const prefixes = Object.values(snippets).map((s) => s.prefix);
+    for (const prefix of ['sel', 'selc', 'ins', 'upd', 'del', 'joi', 'lj', 'cte', 'ct', 'ix', 'exp', 'grp', 'case', 'txn']) {
+      expect(prefixes).toContain(prefix);
+    }
+    for (const snippet of Object.values(snippets)) {
+      expect(snippet.body.join('\n')).toMatch(/\$\{?\d/);
+    }
+  });
+
+  it('never offer UPDATE or DELETE without a WHERE placeholder', () => {
+    for (const prefix of ['upd', 'del']) {
+      const snippet = Object.values(snippets).find((s) => s.prefix === prefix);
+      expect(snippet?.body.join('\n')).toMatch(/WHERE \$\{\d+:/);
+    }
+  });
+});
+
+describe('explorer menus', () => {
+  it('offer Add to Favorites only on tables that are not favorites, and Remove only on favorites', () => {
+    expect(whenOf('dataStudio.addFavorite')).toEqual(['view == dataStudio.connections && viewItem == table']);
+    expect(whenOf('dataStudio.removeFavorite')).toEqual(['view == dataStudio.connections && viewItem == table.favorite']);
+  });
+
+  it('keep every table action on favorite tables too', () => {
+    const exact = itemMenus.filter((m) => /viewItem == table(\)|\s|$)/.test(m.when ?? '') && m.command !== 'dataStudio.addFavorite');
+    expect(exact).toEqual([]);
+  });
+
+  it('offer Duplicate Connection on connections only, and Clear Recent on Recent folders', () => {
+    expect(whenOf('dataStudio.duplicateConnection').every((w) => w.includes('viewItem =~ /^connection\\.(connected|disconnected)$/'))).toBe(true);
+    expect(whenOf('dataStudio.clearRecentTables').every((w) => w.endsWith('viewItem == shortcuts.recent'))).toBe(true);
+  });
+
+  it('show recent tables by default', () => {
+    expect(pkg.contributes.configuration.properties['dataStudio.explorer.showRecentTables'].default).toBe(true);
+  });
+});

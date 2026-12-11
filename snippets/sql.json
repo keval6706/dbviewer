@@ -1,0 +1,78 @@
+{
+  "Select rows": {
+    "prefix": "sel",
+    "body": ["SELECT ${3:*}", "FROM ${1:table_name}", "WHERE ${2:condition}", "LIMIT ${4:100};$0"],
+    "description": "SELECT … FROM … WHERE … LIMIT 100"
+  },
+  "Count rows": {
+    "prefix": "selc",
+    "body": ["SELECT COUNT(*)", "FROM ${1:table_name}", "WHERE ${2:condition};$0"],
+    "description": "SELECT COUNT(*) FROM … WHERE …"
+  },
+  "Insert row": {
+    "prefix": "ins",
+    "body": ["INSERT INTO ${1:table_name} (${2:column1}, ${3:column2})", "VALUES (${4:value1}, ${5:value2});$0"],
+    "description": "INSERT INTO … (…) VALUES (…)"
+  },
+  "Update rows": {
+    "prefix": "upd",
+    "body": ["UPDATE ${1:table_name}", "SET ${2:column} = ${3:value}", "WHERE ${4:condition};$0"],
+    "description": "UPDATE … SET … WHERE … (fill in the WHERE clause)"
+  },
+  "Delete rows": {
+    "prefix": "del",
+    "body": ["DELETE FROM ${1:table_name}", "WHERE ${2:condition};$0"],
+    "description": "DELETE FROM … WHERE … (fill in the WHERE clause)"
+  },
+  "Inner join": {
+    "prefix": "joi",
+    "body": ["JOIN ${1:other_table} ${2:o} ON ${2:o}.${3:id} = ${4:t}.${5:other_id}$0"],
+    "description": "JOIN … ON …"
+  },
+  "Left join": {
+    "prefix": "lj",
+    "body": ["LEFT JOIN ${1:other_table} ${2:o} ON ${2:o}.${3:id} = ${4:t}.${5:other_id}$0"],
+    "description": "LEFT JOIN … ON …"
+  },
+  "Common table expression": {
+    "prefix": "cte",
+    "body": ["WITH ${1:cte_name} AS (", "  SELECT ${3:*}", "  FROM ${2:table_name}", ")", "SELECT *", "FROM ${1:cte_name};$0"],
+    "description": "WITH … AS (…) SELECT …"
+  },
+  "Create table": {
+    "prefix": "ct",
+    "body": [
+      "CREATE TABLE ${1:table_name} (",
+      "  id ${2:INTEGER} PRIMARY KEY,",
+      "  ${3:name} ${4:VARCHAR(255)} NOT NULL,",
+      "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP$0",
+      ");"
+    ],
+    "description": "CREATE TABLE skeleton with a primary key"
+  },
+  "Create index": {
+    "prefix": "ix",
+    "body": ["CREATE INDEX ${1:${2:table_name}_${3:column}_idx} ON ${2:table_name} (${3:column});$0"],
+    "description": "CREATE INDEX … ON … (…)"
+  },
+  "Explain analyze": {
+    "prefix": "exp",
+    "body": ["EXPLAIN ANALYZE", "${1:SELECT * FROM table_name};$0"],
+    "description": "EXPLAIN ANALYZE … (PostgreSQL, MySQL 8.0.18+; runs the statement)"
+  },
+  "Group and count": {
+    "prefix": "grp",
+    "body": ["SELECT ${2:column}, COUNT(*) AS ${3:total}", "FROM ${1:table_name}", "GROUP BY ${2:column}", "ORDER BY ${3:total} DESC;$0"],
+    "description": "SELECT …, COUNT(*) … GROUP BY …"
+  },
+  "Case expression": {
+    "prefix": "case",
+    "body": ["CASE", "  WHEN ${1:condition} THEN ${2:result}", "  ELSE ${3:other_result}", "END$0"],
+    "description": "CASE WHEN … THEN … ELSE … END"
+  },
+  "Transaction": {
+    "prefix": "txn",
+    "body": ["BEGIN;", "", "$0", "", "COMMIT;"],
+    "description": "BEGIN; … COMMIT;"
+  }
+}

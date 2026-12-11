@@ -9,13 +9,18 @@ import { QueryRunner } from './query/runner';
 import { KnownHosts } from './ssh/knownHosts';
 import { ExplorerProvider, type ExplorerNode } from './tree/explorer';
 import { initLog, log, showError, showLog } from './util/log';
-import { copyName, openQueryEditor, showDefinition, toQueryTarget } from './commands/queryCommands';
+import { openQueryEditor, showDefinition, toQueryTarget } from './commands/queryCommands';
 import { clearHistory, deleteSaved, openSql, renameSaved, saveQuery, searchQueries, sourceOf } from './commands/historyCommands';
 import { QueryHistory, SavedQueries } from './query/history';
 import { TransactionManager } from './query/transactions';
 import { HistoryProvider, SavedProvider, type HistoryNode } from './tree/historyViews';
 import type { FeatureContext } from './features/context';
 import { FEATURES } from './features/registry';
+import { showRecentTables } from './features/favorites';
+import { TableShortcuts } from './features/favorites/store';
+import { copyNodeName } from './tree/copyName';
+import { ExplorerDragController } from './tree/dragAndDrop';
+import { shortcutOf } from './tree/shortcutNodes';
 import { ConnectionPanel } from './webview/connectionPanel';
 import { TablePanel } from './webview/tablePanel';
 
@@ -33,6 +38,10 @@ export interface DataStudioApi {
   readonly history: QueryHistory;
   readonly saved: SavedQueries;
   readonly transactions: TransactionManager;
+  /** Favorite and recently opened tables. */
+  readonly shortcuts: TableShortcuts;
+  /** Drag support of the Connections view (inserts SQL names into editors). */
+  readonly dragAndDrop: ExplorerDragController;
 }
 
 /** Wraps a command so failures show a message instead of disappearing. */
@@ -58,7 +67,19 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
     knownHosts.verify,
   );
   const connections = manager;
-  const explorer = new ExplorerProvider(connections);
+  const shortcuts = new TableShortcuts(context.globalState);
+  const explorer = new ExplorerProvider(connections, {
+    favorites: (id) => shortcuts.favorites(id),
+    recent: (id) => shortcuts.recent(id),
+    isFavorite: (s) => shortcuts.isFavorite(s),
+    onDidChange: shortcuts.onDidChange,
+    showRecent: showRecentTables,
+  });
+  const dialectOf = (id: string) => store.get(id)?.dialect;
+  const dragAndDrop = new ExplorerDragController(dialectOf);
+  /** Forgets favorites and recent tables of connections that were removed. */
+  const pruneShortcuts = () => shortcuts.prune(new Set(store.list().map((c) => c.id)));
+  void pruneShortcuts().catch((error: unknown) => log.warn(`Could not tidy favorite tables: ${String(error)}`));
   const editors = new EditorConnections(context.workspaceState, connections);
   const history = new QueryHistory(context.globalState, () => {
     const config = vscode.workspace.getConfiguration('dataStudio.history');
@@ -90,10 +111,11 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
 
   context.subscriptions.push(
     connections,
+    shortcuts,
     explorer,
     editors,
     codeLensChanged,
-    vscode.window.registerTreeDataProvider('dataStudio.connections', explorer),
+    vscode.window.createTreeView('dataStudio.connections', { treeDataProvider: explorer, dragAndDropController: dragAndDrop }),
     transactions,
     historyView,
     savedView,
@@ -140,6 +162,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       if (answer === 'Remove') {
         await connections.disconnect(node.config.id);
         await store.remove(node.config.id);
+        await pruneShortcuts();
         explorer.refresh();
       }
     }),
@@ -156,9 +179,13 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       cache.clear();
       explorer.refresh();
     }),
-    command('dataStudio.openTable', (node: TableNode) =>
-      TablePanel.show(extensionUri, connections, context.globalState, { ...node.scope, table: node.table, kind: node.kind }),
-    ),
+    command('dataStudio.openTable', async (node: TableNode) => {
+      TablePanel.show(extensionUri, connections, context.globalState, { ...node.scope, table: node.table, kind: node.kind });
+      if (showRecentTables()) {
+        // Remembering the table is a convenience; it must never stop the table from opening.
+        await shortcuts.recordOpened(shortcutOf(node)).catch((error: unknown) => log.warn(`Could not record recent table: ${String(error)}`));
+      }
+    }),
     command('dataStudio.newQuery', async (arg?: unknown) => {
       await openQueryEditor(connections, editors, toQueryTarget(arg));
       codeLensChanged.fire();
@@ -172,7 +199,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
       }
     }),
     command('dataStudio.showDefinition', (node: unknown) => showDefinition(node)),
-    command('dataStudio.copyName', (node: unknown) => copyName(node)),
+    command('dataStudio.copyName', (node: unknown) => copyNodeName(node, dialectOf)),
     command('dataStudio.selectConnection', async () => {
       const editor = vscode.window.activeTextEditor;
       if (editor) {
@@ -208,6 +235,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
     runner,
     transactions,
     history,
+    shortcuts,
     refreshExplorer: () => explorer.refresh(),
     refreshCodeLenses: () => codeLensChanged.fire(),
     command,
@@ -216,7 +244,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
     context.subscriptions.push(...register(featureContext));
   }
 
-  return { store, manager: connections, editors, explorer, history, saved, transactions };
+  return { store, manager: connections, editors, explorer, history, saved, transactions, shortcuts, dragAndDrop };
 }
 
 export async function deactivate(): Promise<void> {

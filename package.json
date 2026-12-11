@@ -375,6 +375,30 @@
         "title": "Edit Definition",
         "category": "Data Studio",
         "icon": "$(edit)"
+      },
+      {
+        "command": "dataStudio.addFavorite",
+        "title": "Add to Favorites",
+        "category": "Data Studio",
+        "icon": "$(star-empty)"
+      },
+      {
+        "command": "dataStudio.removeFavorite",
+        "title": "Remove from Favorites",
+        "category": "Data Studio",
+        "icon": "$(star-full)"
+      },
+      {
+        "command": "dataStudio.clearRecentTables",
+        "title": "Clear Recent Tables",
+        "category": "Data Studio",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "dataStudio.duplicateConnection",
+        "title": "Duplicate Connection",
+        "category": "Data Studio",
+        "icon": "$(copy)"
       }
     ],
     "keybindings": [
@@ -461,17 +485,17 @@
         },
         {
           "command": "dataStudio.selectTop",
-          "when": "view == dataStudio.connections && viewItem == table",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
           "group": "1_query@2"
         },
         {
           "command": "dataStudio.openTable",
-          "when": "view == dataStudio.connections && viewItem == table",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
           "group": "inline@2"
         },
         {
           "command": "dataStudio.openTable",
-          "when": "view == dataStudio.connections && viewItem == table",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
           "group": "1_query@3"
         },
         {
@@ -591,7 +615,7 @@
         },
         {
           "command": "dataStudio.compareData",
-          "when": "view == dataStudio.connections && viewItem == table",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
           "group": "3_compare@1"
         },
         {
@@ -606,7 +630,7 @@
         },
         {
           "command": "dataStudio.importData",
-          "when": "view == dataStudio.connections && viewItem == table",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
           "group": "3_data@1"
         },
         {
@@ -616,13 +640,38 @@
         },
         {
           "command": "dataStudio.showCreateStatement",
-          "when": "view == dataStudio.connections && (viewItem == table || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
           "group": "4_schema@2"
         },
         {
           "command": "dataStudio.editDefinition",
-          "when": "view == dataStudio.connections && (viewItem == table || viewItem =~ /^object\\.routine(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.routine(\\.|$)/)",
           "group": "4_schema@3"
+        },
+        {
+          "command": "dataStudio.addFavorite",
+          "when": "view == dataStudio.connections && viewItem == table",
+          "group": "8_favorites@1"
+        },
+        {
+          "command": "dataStudio.removeFavorite",
+          "when": "view == dataStudio.connections && viewItem == table.favorite",
+          "group": "8_favorites@1"
+        },
+        {
+          "command": "dataStudio.clearRecentTables",
+          "when": "view == dataStudio.connections && viewItem == shortcuts.recent",
+          "group": "inline"
+        },
+        {
+          "command": "dataStudio.clearRecentTables",
+          "when": "view == dataStudio.connections && viewItem == shortcuts.recent",
+          "group": "1_recent@1"
+        },
+        {
+          "command": "dataStudio.duplicateConnection",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
+          "group": "3_manage@2"
         }
       ],
       "editor/title": [
@@ -760,6 +809,18 @@
         },
         {
           "command": "dataStudio.editDefinition",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.addFavorite",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.removeFavorite",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.duplicateConnection",
           "when": "false"
         }
       ],
@@ -928,6 +989,11 @@
           "minimum": 1,
           "maximum": 2000,
           "description": "Most tables an ER diagram reads and draws. Larger schemas show the first tables (alphabetically) and a warning."
+        },
+        "dataStudio.explorer.showRecentTables": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a Recent folder under each connection in the Connections view with the last 10 tables you opened there. Turning it off also stops recording."
         }
       }
     },
@@ -936,6 +1002,12 @@
         "id": "dataStudio.explainMenu",
         "label": "Explain",
         "icon": "$(type-hierarchy)"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "sql",
+        "path": "./snippets/sql.json"
       }
     ]
   },

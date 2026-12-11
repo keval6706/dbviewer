@@ -31,7 +31,17 @@ function defineTests(): void {
     test('registers its commands', async () => {
       await api();
       const commands = await vscode.commands.getCommands(true);
-      for (const id of ['dataStudio.addConnection', 'dataStudio.runQuery', 'dataStudio.openTable', 'dataStudio.newQuery']) {
+      for (const id of [
+        'dataStudio.addConnection',
+        'dataStudio.runQuery',
+        'dataStudio.openTable',
+        'dataStudio.newQuery',
+        'dataStudio.addFavorite',
+        'dataStudio.removeFavorite',
+        'dataStudio.clearRecentTables',
+        'dataStudio.duplicateConnection',
+        'dataStudio.copyName',
+      ]) {
         assert.ok(commands.includes(id), `${id} is registered`);
       }
     });
@@ -269,6 +279,83 @@ function defineTests(): void {
         await observer.close();
         await manager.disconnect(pgId);
         await store.remove(pgId);
+      }
+    });
+
+    test('shows favorite and recent tables first under the connection', async () => {
+      const { explorer, store, shortcuts } = await api();
+      const config = store.get(connectionId);
+      assert.ok(config);
+      const people = { type: 'table', scope: { connectionId }, table: { schema: 'main', name: 'people' }, kind: 'table' } as const;
+      await shortcuts.clearRecent(connectionId);
+      await vscode.commands.executeCommand('dataStudio.openTable', { ...people, table: { schema: 'main', name: 'orders' } });
+      await vscode.commands.executeCommand('dataStudio.openTable', people);
+      await vscode.commands.executeCommand('dataStudio.addFavorite', people);
+
+      const top = await explorer.getChildren({ type: 'connection', config });
+      assert.deepEqual(
+        top.slice(0, 2).map((n) => (n.type === 'shortcuts' ? n.list : n.type)),
+        ['favorites', 'recent'],
+      );
+      assert.ok(top.some((n) => n.type === 'folder' && n.label.startsWith('Tables')), 'schema folders follow the shortcuts');
+      const [favorite] = await explorer.getChildren(top[0]);
+      assert.ok(favorite.type === 'table' && favorite.table.name === 'people');
+      const item = explorer.getTreeItem(favorite);
+      assert.equal(item.contextValue, 'table.favorite');
+      assert.equal(item.command?.command, 'dataStudio.openTable');
+      assert.ok((await explorer.getChildren(favorite)).length > 0, 'a favorite expands like the table itself');
+      const recent = await explorer.getChildren(top[1]);
+      assert.deepEqual(recent.map((n) => (n.type === 'table' ? n.table.name : '')), ['people', 'orders']);
+
+      await vscode.commands.executeCommand('dataStudio.removeFavorite', favorite);
+      await vscode.commands.executeCommand('dataStudio.clearRecentTables', top[1]);
+      const after = await explorer.getChildren({ type: 'connection', config });
+      assert.ok(!after.some((n) => n.type === 'shortcuts'), 'empty Favorites and Recent folders are hidden');
+    });
+
+    test('drags SQL names of tree nodes, quoted only where needed', async () => {
+      const { dragAndDrop } = await api();
+      const scope = { connectionId };
+      const dataTransfer = new vscode.DataTransfer();
+      dragAndDrop.handleDrag(
+        [
+          { type: 'table', scope, table: { schema: 'main', name: 'people' }, kind: 'table' },
+          { type: 'table', scope, table: { schema: 'main', name: 'Order Items' }, kind: 'table' },
+          { type: 'leaf', id: 'c', label: 'select', icon: 'x', object: { kind: 'column', scope, schema: 'main', name: 'select', table: 'people' } },
+          { type: 'connectionFolder', name: 'not an object' },
+        ],
+        dataTransfer,
+        new vscode.CancellationTokenSource().token,
+      );
+      assert.ok(dragAndDrop.dragMimeTypes.includes('text/plain'));
+      assert.equal(await dataTransfer.get('text/plain')?.asString(), 'people, "Order Items", "select"');
+    });
+
+    test('duplicates a connection with its folder and secrets', async () => {
+      const { store } = await api();
+      const id = 'e2e-duplicate-source';
+      await store.save(
+        { id, name: 'E2E Dup', dialect: 'postgres', host: '127.0.0.1', port: 5432, user: 'u', database: 'd', ssl: false, sslVerify: true,
+          filePath: '', ssh: null, environment: 'staging', readOnly: true, folder: 'E2E Folder' },
+        { password: 'pw-for-e2e', sshSecret: 'ssh-for-e2e' },
+      );
+      const created: string[] = [];
+      try {
+        const node = { type: 'connection', config: store.get(id) };
+        await vscode.commands.executeCommand('dataStudio.duplicateConnection', node);
+        await vscode.commands.executeCommand('dataStudio.duplicateConnection', node);
+        const copies = store.list().filter((c) => c.name.startsWith('E2E Dup ('));
+        created.push(...copies.map((c) => c.id));
+        assert.deepEqual(copies.map((c) => c.name).sort(), ['E2E Dup (copy 2)', 'E2E Dup (copy)']);
+        for (const copy of copies) {
+          assert.notEqual(copy.id, id);
+          assert.equal(copy.folder, 'E2E Folder');
+          assert.equal(copy.environment, 'staging');
+          assert.equal(copy.readOnly, true);
+          assert.deepEqual(await store.getSecrets(copy.id), { password: 'pw-for-e2e', sshSecret: 'ssh-for-e2e' });
+        }
+      } finally {
+        for (const copyId of [id, ...created]) await store.remove(copyId);
       }
     });
 
