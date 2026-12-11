@@ -1,9 +1,12 @@
-import { Alert, Badge, Box, Button, Group, Loader, SegmentedControl, Stack, Tabs, Text } from '@mantine/core';
+import { Alert, Badge, Box, Button, Group, Loader, SegmentedControl, Stack, Text } from '@mantine/core';
 import { useInterval } from '@mantine/hooks';
-import { IconAlertCircle, IconChartBar, IconCircleCheck, IconInfoCircle, IconPlayerStop, IconTable } from '@tabler/icons-react';
+import { IconChartBar, IconCircleCheck, IconInfoCircle, IconPlayerStop, IconTable } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
-import type { HostMessage } from '../src/shared/protocol';
 import { ExportMenu } from './ExportMenu';
+import { QueryErrorAlert } from './features/results/ErrorDetail';
+import { MessagesPanel } from './features/results/MessagesPanel';
+import { ResultTabBar } from './features/results/ResultTabBar';
+import { MESSAGES_TAB, messageCount, receiveResults, receiveTabs, type ResultsState } from './features/results/resultsState';
 import { ChartPanel } from './features/charts/ChartPanel';
 import { AutoRefreshControl } from './features/plan/AutoRefreshControl';
 import { Grid, type CellRange, type GridRow } from './Grid';
@@ -12,8 +15,7 @@ import { isJsonText } from './jsonText';
 import { JsonViewerDialog } from './JsonViewerDialog';
 import { post, useHostMessages } from './vscode';
 
-type ResultsMessage = Extract<HostMessage, { type: 'queryResults' }>;
-type Result = ResultsMessage['results'][number];
+type Result = ResultsState['tabs'][number]['result'];
 
 function formatDuration(ms: number): string {
   return ms < 1000 ? `${ms.toFixed(0)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
@@ -59,17 +61,16 @@ function resultRows(result: Result | undefined): GridRow[] {
 }
 
 export function ResultsView() {
-  const [state, setState] = useState<ResultsMessage | null>(null);
-  const [active, setActive] = useState('0');
+  const [tabsState, setState] = useState<ResultsState | null>(null);
+  /** The latest state, for the host-message handler, which is registered once. */
+  const current = useRef<ResultsState | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [jsonCell, setJsonCell] = useState<{ row: number; col: number } | null>(null);
   const [view, setView] = useState<'grid' | 'chart'>('grid');
   const [autoRefresh, setAutoRefresh] = useState<{ available: boolean; reason: string | null }>({ available: false, reason: null });
   const [runs, setRuns] = useState({ count: 0, failed: false });
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
-  /** Shape of the last results (statement count and columns), to keep the open tab across refreshes. */
-  const lastShape = useRef('');
-  const elapsed = useElapsed(Boolean(state?.running));
+  const elapsed = useElapsed(Boolean(tabsState?.message.running));
   const [selectedRange, setSelectedRange] = useState<CellRange | null>(null);
 
   useHostMessages((message) => {
@@ -77,27 +78,28 @@ export function ResultsView() {
       setAutoRefresh({ available: message.available, reason: message.reason });
       return;
     }
+    if (message.type === 'resultTabs') {
+      if (current.current) {
+        current.current = receiveTabs(current.current, message.tabs);
+        setState(current.current);
+      }
+      return;
+    }
     if (message.type !== 'queryResults') return;
-    setState(message);
+    const next = receiveResults(current.current, message);
+    // A different tab is open now: its JSON cell does not apply.
+    if (next.active !== current.current?.active) setJsonCell(null);
+    current.current = next;
+    setState(next);
     if (message.running) {
       setRefreshNotice(null);
       return;
     }
     setCancelling(false);
     setRuns((r) => ({ count: r.count + 1, failed: message.error !== null }));
-    const shape = message.results.map((r) => r.columns.join('\u0000')).join('\u0001');
-    if (shape === lastShape.current && message.error === null) {
-      // Same statements again (e.g. auto-refresh): keep the tab, view and open JSON cell.
-      return;
-    }
-    lastShape.current = shape;
-    setJsonCell(null);
-    // Show the last result that returned rows, which is usually the one people want.
-    const withRows = message.results.map((r, i) => (r.columns.length ? i : -1)).filter((i) => i >= 0);
-    setActive(String(withRows.length ? withRows[withRows.length - 1] : Math.max(0, message.results.length - 1)));
   });
 
-  if (!state) {
+  if (!tabsState) {
     return (
       <Stack align="center" justify="center" h="100%" gap="xs">
         <IconTable size={32} stroke={1.2} opacity={0.5} />
@@ -108,9 +110,16 @@ export function ResultsView() {
     );
   }
 
-  const index = Number(active);
-  const result = state.results[index];
+  const state = tabsState.message;
+  const tab = tabsState.tabs.find((t) => t.id === tabsState.active);
+  const result = tab?.result;
   const gridRows = resultRows(result);
+  const showMessages = tabsState.active === MESSAGES_TAB;
+  const activate = (id: string) => {
+    current.current = { ...tabsState, active: id };
+    setState(current.current);
+    setJsonCell(null);
+  };
 
   return (
     <Stack gap={0} h="100%">
@@ -133,20 +142,20 @@ export function ResultsView() {
               Cancel
             </Button>
           </Group>
-        ) : result ? (
+        ) : result && !showMessages ? (
           <Group gap={6} wrap="nowrap">
             <IconCircleCheck size={16} color="var(--vscode-testing-iconPassed)" />
             <Text size="sm">{summary(result)}</Text>
             {result.truncated && (
-              <Badge color="yellow" variant="light" title='Raise "dataStudio.maxQueryRows" to keep more rows'>
+              <Badge color="yellow" variant="light" title='Raise "dataStudio.maxQueryRows" to keep more rows, or use "Run Query to File…" for all of them'>
                 Limited to {result.rows.length.toLocaleString()} rows
               </Badge>
             )}
           </Group>
         ) : null}
-        {view === 'grid' && <SelectionStatus range={selectedRange} rows={gridRows} />}
+        {view === 'grid' && !showMessages && <SelectionStatus range={selectedRange} rows={gridRows} />}
         <Box style={{ flex: 1 }} />
-        {result && result.columns.length > 0 && result.rows.length > 0 && (
+        {!showMessages && result && result.columns.length > 0 && result.rows.length > 0 && (
           <SegmentedControl
             size="xs"
             value={view}
@@ -165,8 +174,8 @@ export function ResultsView() {
           failed={runs.failed}
           onStopped={setRefreshNotice}
         />
-        {result && result.columns.length > 0 && (
-          <ExportMenu disabled={state.running} onExport={(format) => post({ type: 'export', format, resultIndex: index })} />
+        {!showMessages && tab && result && result.columns.length > 0 && (
+          <ExportMenu disabled={state.running} onExport={(format) => post({ type: 'export', format, resultIndex: tab.statement, tabId: tab.id })} />
         )}
       </Group>
       {refreshNotice && (
@@ -174,32 +183,28 @@ export function ResultsView() {
           <Text size="sm">{refreshNotice}</Text>
         </Alert>
       )}
-      {state.error && (
-        <Alert color="red" variant="light" radius={0} icon={<IconAlertCircle size={18} />} title="Query failed">
-          <Text size="sm" ff="monospace" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-            {state.error}
-          </Text>
-        </Alert>
-      )}
-      {state.results.length > 1 && (
-        <Tabs value={active} onChange={(v) => v && setActive(v)} variant="default">
-          <Tabs.List px="xs">
-            {state.results.map((r, i) => (
-              <Tabs.Tab key={i} value={String(i)} size="xs">
-                {r.columns.length ? `Result ${i + 1}` : `Statement ${i + 1}`}
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </Tabs>
-      )}
-      {result && result.columns.length > 0 && result.rows.length > 0 && view === 'chart' ? (
+      {state.error && <QueryErrorAlert error={state.error} detail={state.errorDetail} />}
+      <ResultTabBar
+        tabs={tabsState.tabs}
+        active={tabsState.active}
+        messageCount={messageCount(state)}
+        hasError={(state.messages ?? []).some((m) => m.error)}
+        onActivate={activate}
+        onPin={(id, pinned) => post({ type: 'pinResultTab', id, pinned })}
+        onRename={(id, title) => post({ type: 'renameResultTab', id, title })}
+        onClose={(mode, id) => post({ type: 'closeResultTabs', mode, id })}
+      />
+      {showMessages ? (
+        <MessagesPanel groups={state.messages ?? []} />
+      ) : tab && result && result.columns.length > 0 && result.rows.length > 0 && view === 'chart' ? (
         <Box style={{ flex: 1, minHeight: 0 }}>
-          {/* Keyed by result and columns, so the chart settings survive a refresh of the same query. */}
-          <ChartPanel key={`${index}:${result.columns.join('\u0000')}`} columns={result.columns} rows={result.rows} />
+          {/* Keyed by statement and columns, so the chart settings survive a refresh of the same query. */}
+          <ChartPanel key={`${tab.statement}:${result.columns.join('\u0000')}`} columns={result.columns} rows={result.rows} />
         </Box>
-      ) : result && result.columns.length > 0 ? (
+      ) : tab && result && result.columns.length > 0 ? (
         <Grid
-          key={index}
+          // Unpinned tabs are keyed by statement, so a refresh of the same query keeps the grid.
+          key={tab.pinned ? tab.id : `s${tab.statement}`}
           columns={result.columns}
           rows={gridRows}
           onSelectionChange={setSelectedRange}
@@ -214,7 +219,7 @@ export function ResultsView() {
         )
       )}
       <JsonViewerDialog
-        opened={jsonCell !== null && Boolean(result)}
+        opened={jsonCell !== null && Boolean(result) && !showMessages}
         title={jsonCell && result ? result.columns[jsonCell.col] : ''}
         text={jsonCell && result ? String(result.rows[jsonCell.row]?.[jsonCell.col] ?? '') : ''}
         onClose={() => setJsonCell(null)}

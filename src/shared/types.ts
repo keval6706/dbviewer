@@ -64,3 +64,49 @@ export interface SqlStatement {
    */
   readonly mustAffectRow?: boolean;
 }
+
+/** A message the server sent while a statement ran: a PostgreSQL notice, or a MySQL warning or note. */
+export interface ServerMessage {
+  /** As the server reports it, e.g. NOTICE, WARNING, INFO (PostgreSQL) or Note, Warning (MySQL). */
+  readonly severity: string;
+  /** SQLSTATE (PostgreSQL) or error number (MySQL), when given. */
+  readonly code: string | null;
+  readonly message: string;
+  readonly detail?: string;
+  readonly hint?: string;
+  /** When it arrived, in milliseconds since the epoch. */
+  readonly at: number;
+}
+
+/** Everything the server said about a failed statement. Fields the server did not send are left out. */
+export interface QueryErrorDetail {
+  readonly message: string;
+  /** ERROR, FATAL, … (PostgreSQL). */
+  readonly severity?: string;
+  /** SQLSTATE: PostgreSQL's code, MySQL's sqlState. */
+  readonly sqlState?: string;
+  /** MySQL error number, e.g. 1064. */
+  readonly errno?: number;
+  readonly detail?: string;
+  readonly hint?: string;
+  /** Context lines, e.g. the PL/pgSQL call stack. */
+  readonly where?: string;
+  /** 1-based character position of the error in the statement, as sent to the server. */
+  readonly position?: number;
+  /** 1-based line and column of the error in the editor, when it could be mapped. */
+  readonly line?: number;
+  readonly column?: number;
+  readonly schema?: string;
+  readonly table?: string;
+  readonly columnName?: string;
+  readonly constraint?: string;
+  readonly dataType?: string;
+}
+
+/** Receives rows one at a time instead of keeping them, e.g. to write a result straight to a file. */
+export interface RowSink {
+  /** Called once, before the first row (or at the end when there are no rows). */
+  columns(names: readonly string[]): void | Promise<void>;
+  /** A returned promise asks the driver to pause reading until it settles. */
+  row(cells: readonly CellValue[]): void | Promise<void>;
+}

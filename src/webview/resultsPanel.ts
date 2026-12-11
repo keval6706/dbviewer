@@ -1,23 +1,41 @@
 import * as vscode from 'vscode';
 import { exportResult } from '../export/exporter';
 import { rerunAvailability } from '../features/plan/rerunCheck';
-import type { HostMessage, WebviewMessage } from '../shared/protocol';
-import type { QueryResult } from '../shared/types';
+import { applyRun, EMPTY_TABS, type ResultTab, type ResultTabsState, type RunOutput } from '../query/resultTabs';
+import type { HostMessage, ResultTabData, StatementMessages, WebviewMessage } from '../shared/protocol';
+import type { QueryErrorDetail, QueryResult } from '../shared/types';
 import { errorMessage } from '../util/errors';
 import { log } from '../util/log';
 import { bindPanel, renderHtml, webviewOptions } from './html';
+import { applyTabMessage } from './resultTabMessages';
+
+/** What one finished (or failed) run produced. */
+export interface RunReport {
+  readonly outputs: readonly RunOutput[];
+  readonly error: string | null;
+  readonly errorDetail?: QueryErrorDetail | null;
+  readonly messages?: readonly StatementMessages[];
+}
+
+function tabData(tab: ResultTab): ResultTabData {
+  return { id: tab.id, title: tab.title, pinned: tab.pinned, run: tab.run, statement: tab.statement, result: tab.result };
+}
 
 /** Shows query results beside the SQL editor. One panel per SQL document. */
 export class ResultsPanel {
   private static readonly panels = new Map<string, ResultsPanel>();
   private results: readonly QueryResult[] = [];
   private lastError: string | null = null;
+  private errorDetail: QueryErrorDetail | null = null;
+  private messages: readonly StatementMessages[] = [];
+  private tabs: ResultTabsState = EMPTY_TABS;
   /** Re-runs the last run through the normal runner (and its guard); set by the runner. */
   private rerun: (() => Promise<void>) | undefined;
   /** True from running() until show(), so auto-refresh never stacks runs. */
   private inProgress = false;
   private rerunning = false;
-  private lastMessage: HostMessage | undefined;
+  /** False until the first run (or error) is shown; until then the webview shows its placeholder. */
+  private shown = false;
   private ready = false;
   /** Cancels the run in progress, if any. */
   private controller: AbortController | undefined;
@@ -80,21 +98,57 @@ export class ResultsPanel {
 
   running(): void {
     this.inProgress = true;
-    this.send({ type: 'queryResults', title: this.title, results: this.results, error: null, running: true });
+    this.shown = true;
+    this.sendResults();
   }
 
-  show(results: readonly QueryResult[], error: string | null): void {
-    this.results = results;
-    this.lastError = error;
+  /** A run finished: its results replace the unpinned tabs. */
+  show(report: RunReport): void {
+    this.tabs = applyRun(this.tabs, report.outputs);
+    this.results = report.outputs.map((output) => output.result);
+    this.lastError = report.error;
+    this.errorDetail = report.errorDetail ?? null;
+    this.messages = report.messages ?? [];
     this.inProgress = false;
-    this.send({ type: 'queryResults', title: this.title, results, error, running: false });
+    this.shown = true;
+    this.sendResults();
     this.sendRerunState();
+  }
+
+  /** Shows an error that stopped a run before it started (or auto-refresh); the tabs stay as they are. */
+  showError(error: string): void {
+    this.lastError = error;
+    this.errorDetail = null;
+    this.messages = [];
+    this.inProgress = false;
+    this.shown = true;
+    this.sendResults();
+    this.sendRerunState();
+  }
+
+  private resultsMessage(): HostMessage {
+    return {
+      type: 'queryResults',
+      title: this.title,
+      results: this.results,
+      error: this.lastError,
+      running: this.inProgress,
+      tabs: this.tabs.tabs.map(tabData),
+      run: this.tabs.runs,
+      messages: this.messages,
+      errorDetail: this.errorDetail,
+    };
+  }
+
+  private sendResults(): void {
+    if (!this.disposed && this.ready) {
+      this.post(this.resultsMessage());
+    }
   }
 
   private sendRerunState(): void {
     if (this.disposed || !this.ready) return;
     const { available, reason } = rerunAvailability(this.rerun !== undefined, this.results, this.lastError);
-    // Not stored as lastMessage: it is re-sent after every run and on ready.
     this.post({ type: 'autoRefreshState', available, reason });
   }
 
@@ -110,44 +164,49 @@ export class ResultsPanel {
       await this.rerun();
     } catch (error) {
       log.warn(`Auto-refresh failed: ${errorMessage(error)}`);
-      this.show(this.results, `Auto-refresh stopped: ${errorMessage(error)}`);
+      this.showError(`Auto-refresh stopped: ${errorMessage(error)}`);
     } finally {
       this.rerunning = false;
     }
   }
 
-  /** Messages sent before the webview loads are replayed once it reports ready. */
-  private send(message: HostMessage): void {
-    if (this.disposed) {
-      return;
+  /** The result an export request points at: a tab by id, else the last run's result by index. */
+  private exportTarget(message: Extract<WebviewMessage, { type: 'export' }>): QueryResult | undefined {
+    if (typeof message.tabId === 'string') {
+      return this.tabs.tabs.find((tab) => tab.id === message.tabId)?.result;
     }
-    this.lastMessage = message;
-    if (this.ready) {
-      this.post(message);
-    }
+    return Number.isInteger(message.resultIndex) ? this.results[message.resultIndex] : undefined;
   }
 
   private async handle(message: WebviewMessage): Promise<void> {
-    if (message.type === 'ready') {
-      this.ready = true;
-      if (this.lastMessage) {
-        this.post(this.lastMessage);
+    switch (message.type) {
+      case 'ready':
+        this.ready = true;
+        if (this.shown) this.sendResults();
+        this.sendRerunState();
+        return;
+      case 'rerunQuery':
+        await this.rerunFromTimer();
+        return;
+      case 'cancelQuery':
+        this.controller?.abort();
+        return;
+      case 'export': {
+        const result = this.exportTarget(message);
+        const tab = this.tabs.tabs.find((t) => t.id === message.tabId);
+        if (result) {
+          const format = message.format === 'json' || message.format === 'xlsx' ? message.format : 'csv';
+          await exportResult(result, format, `${this.title}-${tab ? tab.title : `result-${message.resultIndex + 1}`}`);
+        }
+        return;
       }
-      this.sendRerunState();
-      return;
-    }
-    if (message.type === 'rerunQuery') {
-      await this.rerunFromTimer();
-      return;
-    }
-    if (message.type === 'cancelQuery') {
-      this.controller?.abort();
-      return;
-    }
-    if (message.type === 'export') {
-      const result = this.results[message.resultIndex];
-      if (result) {
-        await exportResult(result, message.format === 'json' || message.format === 'xlsx' ? message.format : 'csv', `${this.title}-result-${message.resultIndex + 1}`);
+      default: {
+        const next = applyTabMessage(this.tabs, message);
+        if (next) {
+          this.tabs = next;
+          // Rows did not change: send only the tab list.
+          this.post({ type: 'resultTabs', tabs: next.tabs.map(({ id, title, pinned, run, statement }) => ({ id, title, pinned, run, statement })) });
+        }
       }
     }
   }

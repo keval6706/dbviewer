@@ -2,7 +2,8 @@ import type { CellValue, QueryResult } from '../shared/types';
 
 const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 
-function csvField(value: CellValue): string {
+/** One field of a CSV (or, with a tab delimiter, TSV) line, quoted only when it has to be. */
+export function csvField(value: CellValue, delimiter = ','): string {
   if (value === null) {
     return '';
   }
@@ -11,24 +12,39 @@ function csvField(value: CellValue): string {
   // such as Postgres bigint/numeric, are left alone so "-5.2" stays a number.
   const isFormula = typeof value === 'string' && /^[=+\-@\t\r]/.test(text) && !PLAIN_NUMBER.test(text);
   const safe = isFormula ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+  const needsQuotes = safe.includes('"') || safe.includes(delimiter) || /[\r\n]/.test(safe);
+  return needsQuotes ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
 /** RFC 4180 CSV with a header row and CRLF line endings. NULL becomes an empty field. */
 export function toCsv(result: Pick<QueryResult, 'columns' | 'rows'>): string {
-  const lines = [result.columns.map(csvField), ...result.rows.map((row) => row.map(csvField))];
-  return lines.map((cells) => cells.join(',')).join('\r\n') + '\r\n';
+  return [result.columns, ...result.rows].map((cells) => delimitedLine(cells, ',')).join('');
 }
 
-/** A JSON array of objects keyed by column name. Duplicate column names get a numeric suffix. */
-export function toJson(result: Pick<QueryResult, 'columns' | 'rows'>): string {
+/** One CSV/TSV line, CRLF-terminated. */
+export function delimitedLine(cells: readonly CellValue[], delimiter: string): string {
+  return `${cells.map((cell) => csvField(cell, delimiter)).join(delimiter)}\r\n`;
+}
+
+/** JSON keys for the columns: duplicate names get a numeric suffix (id, id_2, …). */
+export function jsonKeys(columns: readonly string[]): string[] {
   const seen = new Map<string, number>();
-  const keys = result.columns.map((name) => {
+  return columns.map((name) => {
     const count = seen.get(name) ?? 0;
     seen.set(name, count + 1);
     return count === 0 ? name : `${name}_${count + 1}`;
   });
-  const objects = result.rows.map((row) => Object.fromEntries(keys.map((key, i) => [key, row[i] ?? null])));
+}
+
+/** One row as an object keyed by `keys`; missing cells become null. */
+export function rowObject(keys: readonly string[], row: readonly CellValue[]): Record<string, CellValue> {
+  return Object.fromEntries(keys.map((key, i) => [key, row[i] ?? null]));
+}
+
+/** A JSON array of objects keyed by column name. Duplicate column names get a numeric suffix. */
+export function toJson(result: Pick<QueryResult, 'columns' | 'rows'>): string {
+  const keys = jsonKeys(result.columns);
+  const objects = result.rows.map((row) => rowObject(keys, row));
   return JSON.stringify(objects, null, 2) + '\n';
 }
 
@@ -73,12 +89,17 @@ export function xlsxColumnWidths(result: Pick<QueryResult, 'columns' | 'rows'>):
   });
 }
 
+/** A name Excel accepts for a sheet: no \\ / ? * [ ] :, at most 31 characters. */
+export function xlsxSheetName(name: string): string {
+  return name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || 'Result';
+}
+
 /** An .xlsx workbook with one sheet: a bold, frozen header row and one row per result row. */
 export async function toXlsx(result: Pick<QueryResult, 'columns' | 'rows'>, sheetName = 'Result'): Promise<Uint8Array> {
   // Loaded on demand: exceljs is large and only needed for this export.
   const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet(sheetName.replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || 'Result', {
+  const sheet = workbook.addWorksheet(xlsxSheetName(sheetName), {
     views: [{ state: 'frozen', ySplit: 1 }],
   });
   const widths = xlsxColumnWidths(result);

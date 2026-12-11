@@ -4,7 +4,7 @@
  */
 import type { ColumnLayout } from './columnLayout';
 import type { FieldErrors } from './connectionRules';
-import type { CellValue, ColumnInfo, Dialect, QueryResult, RowEdit, TableRef } from './types';
+import type { CellValue, ColumnInfo, Dialect, QueryErrorDetail, QueryResult, RowEdit, ServerMessage, TableRef } from './types';
 
 export type ExportFormat = 'csv' | 'json' | 'xlsx';
 
@@ -139,8 +139,53 @@ export interface SshHostSuggestion {
   readonly identityFile: string;
 }
 
+/** A result tab of the results panel, without its rows. */
+export interface ResultTabInfo {
+  readonly id: string;
+  readonly title: string;
+  /** Pinned tabs are kept when the next run replaces the others. */
+  readonly pinned: boolean;
+  /** The run (1, 2, …) and statement (0-based) that produced it. */
+  readonly run: number;
+  readonly statement: number;
+}
+
+export interface ResultTabData extends ResultTabInfo {
+  readonly result: QueryResult;
+}
+
+/** Server messages of one statement of the last run, and its error if it failed. */
+export interface StatementMessages {
+  /** 0-based index of the statement in the run. */
+  readonly statement: number;
+  readonly sql: string;
+  readonly title?: string;
+  readonly messages: readonly ServerMessage[];
+  readonly error?: QueryErrorDetail;
+}
+
+/** How many result tabs to close: one, every one but `id`, or all. */
+export type CloseResultTabsMode = 'tab' | 'others' | 'all';
+
 export type HostMessage =
-  | { readonly type: 'queryResults'; readonly title: string; readonly results: readonly QueryResult[]; readonly error: string | null; readonly running: boolean }
+  | {
+      readonly type: 'queryResults';
+      readonly title: string;
+      /** Results of the last run. */
+      readonly results: readonly QueryResult[];
+      readonly error: string | null;
+      readonly running: boolean;
+      /** Every open result tab: pinned tabs from earlier runs, then the last run's. */
+      readonly tabs?: readonly ResultTabData[];
+      /** Number of the last run; it grows by one with each run. */
+      readonly run?: number;
+      /** Notices, warnings and the error of each statement of the last run. */
+      readonly messages?: readonly StatementMessages[];
+      /** The server's full description of `error`, when it came from the server. */
+      readonly errorDetail?: QueryErrorDetail | null;
+    }
+  /** Result tabs were pinned, renamed or closed; rows are unchanged, so only the tab list is sent. */
+  | { readonly type: 'resultTabs'; readonly tabs: readonly ResultTabInfo[] }
   /** Results tab: whether auto-refresh may re-run the last run; `reason` says why not. */
   | { readonly type: 'autoRefreshState'; readonly available: boolean; readonly reason: string | null }
   | { readonly type: 'tablePage'; readonly page: TablePage }
@@ -179,7 +224,11 @@ export type WebviewMessage =
   | { readonly type: 'openReferences'; readonly keyId: string; readonly values: readonly CellValue[] }
   | { readonly type: 'previewEdits'; readonly edits: readonly RowEdit[] }
   | { readonly type: 'applyEdits'; readonly edits: readonly RowEdit[] }
-  | { readonly type: 'export'; readonly format: ExportFormat; readonly resultIndex: number }
+  /** `tabId` (results tab) takes precedence over `resultIndex`. */
+  | { readonly type: 'export'; readonly format: ExportFormat; readonly resultIndex: number; readonly tabId?: string }
+  | { readonly type: 'pinResultTab'; readonly id: string; readonly pinned: boolean }
+  | { readonly type: 'renameResultTab'; readonly id: string; readonly title: string }
+  | { readonly type: 'closeResultTabs'; readonly mode: CloseResultTabsMode; readonly id?: string }
   | { readonly type: 'saveConnection'; readonly values: ConnectionFormValues }
   | { readonly type: 'testConnection'; readonly values: ConnectionFormValues }
   | { readonly type: 'pickPath'; readonly field: 'filePath' | 'sshKeyPath'; readonly dialect: Dialect }

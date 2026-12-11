@@ -3,7 +3,7 @@
  * They drive the registered commands and providers against a temporary SQLite file.
  */
 import * as assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Mocha from 'mocha';
@@ -80,6 +80,7 @@ function defineTests(): void {
         'dataStudio.clearRecentTables',
         'dataStudio.duplicateConnection',
         'dataStudio.copyName',
+        'dataStudio.runQueryToFile',
       ]) {
         assert.ok(commands.includes(id), `${id} is registered`);
       }
@@ -585,6 +586,30 @@ function defineTests(): void {
         }
       } finally {
         for (const copyId of [id, ...created]) await store.remove(copyId);
+      }
+    });
+
+    test('runs the statement at the cursor to a CSV file with every row', async () => {
+      const { editors, manager } = await api();
+      const adapter = await manager.adapter(connectionId);
+      await adapter.query('CREATE TABLE IF NOT EXISTS many (id integer primary key, label text)', [], { maxRows: 1 });
+      await adapter.query("WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 30) INSERT INTO many SELECT n, 'row ' || n FROM s", [], { maxRows: 1 });
+      const settings = vscode.workspace.getConfiguration('dataStudio');
+      await settings.update('maxQueryRows', 10, vscode.ConfigurationTarget.Global);
+      try {
+        const document = await vscode.workspace.openTextDocument({ language: 'sql', content: 'select 1;\n-- title: All rows\nselect id, label from many order by id;\n' });
+        await editors.set(document, connectionId);
+        const editor = await vscode.window.showTextDocument(document);
+        const inSecond = document.positionAt(document.getText().indexOf('from many'));
+        editor.selection = new vscode.Selection(inSecond, inSecond);
+        const out = join(mkdtempSync(join(tmpdir(), 'ds-e2e-out-')), 'many.csv');
+        await vscode.commands.executeCommand('dataStudio.runQueryToFile', { path: out });
+        const lines = readFileSync(out, 'utf8').trimEnd().split('\r\n');
+        assert.equal(lines.length, 31, 'header and all 30 rows, past maxQueryRows');
+        assert.equal(lines[0], 'id,label');
+        assert.equal(lines[30], '30,row 30');
+      } finally {
+        await settings.update('maxQueryRows', undefined, vscode.ConfigurationTarget.Global);
       }
     });
 

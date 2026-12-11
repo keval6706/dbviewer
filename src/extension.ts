@@ -115,6 +115,7 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
 
   context.subscriptions.push(
     connections,
+    runner,
     shortcuts,
     explorer,
     editors,

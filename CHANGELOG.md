@@ -6,6 +6,14 @@ All notable changes to Data Studio are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Run Query to File…**: runs the statement at the cursor and streams every row (no row limit) to CSV, TSV, JSON,
+  JSON Lines or Excel, with a cancellable progress notification; memory use stays flat for any result size.
+- **Messages tab** in the results view: PostgreSQL notices and MySQL warnings per statement, with timestamps and a
+  count badge.
+- **Full error detail**: severity, SQLSTATE, DETAIL, HINT, position (mapped to a line/column and underlined in the
+  editor until the next edit or run) and schema/table/column/constraint for PostgreSQL; errno and SQLSTATE for MySQL.
+- **Pinned and named result tabs**: pin a tab to keep it across runs, rename by double-click or with a
+  `-- title: …` / `-- name: …` comment above the statement, and Close / Close Others / Close All; at most 20 tabs.
 - **Grid columns**: hide, pin (freeze), reorder (drag a header, *Move left/right*, `Alt+Shift+Left/Right`), autofit and
   resize columns from the header's right-click menu; a **Columns** picker in the table editor (searchable, with types,
   *Show all* and *Reset*) and an "N hidden" indicator. Remembered per table (connection, database, schema, table); new

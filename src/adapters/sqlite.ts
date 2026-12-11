@@ -1,9 +1,13 @@
 import { readFile, stat, writeFile, rename } from 'node:fs/promises';
 import initSqlJs, { type Database, type SqlValue } from 'sql.js';
-import type { CellValue, ColumnInfo, QueryResult, SqlStatement, TableRef } from '../shared/types';
+import type { CellValue, ColumnInfo, QueryResult, RowSink, SqlStatement, TableRef } from '../shared/types';
 import type { ConstraintInfo, DatabaseAdapter, ForeignKeyInfo, IndexInfo, QueryOptions, SchemaObjects, TableInfo, TriggerInfo } from './types';
 import { toCellRow } from './values';
+import { QueryCancelledError } from './queryControl';
 import { rowMissingError } from '../sql/dialect';
+
+/** While streaming, how often to yield to the event loop and check for a cancel. */
+const CANCEL_CHECK_ROWS = 1000;
 
 export interface SqliteOptions {
   readonly filePath: string;
@@ -155,7 +159,9 @@ export class SqliteAdapter implements DatabaseAdapter {
   async query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult> {
     const started = performance.now();
     const before = this.changeMarker();
-    const { columns, rows, truncated } = this.run(sql, params, options.maxRows);
+    const { columns, rows, truncated } = options.sink
+      ? await this.stream(sql, params, options.sink, options.signal)
+      : this.run(sql, params, options.maxRows);
     const affectedRows = columns.length === 0 ? this.database().getRowsModified() : null;
     if (this.options.readOnly) {
       if (this.changeMarker() !== before) {
@@ -264,6 +270,37 @@ export class SqliteAdapter implements DatabaseAdapter {
         rows.push(toCellRow(statement.get()));
       }
       return { columns, rows, truncated };
+    } finally {
+      statement.free();
+    }
+  }
+
+  /**
+   * Steps through the statement, handing each row to the sink and waiting whenever it asks to.
+   * The database is in memory already, so this bounds only the rows held for the sink.
+   */
+  private async stream(
+    sql: string,
+    params: readonly CellValue[],
+    sink: RowSink,
+    signal: AbortSignal | undefined,
+  ): Promise<{ columns: string[]; rows: CellValue[][]; truncated: boolean }> {
+    const statement = this.database().prepare(sql);
+    try {
+      statement.bind(params.map(toSqlValue));
+      const columns = statement.getColumnNames();
+      if (columns.length > 0) await sink.columns(columns);
+      let count = 0;
+      while (statement.step()) {
+        await sink.row(toCellRow(statement.get()));
+        count += 1;
+        if (count % CANCEL_CHECK_ROWS === 0) {
+          // Let the cancel button's message through, then honour it.
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          if (signal?.aborted) throw new QueryCancelledError();
+        }
+      }
+      return { columns, rows: [], truncated: false };
     } finally {
       statement.free();
     }

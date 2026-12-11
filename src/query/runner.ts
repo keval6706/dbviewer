@@ -1,8 +1,12 @@
 import * as vscode from 'vscode';
 import { QueryCancelledError } from '../adapters/queryControl';
 import type { ConnectionManager } from '../connections/manager';
-import type { QueryResult } from '../shared/types';
-import { splitStatements, statementAt } from '../sql/splitStatements';
+import type { QueryErrorDetail, QueryResult, ServerMessage } from '../shared/types';
+import type { StatementMessages } from '../shared/protocol';
+import { ErrorDiagnostics } from './errorDiagnostics';
+import { errorDetailOf, locateErrorDetail } from './errorDetail';
+import type { RunOutput } from './resultTabs';
+import { planRun, type PlannedStatement, type RunTarget } from './runPlan';
 import { errorMessage } from '../util/errors';
 import { log } from '../util/log';
 import { guardStatements } from './guard';
@@ -20,7 +24,9 @@ export type RunScope =
   /** One statement at this range of the document, e.g. from a Run code lens. */
   | { readonly start: number; readonly end: number }
   /** Exactly these statements, e.g. when auto-refresh repeats the last run. */
-  | { readonly statements: readonly string[] };
+  | { readonly statements: readonly PlannedStatement[] };
+
+export type { PlannedStatement } from './runPlan';
 
 function maxRows(): number {
   return vscode.workspace.getConfiguration('dataStudio').get<number>('maxQueryRows', 10_000);
@@ -37,31 +43,35 @@ export function queryTimeoutMs(): number {
 
 /**
  * Picks the statements to run: an explicit range or the statement under the cursor (one statement,
- * as the splitter found it, so it is not split again), or the selection or whole file, split.
+ * as the splitter found it, so it is not split again), or the selection or whole file, split. Each
+ * keeps its document offset (for error positions) and its `-- title:` name.
  */
-function statementsToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boolean): readonly string[] {
-  const document = editor.document;
-  const split = (text: string) => splitStatements(text, mysqlSyntax).map((s) => s.text);
-  if (typeof scope === 'object') {
-    if ('statements' in scope) {
-      return scope.statements;
-    }
-    const text = document.getText().slice(scope.start, scope.end).trim();
-    return text ? [text] : [];
-  }
-  if (scope === 'all') {
-    return split(document.getText());
-  }
-  if (!editor.selection.isEmpty) {
-    return split(document.getText(editor.selection));
-  }
-  const spans = splitStatements(document.getText(), mysqlSyntax);
-  const current = statementAt(spans, document.offsetAt(editor.selection.active));
-  return current ? [current.text] : [];
+function statementsToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boolean): PlannedStatement[] {
+  return planRun(editor.document.getText(), runTarget(editor, scope), mysqlSyntax);
 }
 
-export class QueryRunner {
+function runTarget(editor: vscode.TextEditor, scope: RunScope): RunTarget {
+  const document = editor.document;
+  if (typeof scope === 'object') {
+    return 'statements' in scope ? { kind: 'statements', statements: scope.statements } : { kind: 'range', start: scope.start, end: scope.end };
+  }
+  if (scope === 'all') {
+    return { kind: 'all' };
+  }
+  if (!editor.selection.isEmpty) {
+    return { kind: 'selection', start: document.offsetAt(editor.selection.start), end: document.offsetAt(editor.selection.end) };
+  }
+  return { kind: 'cursor', offset: document.offsetAt(editor.selection.active) };
+}
+
+/** The statement the cursor is in, or the selection's statements, with titles. Used by Run Query to File. */
+export function statementForEditor(editor: vscode.TextEditor, mysqlSyntax: boolean): PlannedStatement[] {
+  return statementsToRun(editor, 'selectionOrStatement', mysqlSyntax);
+}
+
+export class QueryRunner implements vscode.Disposable {
   private parameterPrompt: ParameterPrompt | undefined;
+  private readonly diagnostics = new ErrorDiagnostics();
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -70,6 +80,10 @@ export class QueryRunner {
     private readonly transactions: TransactionManager,
     private readonly history?: QueryHistory,
   ) {}
+
+  dispose(): void {
+    this.diagnostics.dispose();
+  }
 
   /** Turns on `:name`, `$1` and `?` parameters: they are asked for with this prompt before a run. */
   setParameterPrompt(prompt: ParameterPrompt | undefined): void {
@@ -80,7 +94,7 @@ export class QueryRunner {
    * Asks for parameter values and rewrites the statements to use driver placeholders.
    * Undefined when the user cancels. Without a prompt, statements run unchanged.
    */
-  private async bindStatements(statements: readonly string[], dialect: Dialect): Promise<readonly BoundStatement[] | undefined> {
+  async bindStatements(statements: readonly string[], dialect: Dialect): Promise<readonly BoundStatement[] | undefined> {
     const specs = this.parameterPrompt ? parameterSpecs(statements, dialect) : [];
     if (!this.parameterPrompt || specs.length === 0) {
       return statements.map((sql) => ({ sql, params: [] }));
@@ -95,7 +109,8 @@ export class QueryRunner {
       return;
     }
     const config = this.manager.config(connectionId);
-    const statements = statementsToRun(editor, scope, config.dialect === 'mysql');
+    const planned = statementsToRun(editor, scope, config.dialect === 'mysql');
+    const statements = planned.map((s) => s.sql);
     if (statements.length === 0) {
       void vscode.window.showInformationMessage('There is no SQL to run here.');
       return;
@@ -103,13 +118,13 @@ export class QueryRunner {
     const title = editor.document.isUntitled ? config.name : vscode.workspace.asRelativePath(editor.document.uri);
     const blocked = this.transactions.blockedStatement(editor.document, statements);
     if (blocked) {
-      ResultsPanel.for(this.extensionUri, editor.document.uri, title).show([], blocked);
+      ResultsPanel.for(this.extensionUri, editor.document.uri, title).showError(blocked);
       return;
     }
     const guard = await guardStatements(config, statements);
     if (!guard.run) {
       if (guard.error) {
-        ResultsPanel.for(this.extensionUri, editor.document.uri, title).show([], guard.error);
+        ResultsPanel.for(this.extensionUri, editor.document.uri, title).showError(guard.error);
       }
       return;
     }
@@ -119,24 +134,29 @@ export class QueryRunner {
       return;
     }
     const panel = ResultsPanel.for(this.extensionUri, editor.document.uri, title);
-    // Auto-refresh repeats exactly this SQL, not whatever the editor holds by then.
-    panel.setRerun(() => this.run(editor, { statements }));
+    // Auto-refresh repeats exactly these statements, not whatever the editor holds by then.
+    panel.setRerun(() => this.run(editor, { statements: planned }));
     const signal = panel.startRun();
     panel.running();
+    this.diagnostics.clear(editor.document);
     const database = this.editors.database(editor.document);
 
-    const results: QueryResult[] = [];
+    const outputs: RunOutput[] = [];
+    const messages: StatementMessages[] = [];
     const manual = this.transactions.isManual(editor.document);
+    let collected: ServerMessage[] = [];
     try {
       // Statements run one at a time so each gets its own result tab and errors point at one statement.
-      for (const [index, sql] of statements.entries()) {
+      for (const [index, { sql, title: tabTitle }] of planned.entries()) {
+        collected = [];
+        const onMessage = (message: ServerMessage) => void collected.push(message);
         // Asked per statement: in manual mode a statement may have ended the transaction (COMMIT,
         // or MySQL DDL), and the next one must start a new transaction rather than autocommit.
         const adapter = await this.transactions.adapterFor(editor.document, connectionId, database, sql, manual);
         log.trace(`Running on "${config.name}": ${sql}`);
         let result: QueryResult;
         try {
-          const ran = await adapter.query(bound[index].sql, bound[index].params, { maxRows: maxRows(), signal, timeoutMs: queryTimeoutMs() });
+          const ran = await adapter.query(bound[index].sql, bound[index].params, { maxRows: maxRows(), signal, timeoutMs: queryTimeoutMs(), onMessage });
           // Show the statement as written (with :names), not the placeholder rewrite.
           result = { ...ran, sql };
         } catch (error) {
@@ -144,31 +164,42 @@ export class QueryRunner {
           throw error;
         }
         log.info(`Statement on "${config.name}" finished in ${result.durationMs.toFixed(0)} ms (${result.columns.length ? `${result.rows.length} rows${result.truncated ? ', limited' : ''}` : `${result.affectedRows ?? 0} affected`})`);
-        results.push(result);
+        outputs.push(tabTitle ? { result, title: tabTitle } : { result });
+        messages.push({ statement: index, sql, ...(tabTitle ? { title: tabTitle } : {}), messages: collected });
         this.transactions.noteStatement(editor.document, sql, true);
         await this.recordHistory({ sql, connectionId, database, result });
       }
       if (panel.isCurrent(signal)) {
-        panel.show(results, null);
+        panel.show({ outputs, error: null, messages });
       }
     } catch (error) {
       if (!panel.isCurrent(signal)) {
         // A newer run replaced this one, or the tab was closed: nothing to show.
         return;
       }
+      const index = outputs.length;
+      const failed = planned[index];
       if (signal.aborted && error instanceof QueryCancelledError) {
-        const skipped = statements.length - results.length - 1;
-        panel.show(results, `Query cancelled.${skipped > 0 ? ` ${skipped} later statement(s) were not run.` : ''}`);
+        const skipped = statements.length - index - 1;
+        panel.show({ outputs, error: `Query cancelled.${skipped > 0 ? ` ${skipped} later statement(s) were not run.` : ''}`, messages });
         return;
       }
       log.warn(`Statement on "${config.name}" failed: ${errorMessage(error)}`);
-      const failed = statements[results.length];
+      const detail = failed ? this.locateError(editor.document, error, failed, bound[index]?.sql ?? failed.sql) : errorDetailOf(error);
       if (failed) {
-        await this.recordHistory({ sql: failed, connectionId, database, error: errorMessage(error) });
+        messages.push({ statement: index, sql: failed.sql, ...(failed.title ? { title: failed.title } : {}), messages: collected, error: detail });
+        await this.recordHistory({ sql: failed.sql, connectionId, database, error: errorMessage(error) });
       }
-      const where = statements.length > 1 ? ` (statement ${results.length + 1} of ${statements.length})` : '';
-      panel.show(results, `${errorMessage(error)}${where}\n\n${failed ?? ''}`);
+      const where = statements.length > 1 ? ` (statement ${index + 1} of ${statements.length})` : '';
+      panel.show({ outputs, error: `${errorMessage(error)}${where}\n\n${failed?.sql ?? ''}`, errorDetail: detail, messages });
     }
+  }
+
+  /** The error's detail, with the line and column in the editor; also puts a squiggle there. */
+  private locateError(document: vscode.TextDocument, error: unknown, failed: PlannedStatement, sent: string): QueryErrorDetail {
+    const { detail, offset } = locateErrorDetail(document.getText(), errorDetailOf(error), failed, sent);
+    if (offset !== undefined) this.diagnostics.report(document, offset, detail);
+    return detail;
   }
 
   /** Saves a history entry. Best effort: a storage failure must never fail or relabel the run. */
