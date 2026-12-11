@@ -4,7 +4,7 @@
 
 Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** databases without leaving VS Code.
 
-Free and open source under the [MIT license](LICENSE). No account, no telemetry: Data Studio connects straight from
+Free and open source under the [MIT license](LICENSE). Website: <https://keval6706.github.io/dbviewer/>. No account, no telemetry: Data Studio connects straight from
 your machine to your databases and keeps passwords in your operating system's keychain.
 
 ## Features
