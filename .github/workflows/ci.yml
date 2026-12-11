@@ -57,6 +57,13 @@ jobs:
       - run: npm ci
       - name: Start test databases
         run: docker compose -f docker-compose.test.yml -p datastudio-test up -d --wait
+      # pg_dump 17+ writes SET transaction_timeout, which a 16 server rejects on
+      # restore, so use the client that matches the test server.
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Show client tool versions (backup tests use them when present)
         run: |
           pg_dump --version || true

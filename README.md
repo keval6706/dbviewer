@@ -95,12 +95,12 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 - Binary columns are shown as hex previews and cannot be edited.
 - The read-only and missing-WHERE checks classify statements by their keywords, and comments and strings are ignored. Unusual SQL can be misclassified. For PostgreSQL and MySQL, the server-side read-only session is the real guarantee, not the keyword check.
 - Manual transactions are not available for SQLite.
-
 - MySQL procedures and functions with a `BEGIN … END` body can't be run from the editor yet: the statement splitter splits on their inner semicolons. Use the mysql client for those.
 - MySQL: a `?` inside a string literal in a statement that also uses `:name` parameters is treated as a placeholder by the driver.
 - ER diagrams draw each foreign key from its first column pair; PNG export isn't available (SVG is).
 - Compare Data can't compare binary columns, and sync INSERTs into `GENERATED ALWAYS` identity columns fail.
 - Backup with certificate verification on needs the CA configured for the command-line tools outside Data Studio.
+- Restore stops at the first error. A dump made by `pg_dump` 17 or newer can't be restored into PostgreSQL 16 or older, because it sets `transaction_timeout`; back up with tools that match the target server's version.
 
 ## Development
 

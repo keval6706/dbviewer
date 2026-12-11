@@ -7,6 +7,13 @@ services:
       POSTGRES_PASSWORD: ds_test_pw
       POSTGRES_DB: ds_test
     ports: ["55432:5432"]
+    # TCP check: the first-boot init server listens on the socket only, so this
+    # passes once the real server is up (compose --wait relies on it).
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ds_test", "-d", "ds_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
   mysql:
     image: mysql:8.4
     # Lets the test user create triggers and routines while binary logging is on.
@@ -17,6 +24,12 @@ services:
       MYSQL_PASSWORD: ds_test_pw
       MYSQL_DATABASE: ds_test
     ports: ["53306:3306"]
+    # TCP check as the test user: the init server runs with networking off.
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "ds_test", "-pds_test_pw", "--silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
   ssh:
     image: linuxserver/openssh-server:latest
     environment:
@@ -25,3 +38,9 @@ services:
       PASSWORD_ACCESS: "true"
       DOCKER_MODS: linuxserver/mods:openssh-server-ssh-tunnel
     ports: ["52222:2222"]
+    # Port 2222 (0x08AE) is listening.
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qi ':08AE 00000000:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
