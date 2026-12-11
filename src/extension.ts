@@ -237,6 +237,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
     history,
     shortcuts,
     refreshExplorer: () => explorer.refresh(),
+    onDidRefreshExplorer: explorer.onDidRefresh,
     refreshCodeLenses: () => codeLensChanged.fire(),
     command,
   };

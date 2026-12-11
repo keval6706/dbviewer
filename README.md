@@ -33,6 +33,9 @@ your machine to your databases and keeps passwords in your operating system's ke
 Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStorage (the OS keychain), never in settings files.
 
 ### Explorer
+- **Go to Table/Object…** (`Cmd+Alt+P` on macOS, `Ctrl+Alt+P` elsewhere, or the Command Palette) searches the tables, views, materialized views, functions and sequences of every open connection with VS Code's fuzzy matching; each item shows *connection · database · schema*. Saved connections that are not open are listed at the end: pick one to connect and add its objects. A table opens as if clicked in the tree (and joins Recent); a function or sequence opens its CREATE statement. Object lists are read once per connection (PostgreSQL: its default database) and kept until you refresh the tree, change an object from the tree, or disconnect.
+- **Workspace Symbols**: `Cmd/Ctrl+T` also finds the tables, views, functions and sequences of open connections; choosing one shows its definition read-only.
+- **Menus match the object**: views, materialized views and foreign tables keep the common actions (open, Show CREATE, rename, drop, favorites, copy name) but not table-only ones such as Duplicate Table, Empty Table, Add Column or Create Index; **Refresh Materialized View** appears only on materialized views.
 - **Favorites**: right-click a table or view and choose **Add to Favorites**. A **Favorites** folder appears first under its connection (for PostgreSQL it covers every database of the server and shows each table's database and schema). Click a favorite to open it, or expand it like the table itself; **Remove from Favorites** takes it out again.
 - **Recent tables**: the last 10 tables you opened on a connection are listed, newest first, in a collapsed **Recent** folder under it. Clear them with the button on the folder, or *Data Studio: Clear Recent Tables* for every connection. Turn the folder (and the recording) off with `dataStudio.explorer.showRecentTables`.
 - **Duplicate Connection** (connection context menu): a copy named "*name* (copy)" in the same folder, with the same settings and saved password and SSH secret.
@@ -79,7 +82,7 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 - **Compare Data…** (table context menu): compares two tables (on any connections) by key and lists added, changed and removed rows; **Generate Sync Script** opens the statements that make the target match the source in an editor for review. Nothing runs automatically.
 
 ### Schema
-- **Show ER Diagram** on a connection, database or schema: tables, columns and foreign keys with automatic layout, search, focus on a table and its neighbours, minimap, double-click to open a table, and SVG export.
+- **Show ER Diagram** on a connection, database or schema: tables, columns and foreign keys with automatic layout, search, focus on a table and its neighbours, minimap and double-click to open a table. A composite foreign key is one edge labelled with all its column pairs; hover an edge to highlight its columns on both tables. **Export** saves the visible tables as SVG, PNG (2×), Mermaid `erDiagram` or PlantUML (IE notation), or copies them as Mermaid. The text exports mark PK/FK columns and derive cardinality from the foreign key: `||` when its columns are NOT NULL (`|o` otherwise) and `o|` when they are unique (`o{` otherwise).
 - **Show CREATE Statement** for tables, views, indexes, constraints, triggers, sequences, types and functions; **Edit Definition** opens a view or function as `CREATE OR REPLACE` to change and run.
 
 ### Managing objects
@@ -163,7 +166,7 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 - Manual transactions are not available for SQLite.
 - MySQL procedures and functions with a `BEGIN … END` body can't be run from the editor yet: the statement splitter splits on their inner semicolons. Use the mysql client for those.
 - MySQL: a `?` inside a string literal in a statement that also uses `:name` parameters is treated as a placeholder by the driver.
-- ER diagrams draw each foreign key from its first column pair; PNG export isn't available (SVG is).
+- Go to Table/Object and Workspace Symbols list PostgreSQL objects of each connection's default database only.
 - Compare Data can't compare binary columns, and sync INSERTs into `GENERATED ALWAYS` identity columns fail.
 - Backup with certificate verification on needs the CA configured for the command-line tools outside Data Studio.
 - Restore stops at the first error. A dump made by `pg_dump` 17 or newer can't be restored into PostgreSQL 16 or older, because it sets `transaction_timeout`; back up with tools that match the target server's version.

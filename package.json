@@ -359,6 +359,17 @@
         "icon": "$(pulse)"
       },
       {
+        "command": "dataStudio.goToObject",
+        "title": "Go to Table/Object\u2026",
+        "category": "Data Studio",
+        "icon": "$(search)"
+      },
+      {
+        "command": "dataStudio.listObjects",
+        "title": "List Database Objects",
+        "category": "Data Studio"
+      },
+      {
         "command": "dataStudio.showErDiagram",
         "title": "Show ER Diagram",
         "category": "Data Studio",
@@ -492,6 +503,12 @@
         "command": "dataStudio.newQuery",
         "key": "ctrl+alt+n",
         "mac": "cmd+alt+n"
+      },
+      {
+        "command": "dataStudio.goToObject",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "when": "!findInputFocussed && !replaceInputFocussed && !searchViewletFocus"
       }
     ],
     "menus": {
@@ -565,17 +582,17 @@
         },
         {
           "command": "dataStudio.selectTop",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
           "group": "1_query@2"
         },
         {
           "command": "dataStudio.openTable",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
           "group": "inline@2"
         },
         {
           "command": "dataStudio.openTable",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
           "group": "1_query@3"
         },
         {
@@ -695,7 +712,7 @@
         },
         {
           "command": "dataStudio.compareData",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
           "group": "3_compare@1"
         },
         {
@@ -720,22 +737,22 @@
         },
         {
           "command": "dataStudio.showCreateStatement",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/ || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
           "group": "4_schema@2"
         },
         {
           "command": "dataStudio.editDefinition",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.routine(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/ || viewItem =~ /^object\\.routine(\\.|$)/)",
           "group": "4_schema@3"
         },
         {
           "command": "dataStudio.addFavorite",
-          "when": "view == dataStudio.connections && viewItem == table",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?$/",
           "group": "8_favorites@1"
         },
         {
           "command": "dataStudio.removeFavorite",
-          "when": "view == dataStudio.connections && viewItem == table.favorite",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?\\.favorite$/",
           "group": "8_favorites@1"
         },
         {
@@ -770,12 +787,12 @@
         },
         {
           "command": "dataStudio.addColumn",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/ || viewItem =~ /^object\\.column(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.column(\\.|$)/)",
           "group": "5_create@4"
         },
         {
           "command": "dataStudio.createIndex",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/ || viewItem =~ /^object\\.(column|index)(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.(column|index)(\\.|$)/)",
           "group": "5_create@5"
         },
         {
@@ -795,17 +812,17 @@
         },
         {
           "command": "dataStudio.duplicateTable",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/)",
           "group": "5_modify@3"
         },
         {
           "command": "dataStudio.refreshMaterializedView",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table\\.matview(\\.favorite)?$/)",
           "group": "5_modify@4"
         },
         {
           "command": "dataStudio.truncateTable",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/)",
           "group": "5_remove@1"
         },
         {
@@ -857,6 +874,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "dataStudio.listObjects",
+          "when": "false"
+        },
         {
           "command": "dataStudio.openTable",
           "when": "false"

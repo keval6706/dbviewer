@@ -4,6 +4,7 @@
  * so the export redraws tables as plain SVG shapes and text.
  */
 import type { ErdColumn, ErdRelation } from '../../../src/shared/erdProtocol';
+import { relationLabel } from './graph';
 import { HEADER_HEIGHT, ROW_HEIGHT } from './layout';
 
 export interface PlacedTable {
@@ -45,13 +46,28 @@ function rowCenter(table: PlacedTable, column: string): number {
   return table.y + HEADER_HEIGHT + index * ROW_HEIGHT + ROW_HEIGHT / 2;
 }
 
+interface EdgeEnds {
+  readonly sx: number;
+  readonly sy: number;
+  readonly tx: number;
+  readonly ty: number;
+  readonly leftToRight: boolean;
+}
+
+function edgeEnds(source: PlacedTable, sourceColumn: string, target: PlacedTable, targetColumn: string): EdgeEnds {
+  const leftToRight = source.x + source.width / 2 <= target.x + target.width / 2;
+  return {
+    sx: leftToRight ? source.x + source.width : source.x,
+    tx: leftToRight ? target.x : target.x + target.width,
+    sy: rowCenter(source, sourceColumn),
+    ty: rowCenter(target, targetColumn),
+    leftToRight,
+  };
+}
+
 /** A curved path from the referencing column to the referenced one, leaving from the facing sides. */
 export function edgePath(source: PlacedTable, sourceColumn: string, target: PlacedTable, targetColumn: string): string {
-  const leftToRight = source.x + source.width / 2 <= target.x + target.width / 2;
-  const sx = leftToRight ? source.x + source.width : source.x;
-  const tx = leftToRight ? target.x : target.x + target.width;
-  const sy = rowCenter(source, sourceColumn);
-  const ty = rowCenter(target, targetColumn);
+  const { sx, sy, tx, ty, leftToRight } = edgeEnds(source, sourceColumn, target, targetColumn);
   const bend = Math.max(40, Math.abs(tx - sx) / 2) * (leftToRight ? 1 : -1);
   const r = (n: number) => Math.round(n * 10) / 10;
   return `M${r(sx)},${r(sy)} C${r(sx + bend)},${r(sy)} ${r(tx - bend)},${r(ty)} ${r(tx)},${r(ty)}`;
@@ -104,7 +120,17 @@ export function buildSvg(tables: readonly PlacedTable[], relations: readonly Erd
     const target = byId.get(r.targetTable);
     if (!source || !target) return [];
     const d = edgePath(source, r.sourceColumns[0] ?? '', target, r.targetColumns[0] ?? '');
-    return [`<path d="${d}" fill="none" stroke="${c.edge}" stroke-width="1.5" marker-end="url(#erd-arrow)"/>`];
+    const path = `<path d="${d}" fill="none" stroke="${c.edge}" stroke-width="1.5" marker-end="url(#erd-arrow)"/>`;
+    const label = relationLabel(r);
+    if (!label) return [path];
+    // Composite keys: the curve is symmetric, so its midpoint is halfway between the ends.
+    const ends = edgeEnds(source, r.sourceColumns[0] ?? '', target, r.targetColumns[0] ?? '');
+    const x = Math.round(((ends.sx + ends.tx) / 2) * 10) / 10;
+    const y = Math.round(((ends.sy + ends.ty) / 2) * 10) / 10;
+    return [
+      path,
+      `<text x="${x}" y="${y - 4}" font-size="10" text-anchor="middle" fill="${c.muted}" stroke="${c.background}" stroke-width="3" paint-order="stroke">${escapeXml(label)}</text>`,
+    ];
   });
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
@@ -115,4 +141,12 @@ export function buildSvg(tables: readonly PlacedTable[], relations: readonly Erd
     ...tables.map((t) => tableSvg(t, c)),
     `</svg>`,
   ].join('\n');
+}
+
+/** Width and height of an SVG made by buildSvg, read from its root element. */
+export function svgSize(svg: string): { readonly width: number; readonly height: number } {
+  const root = /<svg\b[^>]*>/.exec(svg)?.[0] ?? '';
+  const width = Number(/\swidth="(\d+(?:\.\d+)?)"/.exec(root)?.[1] ?? 0);
+  const height = Number(/\sheight="(\d+(?:\.\d+)?)"/.exec(root)?.[1] ?? 0);
+  return { width, height };
 }
