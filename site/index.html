@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Studio: a free database client for VS Code</title>
+  <meta name="description" content="Browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite databases without leaving VS Code. Free, open source, no account, no telemetry.">
+  <meta property="og:title" content="Data Studio for VS Code">
+  <meta property="og:description" content="Browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite without leaving VS Code. Free and open source.">
+  <meta property="og:image" content="https://keval6706.github.io/dbviewer/assets/icon.png">
+  <meta name="theme-color" content="#0F2E4F">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="hero">
+    <nav class="top" aria-label="Site">
+      <a class="brand" href="./"><img src="assets/icon.png" alt="" width="32" height="32"><span>Data Studio</span></a>
+      <div class="top-links">
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/keval6706/dbviewer">GitHub</a>
+      </div>
+    </nav>
+
+    <div class="hero-copy">
+      <h1>Your databases, inside VS&nbsp;Code.</h1>
+      <p class="lede">Browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite next to your code. Free and open source, with no account to create and no telemetry.</p>
+      <div class="actions">
+        <a class="button primary" href="https://marketplace.visualstudio.com/items?itemName=KevalGangani.data-studio">Install from the Marketplace</a>
+        <a class="button ghost" href="https://github.com/keval6706/dbviewer">Read the source on GitHub</a>
+      </div>
+    </div>
+
+    <figure class="window" aria-label="Data Studio inside VS Code: the connections tree and a results grid with three selected cells">
+      <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span>orders.sql — shop</span></div>
+      <div class="workbench">
+        <aside class="tree" aria-hidden="true">
+          <p class="pane-title">Connections</p>
+          <ul>
+            <li class="conn on"><img src="assets/postgres.svg" alt="">shop <em>PostgreSQL · Production</em></li>
+            <li class="lvl1 open">public</li>
+            <li class="lvl2">Favorites</li>
+            <li class="lvl3 table fav">orders</li>
+            <li class="lvl2 open">Tables (12)</li>
+            <li class="lvl3 table">customers</li>
+            <li class="lvl3 table sel">orders</li>
+            <li class="lvl3 table">order_items</li>
+            <li class="lvl3 table">products</li>
+            <li class="conn"><img src="assets/mysql.svg" alt="">analytics <em>MySQL</em></li>
+            <li class="conn"><img src="assets/sqlite.svg" alt="">local.db <em>SQLite</em></li>
+          </ul>
+        </aside>
+        <div class="editor" aria-hidden="true">
+          <pre class="code"><span class="ln">1</span><span class="run">Run</span>
+<span class="ln">2</span><b>select</b> o.id, c.name, o.status, o.total
+<span class="ln">3</span><b>from</b> orders o
+<span class="ln">4</span><b>join</b> customers c <b>on</b> c.id = o.customer_id
+<span class="ln">5</span><b>where</b> o.created_at &gt; now() - <b>interval</b> <s>'7 days'</s>;</pre>
+          <div class="results">
+            <div class="tabs"><span class="tab active">Recent orders</span><span class="tab">Messages</span></div>
+            <table>
+              <thead><tr><th></th><th>id</th><th>name</th><th>status</th><th class="num">total</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td class="num">1042</td><td>Ana Ruiz</td><td>shipped</td><td class="num picked top">412.00</td></tr>
+                <tr><td>2</td><td class="num">1043</td><td>Kenji Mori</td><td>paid</td><td class="num picked">96.50</td></tr>
+                <tr><td>3</td><td class="num">1044</td><td>Lena Fischer</td><td><span class="null">NULL</span></td><td class="num picked bottom">776.00</td></tr>
+                <tr><td>4</td><td class="num">1045</td><td>Sam Okafor</td><td>refunded</td><td class="num">58.25</td></tr>
+              </tbody>
+            </table>
+            <p class="totals">3 cells selected: sum 1,284.50, average 428.17</p>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </header>
+
+  <main id="main">
+    <section class="engines" aria-labelledby="engines-title">
+      <h2 id="engines-title">One extension for three databases</h2>
+      <ul>
+        <li><img src="assets/postgres.svg" alt="" width="28" height="28"><div><strong>PostgreSQL</strong><span>Every database on the server, schemas, enums, functions, materialized views, notices.</span></div></li>
+        <li><img src="assets/mysql.svg" alt="" width="28" height="28"><div><strong>MySQL and MariaDB</strong><span>Routines with <code>BEGIN … END</code> and <code>DELIMITER</code>, warnings, triggers and checks.</span></div></li>
+        <li><img src="assets/sqlite.svg" alt="" width="28" height="28"><div><strong>SQLite</strong><span>Open a file and go. Nothing to install: it runs inside the extension.</span></div></li>
+      </ul>
+    </section>
+
+    <section id="features" class="features" aria-labelledby="features-title">
+      <h2 id="features-title">What you can do</h2>
+      <div class="groups">
+        <article>
+          <h3>Find your way around</h3>
+          <ul>
+            <li>A connections tree down to columns, indexes, keys, constraints and triggers.</li>
+            <li>Favorite and recent tables, plus <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> to jump to any table or function.</li>
+            <li>ER diagrams you can export as SVG, PNG, Mermaid or PlantUML.</li>
+          </ul>
+        </article>
+        <article>
+          <h3>Write and run SQL</h3>
+          <ul>
+            <li>Completion for tables and columns, <code>*</code> expanded into its columns, and <code>JOIN … ON</code> filled in from foreign keys.</li>
+            <li>A Run link on every statement, <code>:name</code>, <code>$1</code> and <code>?</code> parameters, and long queries you can cancel.</li>
+            <li>Notices and full error details, with the failing spot underlined in your editor.</li>
+          </ul>
+        </article>
+        <article>
+          <h3>Work with data</h3>
+          <ul>
+            <li>Edit rows in a grid, review the SQL, then save in one transaction.</li>
+            <li>Select cells like a spreadsheet: copy as CSV, Markdown, JSON or <code>INSERT</code> statements, and see their sum and average.</li>
+            <li>Filter by a cell, duplicate rows, set NULL or DEFAULT, and hide or pin columns per table.</li>
+          </ul>
+        </article>
+        <article>
+          <h3>Manage the database</h3>
+          <ul>
+            <li>Create, rename and drop databases, schemas, tables, columns and indexes.</li>
+            <li>Import CSV, JSON or Excel; export results or stream a whole query to a file.</li>
+            <li>Compare data between tables, watch sessions and locks, back up and restore.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="safety" aria-labelledby="safety-title">
+      <div class="safety-inner">
+        <h2 id="safety-title">Built to be careful with real data</h2>
+        <ul>
+          <li><strong>Read-only connections</strong> refuse anything that could change data.</li>
+          <li><strong>Production connections</strong> ask before every write, and an <code>UPDATE</code> or <code>DELETE</code> without <code>WHERE</code> always asks first.</li>
+          <li><strong>Drops and truncates</strong> show the exact SQL and make you type the object's name.</li>
+          <li><strong>Passwords</strong> live in your operating system's keychain, never in settings files.</li>
+          <li><strong>Nothing phones home.</strong> Data Studio talks only to the databases you connect to.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="install" class="install" aria-labelledby="install-title">
+      <h2 id="install-title">Install</h2>
+      <p>Search for <strong>Data Studio</strong> in the Extensions view, or run this in a terminal:</p>
+      <div class="command">
+        <code id="install-cmd">code --install-extension KevalGangani.data-studio</code>
+        <button type="button" class="copy" data-copy="install-cmd">Copy</button>
+      </div>
+      <p>Then open <strong>Data Studio</strong> in the activity bar and choose <strong>Add Connection</strong>. Requires VS&nbsp;Code 1.146 or newer. You can also download the <code>.vsix</code> from <a href="https://github.com/keval6706/dbviewer/releases/latest">GitHub Releases</a>.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Data Studio is free software under the <a href="https://github.com/keval6706/dbviewer/blob/main/LICENSE">MIT license</a>.</p>
+    <nav aria-label="Project">
+      <a href="https://github.com/keval6706/dbviewer">Source</a>
+      <a href="https://github.com/keval6706/dbviewer/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/keval6706/dbviewer/issues">Report a problem</a>
+      <a href="https://github.com/keval6706/dbviewer/blob/main/CONTRIBUTING.md">Contribute</a>
+    </nav>
+    <p class="fine">PostgreSQL, MySQL and SQLite names and logos are trademarks of their owners.</p>
+  </footer>
+
+  <script>
+    document.querySelectorAll('[data-copy]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var text = document.getElementById(button.getAttribute('data-copy')).textContent;
+        navigator.clipboard.writeText(text).then(function () {
+          button.textContent = 'Copied';
+          setTimeout(function () { button.textContent = 'Copy'; }, 1600);
+        }, function () {
+          button.textContent = 'Select and copy';
+        });
+      });
+    });
+  </script>
+</body>
+</html>
