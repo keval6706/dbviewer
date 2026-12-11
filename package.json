@@ -3,7 +3,7 @@
   "displayName": "Data Studio",
   "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
   "version": "0.1.0",
-  "publisher": "internal",
+  "publisher": "KevalGangani",
   "icon": "media/icon.png",
   "license": "MIT",
   "repository": {
