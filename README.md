@@ -61,6 +61,9 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 | `txn` | `BEGIN; … COMMIT;` |
 
 ### Query editor
+- **Autocomplete** from the editor's connection (once connected): schemas, tables, and columns, including the columns of an alias (`o.` lists the columns of the table aliased `o`).
+- **Expand `*`**: with the caret right after `*` (or `t.*`) in a SELECT list, *Expand \* into columns* in the suggestions (Ctrl+Space) or the lightbulb replaces it with the column list, qualified by alias when the query has several tables or an alias, and quoted only where needed.
+- **Joins from foreign keys**: after `JOIN ` the suggestions start with tables related by a foreign key to the tables already in the query, inserted as `table alias ON …`; after `JOIN table alias ON ` they start with the join conditions, in either direction, with multi-column keys joined by `AND`.
 - **Format SQL** (Format Document, or *Data Studio: Format SQL*) in the dialect of the editor's connection; keyword case and indent are settings.
 - **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL.
 - **Run SQL scripts**: *Run SQL Script…* on a `.sql` file (editor title, tab or Explorer menu) or *Run SQL Scripts in Folder…* runs every statement with a live progress list, Stop, an option to continue after errors and an option to run everything in one transaction (PostgreSQL/MySQL).

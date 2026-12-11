@@ -6,6 +6,12 @@ All notable changes to Data Studio are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Expand `*` into columns** from the completion list or the lightbulb on a select-list `*` / `t.*`, qualified by
+  alias when needed and quoted only where needed.
+- **Foreign-key joins in autocomplete**: after `JOIN`, related tables are suggested as `table alias ON …`; after
+  `JOIN table alias ON`, join conditions from foreign keys in both directions (multi-column keys joined with `AND`).
+- Autocomplete understands the statement better: aliases with or without `AS`, quoted and schema-qualified names,
+  CTE names, subqueries scoped to their own tables, and nothing suggested inside strings or comments.
 - Extension icon for the Marketplace and Extensions view, and a matching Data Studio icon in the activity bar.
 - **Favorite tables**: *Add to Favorites* / *Remove from Favorites* on tables and views; favorites show in a Favorites
   folder first under their connection and open like the table.
