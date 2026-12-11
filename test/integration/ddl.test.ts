@@ -229,7 +229,11 @@ describe('MySQL DDL', () => {
 
     const proc = await generateDdl(my, object(s, 'routine', 'ds_ddl_proc', { routineKind: 'procedure' }));
     expect(proc).toContain('PROCEDURE `ds_ddl_proc`()');
-    expect(await generateEditScript(my, object(s, 'routine', 'ds_ddl_proc', { routineKind: 'procedure' }))).toContain('DELIMITER');
+    const procScript = await generateEditScript(my, object(s, 'routine', 'ds_ddl_proc', { routineKind: 'procedure' }));
+    expect(procScript).not.toContain('DELIMITER');
+    // The BEGIN … END body stays one statement, so the edit script runs as is.
+    await run(my, procScript);
+    expect((await my.query('CALL ds_ddl_proc()', [], opts)).rows).toEqual([['2']]);
   });
 
   it('shows indexes, checks, unique keys and foreign keys on their own', async () => {

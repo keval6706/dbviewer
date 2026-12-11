@@ -1,6 +1,5 @@
 /** MySQL DDL text. Pure, unit-tested; src/features/ddl/mysqlDdl.ts reads the facts. */
 import { quoteIdent } from '../../sql/dialect';
-import { splitStatements } from '../../sql/splitStatements';
 import { commentBlock, joinStatements, qualify, terminate } from './sqlText';
 
 export interface MysqlIndexPart {
@@ -73,11 +72,6 @@ export function mysqlViewOrReplace(createView: string): string {
   return terminate(createView.trim().replace(/^CREATE\s+(OR\s+REPLACE\s+)?/i, 'CREATE OR REPLACE '));
 }
 
-/** True when a routine body has semicolons of its own (BEGIN … END), so a script runner would split it. */
-export function hasInnerStatements(createRoutine: string): boolean {
-  return splitStatements(createRoutine.trim().replace(/;+\s*$/, ''), true).length > 1;
-}
-
 /**
  * "Edit Definition" script for a MySQL view or routine. MySQL has CREATE OR REPLACE for views only,
  * so a function or procedure is dropped and created again.
@@ -94,12 +88,5 @@ export function buildMysqlEditScript(kind: 'view' | 'function' | 'procedure', sc
     `Between the two statements it does not exist, and privileges granted on it are dropped with it.`,
     `The DEFINER clause needs the SET_USER_ID (or SUPER) privilege when it names another account.`,
   ];
-  if (hasInnerStatements(create)) {
-    header.push(
-      '',
-      'This body has statements of its own (BEGIN … END). Data Studio splits scripts on semicolons,',
-      'so run this script from the mysql command-line client (using DELIMITER), or keep the body to one statement.',
-    );
-  }
   return `${commentBlock(header)}\n\n${terminate(`DROP ${keyword} IF EXISTS ${qualified}`)}\n\n${terminate(create)}\n`;
 }

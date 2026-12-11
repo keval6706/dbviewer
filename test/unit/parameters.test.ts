@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bindParameters, findParameters, parameterNames, parameterValue } from '../../src/features/parameters/namedParameters';
 
-const names = (sql: string, mysql = false) => findParameters(sql, mysql).map((p) => p.name);
+const names = (sql: string, mysql = false) => findParameters(sql, mysql ? 'mysql' : 'postgres').map((p) => p.name);
 
 describe('findParameters', () => {
   it('finds :name parameters in order', () => {

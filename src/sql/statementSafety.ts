@@ -3,6 +3,7 @@
  * and production confirmations. Works on text with comments and string literals blanked out,
  * so keywords inside them are ignored.
  */
+import { splitStatements } from './splitStatements';
 
 /**
  * Replaces comments, string literals and quoted identifiers with spaces, keeping offsets.
@@ -57,7 +58,7 @@ export function blankCommentsAndStrings(sql: string, mysqlSyntax = false): strin
       const stop = Math.min(j + 1, sql.length);
       out += ' '.repeat(stop - i);
       i = stop;
-    } else if (ch === '$') {
+    } else if (ch === '$' && !mysqlSyntax) {
       // PostgreSQL dollar quoting: $$...$$ or $tag$...$tag$
       const tag = /^\$[A-Za-z_]*\$/.exec(sql.slice(i))?.[0];
       if (tag) {
@@ -185,7 +186,11 @@ function isReadOnlyBlanked(blanked: string): boolean {
  * reads only if every one of them does.
  */
 export function isReadOnlyStatement(sql: string, mysqlSyntax = false): boolean {
-  return blankCommentsAndStrings(sql, mysqlSyntax).split(';').every(isReadOnlyBlanked);
+  // Split like Run does (DELIMITER lines, routine bodies), then also at every semicolon left after
+  // blanking: MySQL executes the body of `/*! … */` comments, which may hold more statements.
+  return splitStatements(sql, mysqlSyntax).every((span) =>
+    blankCommentsAndStrings(span.text, mysqlSyntax).split(';').every(isReadOnlyBlanked),
+  );
 }
 
 export interface MissingWhere {
