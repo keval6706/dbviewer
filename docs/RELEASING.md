@@ -4,8 +4,9 @@
 
 1. **Repository details** are set in `package.json` (`keval6706/dbviewer`); the packager turns README links
    into full GitHub URLs for the Marketplace page.
-2. **Marketplace publisher.** Create a publisher at <https://marketplace.visualstudio.com/manage> and set
-   `"publisher"` in `package.json` to its id (it is currently the placeholder `internal`).
+2. **Marketplace publisher.** Done: publisher `KevalGangani`
+   (<https://marketplace.visualstudio.com/manage/publishers/KevalGangani>), set as `"publisher"` in `package.json`.
+   The extension id is `KevalGangani.data-studio`.
 3. **Icon.** Done: `media/icon.png` (256×256, rendered from `media/icon.svg`) is set as `"icon"` in `package.json`.
    To change it, edit `media/icon.svg` and re-render the PNG at 256×256.
 4. **Marketplace token.** Create an Azure DevOps personal access token with the *Marketplace → Manage* scope.

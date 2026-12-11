@@ -14,7 +14,7 @@ import type { ObjectDeps } from '../../src/features/objects/execute';
 import { OBJECT_COMMANDS, runObjectCommand } from '../../src/features/objects/index';
 import type { ObjectUi } from '../../src/features/objects/ui';
 
-const EXTENSION_ID = 'internal.data-studio';
+const EXTENSION_ID = 'KevalGangani.data-studio';
 
 async function api(): Promise<DataStudioApi> {
   const extension = vscode.extensions.getExtension<DataStudioApi>(EXTENSION_ID);
