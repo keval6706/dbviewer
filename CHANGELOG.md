@@ -5,6 +5,8 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
 ### Changed
 - The sort direction in grid headers is a small arrow icon at the right edge of the column, in the theme's accent colour, instead of a ▲/▼ text glyph; sortable columns show a faint sort hint on hover.
 
@@ -113,6 +115,7 @@ First public release: a free, open-source database client for VS Code.
   parameter prompt, which now also shows a type written next to a parameter (`$1::int`, `CAST(? AS DATE)`).
 - Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
 
-[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/keval6706/dbviewer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/keval6706/dbviewer/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/keval6706/dbviewer/releases/tag/v1.0.0
