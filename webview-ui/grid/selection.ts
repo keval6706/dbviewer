@@ -23,6 +23,12 @@ export interface CellRange {
   readonly left: number;
   readonly bottom: number;
   readonly right: number;
+  /**
+   * The selected columns, left to right as shown, when the grid shows its columns reordered or
+   * with some hidden (see toDataRange). Then left/right are only their smallest and largest index.
+   * Without it the selected columns are left..right.
+   */
+  readonly cols?: readonly number[];
 }
 
 export interface GridBounds {
@@ -54,11 +60,13 @@ export function normalize(selection: GridSelection): CellRange {
 }
 
 export function cellCount(range: CellRange): number {
-  return (range.bottom - range.top + 1) * (range.right - range.left + 1);
+  const width = range.cols ? range.cols.length : range.right - range.left + 1;
+  return (range.bottom - range.top + 1) * width;
 }
 
 export function isInRange(range: CellRange, row: number, col: number): boolean {
-  return row >= range.top && row <= range.bottom && col >= range.left && col <= range.right;
+  if (row < range.top || row > range.bottom) return false;
+  return range.cols ? range.cols.includes(col) : col >= range.left && col <= range.right;
 }
 
 export function extendTo(selection: GridSelection, focus: CellPos): GridSelection {
@@ -150,14 +158,17 @@ export function clampSelection(selection: GridSelection | null, bounds: GridBoun
 
 /** Selected cells, row by row. */
 export function* selectedCells(range: CellRange): Generator<CellPos> {
+  const cols = selectedColumns(range);
   for (let row = range.top; row <= range.bottom; row++) {
-    for (let col = range.left; col <= range.right; col++) {
+    for (const col of cols) {
       yield { row, col };
     }
   }
 }
 
+/** Selected column indexes, left to right as shown. */
 export function selectedColumns(range: CellRange): number[] {
+  if (range.cols) return [...range.cols];
   return Array.from({ length: range.right - range.left + 1 }, (_, i) => range.left + i);
 }
 

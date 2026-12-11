@@ -16,22 +16,11 @@ import {
   IconTransform,
   IconTrash,
 } from '@tabler/icons-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { ForeignKeyLink, HostMessage, TablePage, TableQuery } from '../src/shared/protocol';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import type { ForeignKeyLink, TableQuery } from '../src/shared/protocol';
 import type { CellValue } from '../src/shared/types';
 import { CellEditor } from './CellEditor';
-import {
-  addInsert,
-  EMPTY_EDITS,
-  parseInput,
-  pendingCount,
-  removeInsert,
-  setCell,
-  setInsertCell,
-  toggleDelete,
-  toRowEdits,
-  type PendingEdits,
-} from './editState';
+import { addInsert, EMPTY_EDITS, parseInput, pendingCount, removeInsert, setCell, setInsertCell, toggleDelete, toRowEdits } from './editState';
 import { ExportMenu } from './ExportMenu';
 import { FilterBar } from './FilterBar';
 import { Grid, type CellRange, type GridRow } from './Grid';
@@ -45,10 +34,11 @@ import { AutoRefreshControl, useAutoRefresh, type AutoRefreshSeconds } from './f
 import { rowKeyAction } from './features/inspector/keys';
 import { TableInspector } from './features/inspector/TableInspector';
 import { TransposedView } from './features/inspector/TransposedView';
+import { ColumnsMenu } from './features/columns/ColumnsMenu';
+import { useTableColumnLayout } from './features/columns/useTableColumnLayout';
 import { useTableActions } from './features/tableActions/useTableActions';
-import { post, useHostMessages } from './vscode';
-
-type Preview = { readonly statements: readonly string[]; readonly error: string | null } | null;
+import { useTableState } from './features/tableEditor/useTableState';
+import { post } from './vscode';
 
 const BINARY = /bytea|blob|binary/i;
 const ENV_COLOR = { development: 'green', staging: 'yellow', production: 'red' } as const;
@@ -56,74 +46,6 @@ const ENV_COLOR = { development: 'green', staging: 'yellow', production: 'red' }
 function notify(kind: 'info' | 'success' | 'error', message: string): void {
   const color = kind === 'error' ? 'red' : kind === 'success' ? 'teal' : 'blue';
   notifications.show({ color, message, autoClose: kind === 'error' ? 8000 : 4000 });
-}
-
-/** After an auto-refresh the selected row stays selected if it still exists; any other load clears it. */
-function keptSelection(keep: boolean, rowCount: number) {
-  return (current: number | null): number | null => (keep && current !== null && current < rowCount ? current : null);
-}
-
-function useTableState() {
-  const [page, setPage] = useState<TablePage | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [edits, setEdits] = useState<PendingEdits>(EMPTY_EDITS);
-  const [editing, setEditing] = useState<{ row: number; col: number } | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [preview, setPreview] = useState<Preview>(null);
-  const [busy, setBusy] = useState(true);
-  const [saving, setSaving] = useState(false);
-  /** A query the host asked to show (e.g. a followed foreign key); applied through load(). */
-  const [requestedQuery, setRequestedQuery] = useState<{ query: TableQuery } | null>(null);
-  const [lastLoadedAt, setLastLoadedAt] = useState(0);
-  /** Set by auto-refresh so the reloaded page keeps the selected row. */
-  const keepSelection = useRef(false);
-
-  useHostMessages((message: HostMessage) => {
-    switch (message.type) {
-      case 'tablePage':
-        setPage(message.page);
-        setLoadError(null);
-        setEdits(EMPTY_EDITS);
-        setEditing(null);
-        setSelected(keptSelection(keepSelection.current, message.page.result.rows.length));
-        keepSelection.current = false;
-        setLastLoadedAt(Date.now());
-        setBusy(false);
-        break;
-      case 'tableError':
-        keepSelection.current = false;
-        setLoadError(message.error);
-        setBusy(false);
-        break;
-      case 'savedFilters':
-        // Only the saved list changed: keep the rows and any unsaved edits.
-        setPage((p) => (p ? { ...p, savedFilters: message.filters } : p));
-        break;
-      case 'applyQuery':
-        setRequestedQuery({ query: message.query });
-        break;
-      case 'editPreview':
-        setPreview({ statements: message.statements, error: message.error });
-        break;
-      case 'editApplied':
-        setSaving(false);
-        if (message.ok) {
-          setPreview(null);
-          notify('success', message.message);
-        } else {
-          setPreview((p) => ({ statements: p?.statements ?? [], error: message.message }));
-        }
-        break;
-      default:
-        break;
-    }
-  });
-
-  return {
-    page, loadError, setLoadError, edits, setEdits, editing, setEditing,
-    selected, setSelected, preview, setPreview, busy, setBusy, saving, setSaving,
-    requestedQuery, setRequestedQuery, lastLoadedAt, keepSelection,
-  };
 }
 
 export function TableView() {
@@ -136,6 +58,7 @@ export function TableView() {
   const [filterOverlay, setFilterOverlay] = useState(false);
   const [selectedRange, setSelectedRange] = useState<CellRange | null>(null);
   const { page, edits, editing } = s;
+  const columnLayout = useTableColumnLayout(page);
 
   const columns = useMemo(() => page?.result.columns ?? [], [page]);
   const editable = Boolean(page && page.readOnlyReason === null);
@@ -480,6 +403,7 @@ export function TableView() {
           </Button>
         </Tooltip>
         <AutoRefreshControl seconds={autoSeconds} onChange={setAutoSeconds} pausedReason={pausedReason} lastLoadedAt={s.lastLoadedAt} />
+        {!transposed && <ColumnsMenu columns={columns} types={columnTypes} layout={columnLayout.layout} onChange={columnLayout.setLayout} />}
         <Box style={{ flex: 1 }} />
         {count > 0 && (
           <Group gap={6} wrap="nowrap">
@@ -560,6 +484,8 @@ export function TableView() {
         links={links}
         onFollowLink={followLink}
         contextMenuItems={tableActions.menuItems}
+        columnLayout={columnLayout.layout}
+        onColumnLayoutChange={columnLayout.setLayout}
         onKeyDown={(event, range) => {
           tableActions.onKeyDown(event, range);
           if (!event.defaultPrevented) onGridKey(true)(event);

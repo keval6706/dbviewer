@@ -157,3 +157,21 @@ describe('deleteRows', () => {
     expect(deleteRows({ ...EMPTY_EDITS, deletes: [0] }, [0, 1], 3).deletes).toEqual([0, 1]);
   });
 });
+
+describe('ranges over reordered or hidden columns', () => {
+  it('Set NULL changes only the shown, selected data columns', () => {
+    // score and blob selected side by side, with total (between them in the table) hidden.
+    const range = { top: 2, bottom: 2, left: 2, right: 4, cols: [4, 2] };
+    const result = setCells(EMPTY_EDITS, context(EMPTY_EDITS), range, { kind: 'value', value: null });
+    expect(result.edits.updates[2]).toEqual({ score: null });
+    expect(result.skipped).toEqual([]);
+    expect(result.changed).toBe(1);
+  });
+
+  it('Fill down copies the top value of each shown column, skipping hidden columns between them', () => {
+    const skipHidden = { top: 0, bottom: 2, left: 0, right: 2, cols: [2, 0] };
+    const result = fillDown(EMPTY_EDITS, context(EMPTY_EDITS), skipHidden);
+    expect(result.edits.updates[2]).toEqual({ score: 10 });
+    expect(result.edits.updates[2]).not.toHaveProperty('name');
+  });
+});

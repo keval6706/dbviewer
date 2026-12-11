@@ -6,6 +6,11 @@ All notable changes to Data Studio are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Grid columns**: hide, pin (freeze), reorder (drag a header, *Move left/right*, `Alt+Shift+Left/Right`), autofit and
+  resize columns from the header's right-click menu; a **Columns** picker in the table editor (searchable, with types,
+  *Show all* and *Reset*) and an "N hidden" indicator. Remembered per table (connection, database, schema, table); new
+  columns appear at the end and dropped ones are forgotten. Query results keep the layout for the session. Copy As,
+  filters and row actions use the visible columns as selected.
 - **Expand `*` into columns** from the completion list or the lightbulb on a select-list `*` / `t.*`, qualified by
   alias when needed and quoted only where needed.
 - **Foreign-key joins in autocomplete**: after `JOIN`, related tables are suggested as `table alias ON …`; after

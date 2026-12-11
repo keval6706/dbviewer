@@ -73,3 +73,11 @@ export function gridKey(
       return null;
   }
 }
+
+/** Alt+Shift+Left/Right moves the selected column; -1 is left. Null for every other key. */
+export function columnMoveKey(event: GridKeyInput): -1 | 1 | null {
+  if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return null;
+  if (event.key === 'ArrowLeft') return -1;
+  if (event.key === 'ArrowRight') return 1;
+  return null;
+}
