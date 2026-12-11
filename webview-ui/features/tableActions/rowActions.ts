@@ -6,7 +6,7 @@
 import type { CellValue, ColumnInfo, Dialect } from '../../../src/shared/types';
 import { editorKind } from '../../columnKinds';
 import { addInsert, setCell, setCellDefault, setInsertCell, type PendingEdits } from '../../editState';
-import type { CellRange } from '../../grid/selection';
+import { selectedColumns, type CellRange } from '../../grid/selection';
 
 /** A row as the grid shows it (structurally a GridRow; kept here so this module has no JSX imports). */
 export interface ShownRow {
@@ -117,10 +117,12 @@ function applyAll(
   );
 }
 
+/** Selected cells from `fromRow` down; only the columns shown (a range can skip hidden columns). */
 function cellsOf(range: CellRange, fromRow = range.top) {
   const cells: { row: number; col: number }[] = [];
+  const cols = selectedColumns(range);
   for (let row = fromRow; row <= range.bottom; row++) {
-    for (let col = range.left; col <= range.right; col++) cells.push({ row, col });
+    for (const col of cols) cells.push({ row, col });
   }
   return cells;
 }

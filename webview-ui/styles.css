@@ -100,7 +100,7 @@ body {
   margin-left: 6px; font-weight: 400; font-size: 0.85em;
   color: var(--vscode-descriptionForeground); opacity: 0.85;
 }
-.cell.changed { background: var(--vscode-diffEditor-insertedTextBackground, rgba(255, 200, 0, 0.18)); }
+.cell.changed { --cell-bg: var(--vscode-diffEditor-insertedTextBackground, rgba(255, 200, 0, 0.18)); background: var(--cell-bg); }
 /* Pinned when scrolling sideways: it must be opaque, or the cells scrolling under it show through. */
 .cell.rownum {
   text-align: right; color: var(--vscode-editorLineNumber-foreground);
@@ -197,18 +197,47 @@ body.vscode-light .json-inline .j-null, body.vscode-high-contrast-light .json-in
 
 /* Cell selection: dragging selects cells, not text. The anchor (active cell) gets an outline. */
 .grid-row { user-select: none; }
-.cell.sel { background: var(--vscode-editor-inactiveSelectionBackground, var(--vscode-list-inactiveSelectionBackground)); }
+.cell.sel { --cell-bg: var(--vscode-editor-inactiveSelectionBackground, var(--vscode-list-inactiveSelectionBackground)); background: var(--cell-bg); }
 .grid-scroll:focus .cell.sel,
-.grid-scroll:focus-within .cell.sel { background: var(--vscode-editor-selectionBackground, var(--vscode-list-activeSelectionBackground)); }
+.grid-scroll:focus-within .cell.sel { --cell-bg: var(--vscode-editor-selectionBackground, var(--vscode-list-activeSelectionBackground)); background: var(--cell-bg); }
 .cell.sel.changed { box-shadow: inset 0 -2px 0 var(--vscode-diffEditor-insertedTextBackground, rgba(255, 200, 0, 0.6)); }
 .cell.active { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .cell.rownum { cursor: default; }
 .cell.rownum.in-range { color: var(--vscode-editorLineNumber-activeForeground, var(--vscode-foreground)); font-weight: 600; }
 .cell.rownum.corner { cursor: pointer; }
-.cell.header.in-range { background: var(--vscode-list-hoverBackground); }
+.cell.header.in-range { --cell-bg: var(--vscode-list-hoverBackground); background: var(--cell-bg); }
 .menu-shortcut { font-size: 11px; color: var(--vscode-descriptionForeground); }
 
 /* Totals of the selected cells; each figure copies itself when clicked. */
 .selection-status { min-width: 0; overflow: hidden; }
 .selection-stat { max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 2px; padding: 0 2px; }
 .selection-stat:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
+
+/*
+ * Pinned (frozen) columns stick after the row numbers when scrolling sideways. Like the row
+ * numbers they must be opaque: the cell's own color (--cell-bg: selection, change) and the row's
+ * color (--row-bg) are painted over the editor background, so scrolled cells never show through.
+ */
+.grid-scroll .grid-row .cell.pinned {
+  position: sticky; z-index: 1;
+  background:
+    linear-gradient(var(--cell-bg, transparent), var(--cell-bg, transparent)),
+    linear-gradient(var(--row-bg, transparent), var(--row-bg, transparent)),
+    var(--vscode-editor-background);
+}
+.grid-scroll .grid-header .cell.pinned {
+  position: sticky; z-index: 2;
+  background:
+    linear-gradient(var(--cell-bg, transparent), var(--cell-bg, transparent)),
+    var(--vscode-editorGroupHeader-tabsBackground, var(--vscode-editor-background));
+}
+.grid-row.deleted .cell.pinned { opacity: 1; color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground)); }
+.grid-scroll .cell.pinned-last { box-shadow: 2px 0 0 var(--vscode-panel-border); }
+
+/* Dragging a header to move the column: the dragged one dims, a bar marks where it will land. */
+.cell.header.dragging { opacity: 0.5; }
+.cell.header.drop-before { box-shadow: inset 2px 0 0 var(--vscode-focusBorder); }
+.cell.header.drop-after { box-shadow: inset -2px 0 0 var(--vscode-focusBorder); }
+.header-label[draggable='true'] { cursor: pointer; }
+.columns-list { max-height: 320px; overflow-y: auto; }
+.columns-list .column-type { color: var(--vscode-descriptionForeground); font-size: 0.85em; }

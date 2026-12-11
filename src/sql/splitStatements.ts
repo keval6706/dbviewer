@@ -1,121 +1,118 @@
+/**
+ * Splits SQL scripts into statements. Used by Run (statement at cursor, selection, file), the Run
+ * code lenses, Run Script, the plan view and the safety checks, so all of them agree.
+ */
+import { INITIAL_BLOCK_STATE, insideBlock, onSymbol, onWord, type BlockState } from './compoundBlocks';
+import { isWordChar, skipNonCode, wordEnd } from './sqlLexer';
+
 export interface StatementSpan {
   readonly text: string;
   /** Offset of the first non-blank character of the statement in the source. */
   readonly start: number;
-  /** Offset just past the statement's last character (before any terminating semicolon). */
+  /** Offset just past the statement's last character (before any terminating delimiter). */
   readonly end: number;
 }
 
-/** Returns the index just past a quoted section that starts at `i`, honouring doubled quotes and backslash escapes. */
-function skipQuoted(source: string, i: number, quote: string, backslashEscapes: boolean): number {
-  let j = i + 1;
-  while (j < source.length) {
-    const ch = source[j];
-    if (backslashEscapes && ch === '\\') {
-      j += 2;
-      continue;
-    }
-    if (ch === quote) {
-      if (source[j + 1] === quote) {
-        j += 2;
-        continue;
-      }
-      return j + 1;
-    }
-    j += 1;
-  }
-  return source.length;
-}
+/** `DELIMITER xx` on its own line, as the mysql command-line client accepts it. */
+const DELIMITER_COMMAND = /[ \t]*delimiter[ \t]+(\S+)[ \t]*(?:(?:--[ \t]|#)[^\n]*)?(?:\r?\n|$)/iy;
 
-/** Postgres dollar-quoted strings: $tag$ ... $tag$. Returns -1 when `i` does not start one. */
-function skipDollarQuoted(source: string, i: number): number {
-  const match = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(source.slice(i, i + 64));
-  if (!match) {
-    return -1;
-  }
-  const tag = match[0];
-  const close = source.indexOf(tag, i + tag.length);
-  return close === -1 ? source.length : close + tag.length;
-}
-
-function skipToLineEnd(source: string, i: number): number {
-  const newline = source.indexOf('\n', i);
-  return newline === -1 ? source.length : newline + 1;
-}
-
-function skipBlockComment(source: string, i: number): number {
-  const close = source.indexOf('*/', i + 2);
-  return close === -1 ? source.length : close + 2;
-}
-
-/** Index just past the token at `i` when it is a string or comment, otherwise -1. */
-function skipNonCode(source: string, i: number, backslashEscapes: boolean): number {
-  const ch = source[i];
-  const next = source[i + 1];
-  if (ch === "'") {
-    return skipQuoted(source, i, "'", backslashEscapes);
-  }
-  if (ch === '"' || ch === '`') {
-    return skipQuoted(source, i, ch, false);
-  }
-  if (ch === '-' && next === '-') {
-    return skipToLineEnd(source, i);
-  }
-  if (ch === '#' && backslashEscapes) {
-    return skipToLineEnd(source, i);
-  }
-  if (ch === '/' && next === '*') {
-    return skipBlockComment(source, i);
-  }
-  if (ch === '$') {
-    return skipDollarQuoted(source, i);
-  }
-  return -1;
-}
-
-function makeSpan(source: string, from: number, to: number): StatementSpan | undefined {
+function makeSpan(source: string, from: number, to: number, mysqlSyntax: boolean): StatementSpan | undefined {
   const raw = source.slice(from, to);
   const leading = raw.length - raw.trimStart().length;
   const text = raw.trim();
-  if (text.length === 0 || isOnlyComments(text)) {
+  if (text.length === 0 || isOnlyComments(text, mysqlSyntax)) {
     return undefined;
   }
   return { text, start: from + leading, end: from + leading + text.length };
 }
 
-function isOnlyComments(text: string): boolean {
+/** MySQL runs the body of an executable comment (`/*! … *\/`), so such text is not "only comments". */
+function isOnlyComments(text: string, mysqlSyntax: boolean): boolean {
+  if (mysqlSyntax && text.includes('/*!')) {
+    return false;
+  }
   const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
-  return stripped.trim().length === 0;
+  return (mysqlSyntax ? stripped.replace(/#[^\n]*/g, '') : stripped).trim().length === 0;
+}
+
+/** The new delimiter and the offset after the command line, when a DELIMITER command starts at `i`. */
+function delimiterCommand(source: string, i: number): { readonly delimiter: string; readonly next: number } | undefined {
+  if (i > 0 && source[i - 1] !== '\n') {
+    return undefined;
+  }
+  DELIMITER_COMMAND.lastIndex = i;
+  const match = DELIMITER_COMMAND.exec(source);
+  return match ? { delimiter: match[1], next: i + match[0].length } : undefined;
+}
+
+interface Scan {
+  readonly start: number;
+  readonly block: BlockState;
+}
+
+/** Appends the statement ending at `to` (if it holds code) to `spans` and starts the next one at `next`. */
+function closeStatement(spans: StatementSpan[], scan: Scan, source: string, to: number, next: number, mysqlSyntax: boolean): Scan {
+  const span = makeSpan(source, scan.start, to, mysqlSyntax);
+  if (span) {
+    spans.push(span);
+  }
+  return { start: next, block: INITIAL_BLOCK_STATE };
+}
+
+/** Feeds the word at `i` to the block tracker; numbers and qualified names (`t.end`, `@begin`) are not keywords. */
+function feedWord(block: BlockState, source: string, i: number, end: number, mysqlSyntax: boolean): BlockState {
+  const keyword = /[A-Za-z_]/.test(source[i]) && source[i - 1] !== '.' && source[i - 1] !== '@';
+  return keyword ? onWord(block, source.slice(i, end), source, end, mysqlSyntax) : onSymbol(block, source[i], source[i + 1]);
 }
 
 /**
- * Splits a SQL script on top-level semicolons, ignoring those inside strings,
- * quoted identifiers, comments and Postgres dollar quotes.
- * `mysqlSyntax` enables backslash escapes in strings and `#` comments.
+ * Splits a SQL script on top-level semicolons, ignoring those inside strings, quoted identifiers,
+ * comments, Postgres dollar quotes and routine bodies (BEGIN … END; see compoundBlocks.ts).
+ * `mysqlSyntax` enables backslash escapes in strings, `#` comments and `DELIMITER` lines, which
+ * switch the delimiter (and are not part of any statement), and turns off dollar quoting.
  */
 export function splitStatements(source: string, mysqlSyntax = false): StatementSpan[] {
+  // Local accumulator: copying the list per statement would be quadratic on large scripts.
   const spans: StatementSpan[] = [];
-  let statementStart = 0;
+  let scan: Scan = { start: 0, block: INITIAL_BLOCK_STATE };
+  let delimiter = ';';
   let i = 0;
   while (i < source.length) {
+    const command = mysqlSyntax ? delimiterCommand(source, i) : undefined;
+    if (command) {
+      scan = closeStatement(spans, scan, source, i, command.next, mysqlSyntax);
+      delimiter = command.delimiter;
+      i = command.next;
+      continue;
+    }
     const skipped = skipNonCode(source, i, mysqlSyntax);
     if (skipped !== -1) {
       i = skipped;
       continue;
     }
-    if (source[i] === ';') {
-      const span = makeSpan(source, statementStart, i);
-      if (span) {
-        spans.push(span);
+    if (delimiter !== ';') {
+      if (source.startsWith(delimiter, i)) {
+        scan = closeStatement(spans, scan, source, i, i + delimiter.length, mysqlSyntax);
+        i += delimiter.length;
+      } else {
+        i += 1;
       }
-      statementStart = i + 1;
+      continue;
     }
-    i += 1;
+    const ch = source[i];
+    if (ch === ';' && !insideBlock(scan.block)) {
+      scan = closeStatement(spans, scan, source, i, i + 1, mysqlSyntax);
+      i += 1;
+    } else if (isWordChar(ch)) {
+      const end = wordEnd(source, i);
+      scan = { ...scan, block: feedWord(scan.block, source, i, end, mysqlSyntax) };
+      i = end;
+    } else {
+      scan = /\s/.test(ch) ? scan : { ...scan, block: onSymbol(scan.block, ch, source[i + 1]) };
+      i += 1;
+    }
   }
-  const tail = makeSpan(source, statementStart, source.length);
-  if (tail) {
-    spans.push(tail);
-  }
+  closeStatement(spans, scan, source, source.length, source.length, mysqlSyntax);
   return spans;
 }
 

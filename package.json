@@ -4,6 +4,7 @@
   "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
   "version": "0.1.0",
   "publisher": "internal",
+  "icon": "media/icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -34,7 +35,7 @@
     "Visualization"
   ],
   "galleryBanner": {
-    "color": "#1e1e1e",
+    "color": "#123B66",
     "theme": "dark"
   },
   "qna": false,
@@ -59,15 +60,18 @@
       "dataStudio": [
         {
           "id": "dataStudio.connections",
+          "icon": "media/views/connections.svg",
           "name": "Connections"
         },
         {
           "id": "dataStudio.saved",
+          "icon": "media/views/saved.svg",
           "name": "Saved Queries",
           "visibility": "collapsed"
         },
         {
           "id": "dataStudio.history",
+          "icon": "media/views/history.svg",
           "name": "Query History",
           "visibility": "collapsed"
         }

@@ -132,6 +132,35 @@ function defineTests(): void {
       assert.equal(lenses.length, 2);
     });
 
+    test('runs a script with a trigger body (BEGIN … END) as whole statements', async () => {
+      const { editors } = await api();
+      const content = [
+        'create table ztrg_items (id integer primary key, qty integer);',
+        'create table ztrg_log (item integer, note text);',
+        'create trigger ztrg_items_ai after insert on ztrg_items begin',
+        "  insert into ztrg_log values (new.id, 'added;');",
+        "  update ztrg_log set note = note || case when new.qty > 1 then ' many' else ' one' end where item = new.id;",
+        'end;',
+        'insert into ztrg_items values (1, 5);',
+      ].join('\n');
+      const document = await vscode.workspace.openTextDocument({ language: 'sql', content });
+      await editors.set(document, connectionId);
+      await vscode.window.showTextDocument(document);
+      const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', document.uri);
+      assert.equal(lenses.length, 4, 'one Run lens per statement, the trigger included');
+      await vscode.commands.executeCommand('dataStudio.runQuery');
+
+      const check = new SqliteAdapter({ filePath, wasmPath: join(__dirname, '..', 'dist', 'sql-wasm.wasm') });
+      await check.connect();
+      const result = await check.query('select item, note from ztrg_log', [], { maxRows: 10 });
+      // Leave the database as later tests expect it: one table.
+      await check.query('drop table ztrg_items', [], { maxRows: 1 });
+      await check.query('drop table ztrg_log', [], { maxRows: 1 });
+      await check.close();
+      await (await api()).manager.disconnect(connectionId);
+      assert.deepEqual(result.rows, [[1, 'added; many']]);
+    });
+
     test('opens a table without errors', async () => {
       await vscode.commands.executeCommand('dataStudio.openTable', {
         type: 'table',
@@ -293,6 +322,48 @@ function defineTests(): void {
         await new Promise((r) => setTimeout(r, 100));
       }
       assert.ok(findTab(), 'orders tab is open');
+    });
+
+    test('expands * and completes JOIN conditions from foreign keys', async () => {
+      const { editors } = await api();
+      const labelOf = (i: vscode.CompletionItem): string => (typeof i.label === 'string' ? i.label : i.label.label);
+      const textOf = (i: vscode.CompletionItem | undefined): string =>
+        i?.insertText instanceof vscode.SnippetString ? i.insertText.value : String(i?.insertText ?? '');
+      const complete = async (content: string, caret: string): Promise<vscode.CompletionItem[]> => {
+        const document = await vscode.workspace.openTextDocument({ language: 'sql', content });
+        await editors.set(document, connectionId);
+        const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+          'vscode.executeCompletionItemProvider',
+          document.uri,
+          document.positionAt(content.indexOf(caret) + caret.length),
+        );
+        return list.items;
+      };
+
+      const star = (await complete('select * from orders o', 'select *')).find((i) => labelOf(i) === 'Expand * into columns');
+      assert.equal(textOf(star), 'o.id, o.person_id');
+
+      const conditions = await complete('select * from orders o join people p on ', ' on ');
+      assert.ok(conditions.some((i) => labelOf(i) === 'p.id = o.person_id'), 'suggests the FK join condition');
+
+      const tables = await complete('select * from people p join ', 'join ');
+      const join = tables.find((i) => labelOf(i) === 'orders' && i.insertText instanceof vscode.SnippetString);
+      assert.equal(textOf(join), 'orders o ON o.person_id = p.id$0');
+
+      const columns = await complete('select p. from people p', 'p.');
+      assert.ok(columns.some((i) => labelOf(i) === 'name'), 'suggests columns of the aliased table');
+
+      const document = await vscode.workspace.openTextDocument({ language: 'sql', content: 'select p.* from people p' });
+      await editors.set(document, connectionId);
+      const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+        'vscode.executeCodeActionProvider',
+        document.uri,
+        new vscode.Range(0, 9, 0, 9),
+      );
+      const expand = actions.find((a) => a.title === 'Expand * into columns');
+      assert.ok(expand?.edit, 'offers the expand-star code action');
+      await vscode.workspace.applyEdit(expand.edit);
+      assert.equal(document.getText(), 'select p.id, p.name from people p');
     });
 
     test('manages objects from the tree: duplicate, add/rename column, drop with typed confirmation', async () => {
