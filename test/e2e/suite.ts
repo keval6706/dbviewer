@@ -3,13 +3,16 @@
  * They drive the registered commands and providers against a temporary SQLite file.
  */
 import * as assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Mocha from 'mocha';
 import * as vscode from 'vscode';
 import { SqliteAdapter } from '../../src/adapters/sqlite';
 import type { DataStudioApi } from '../../src/extension';
+import type { ObjectDeps } from '../../src/features/objects/execute';
+import { OBJECT_COMMANDS, runObjectCommand } from '../../src/features/objects/index';
+import type { ObjectUi } from '../../src/features/objects/ui';
 
 const EXTENSION_ID = 'internal.data-studio';
 
@@ -17,6 +20,42 @@ async function api(): Promise<DataStudioApi> {
   const extension = vscode.extensions.getExtension<DataStudioApi>(EXTENSION_ID);
   assert.ok(extension, 'extension is installed');
   return extension.activate();
+}
+
+/** Answers object-command prompts from a queue: input text, or the label of the item to pick. Confirms every modal. */
+function scriptedUi(): ObjectUi & { answers: string[]; errors: string[]; confirmations: string[] } {
+  const answers: string[] = [];
+  const errors: string[] = [];
+  const confirmations: string[] = [];
+  const next = (): string => {
+    const answer = answers.shift();
+    assert.ok(answer !== undefined, 'a prompt had no scripted answer');
+    return answer;
+  };
+  return {
+    answers,
+    errors,
+    confirmations,
+    async input(options) {
+      const value = next();
+      // A typed confirmation that does not match is refused by validation; treat it like Escape.
+      return options.validate?.(value) === undefined ? value : undefined;
+    },
+    async pick(items) {
+      const label = next();
+      return items.find((i) => i.label === label);
+    },
+    async pickMany(items) {
+      const labels = next().split(',');
+      return items.filter((i) => labels.includes(i.label));
+    },
+    async confirm(_message, detail) {
+      confirmations.push(detail);
+      return true;
+    },
+    info: () => undefined,
+    error: (message) => void errors.push(message),
+  };
 }
 
 function defineTests(): void {
@@ -31,7 +70,17 @@ function defineTests(): void {
     test('registers its commands', async () => {
       await api();
       const commands = await vscode.commands.getCommands(true);
-      for (const id of ['dataStudio.addConnection', 'dataStudio.runQuery', 'dataStudio.openTable', 'dataStudio.newQuery']) {
+      for (const id of [
+        'dataStudio.addConnection',
+        'dataStudio.runQuery',
+        'dataStudio.openTable',
+        'dataStudio.newQuery',
+        'dataStudio.addFavorite',
+        'dataStudio.removeFavorite',
+        'dataStudio.clearRecentTables',
+        'dataStudio.duplicateConnection',
+        'dataStudio.copyName',
+      ]) {
         assert.ok(commands.includes(id), `${id} is registered`);
       }
     });
@@ -96,6 +145,26 @@ function defineTests(): void {
         await new Promise((r) => setTimeout(r, 100));
       }
       assert.ok(findTab(), 'table tab is open');
+    });
+
+    test('shows the database logo on a connection, faded until connected', async () => {
+      const { explorer, store, manager } = await api();
+      const config = store.get(connectionId);
+      assert.ok(config);
+      const node = { type: 'connection' as const, config };
+      const iconOf = async (): Promise<{ light: vscode.Uri; dark: vscode.Uri }> =>
+        (await explorer.getTreeItem(node)).iconPath as { light: vscode.Uri; dark: vscode.Uri };
+
+      await manager.disconnect(connectionId);
+      const off = await iconOf();
+      assert.match(off.light.fsPath, /media[\\/]db[\\/]sqlite-light-off\.svg$/);
+      assert.match(off.dark.fsPath, /sqlite-dark-off\.svg$/);
+      assert.ok(existsSync(off.light.fsPath) && existsSync(off.dark.fsPath), 'logo files ship with the extension');
+
+      await manager.adapter(connectionId);
+      const on = await iconOf();
+      assert.match(on.light.fsPath, /sqlite-light-on\.svg$/);
+      assert.ok(existsSync(on.dark.fsPath));
     });
 
     test('shows tables, indexes and other objects in the tree', async () => {
@@ -226,6 +295,72 @@ function defineTests(): void {
       assert.ok(findTab(), 'orders tab is open');
     });
 
+    test('manages objects from the tree: duplicate, add/rename column, drop with typed confirmation', async () => {
+      const api_ = await api();
+      const commands = await vscode.commands.getCommands(true);
+      for (const id of Object.keys(OBJECT_COMMANDS)) {
+        assert.ok(commands.includes(id), `${id} is registered`);
+      }
+      const ui = scriptedUi();
+      const deps: ObjectDeps = {
+        manager: api_.manager,
+        ui,
+        history: api_.history,
+        refreshExplorer: () => api_.explorer.refresh(),
+        openEditor: async () => undefined,
+        closeTables: () => undefined,
+      };
+      const people = { type: 'table', scope: { connectionId }, table: { schema: 'main', name: 'people' }, kind: 'table' };
+      const copy = { ...people, table: { schema: 'main', name: 'people_copy' } };
+      const column = (name: string) => ({ type: 'leaf', object: { kind: 'column', scope: { connectionId }, schema: 'main', name, table: 'people_copy' } });
+
+      ui.answers.push('people_copy', 'Structure and data');
+      await runObjectCommand('dataStudio.duplicateTable', deps, people);
+      ui.answers.push('nickname', 'TEXT', 'Allow NULL', "'none'");
+      await runObjectCommand('dataStudio.addColumn', deps, copy);
+      ui.answers.push('alias');
+      await runObjectCommand('dataStudio.renameObject', deps, column('nickname'));
+      assert.deepEqual(ui.errors, []);
+      assert.match(ui.confirmations[0], /INSERT INTO "people_copy" \("id", "name"\) SELECT "id", "name" FROM "people";/);
+
+      const check = new SqliteAdapter({ filePath, wasmPath: join(__dirname, '..', 'dist', 'sql-wasm.wasm') });
+      await check.connect();
+      const rows = await check.query('select id, name, alias from people_copy', [], { maxRows: 10 });
+      await check.close();
+      assert.deepEqual(rows.rows, [[1, 'Ann', 'none']]);
+      assert.ok(api_.history.list().some((h) => h.sql.startsWith('ALTER TABLE "people_copy" RENAME COLUMN')), 'recorded in history');
+
+      // A wrong typed name cancels the drop; the exact name runs it.
+      ui.answers.push('people');
+      await runObjectCommand('dataStudio.dropObject', deps, copy);
+      assert.ok((await api_.manager.adapter(connectionId).then((a) => a.listTables('main'))).some((t) => t.name === 'people_copy'), 'not dropped');
+      ui.answers.push('people_copy');
+      await runObjectCommand('dataStudio.dropObject', deps, copy);
+      const tables = await (await api_.manager.adapter(connectionId)).listTables('main');
+      assert.ok(!tables.some((t) => t.name === 'people_copy'), 'dropped');
+      assert.deepEqual(ui.answers, [], 'every answer was used');
+    });
+
+    test('refuses object changes on a read-only connection', async () => {
+      const { store, manager } = await api();
+      const roId = 'e2e-sqlite-objects-ro';
+      await store.save(
+        { id: roId, name: 'E2E objects read-only', dialect: 'sqlite', host: '', port: 0, user: '', database: '', ssl: false, sslVerify: true, filePath, ssh: null, environment: 'none', readOnly: true },
+        { password: '', sshSecret: '' },
+      );
+      try {
+        const ui = scriptedUi();
+        const deps: ObjectDeps = { manager, ui, refreshExplorer: () => undefined, openEditor: async () => undefined, closeTables: () => undefined };
+        await runObjectCommand('dataStudio.truncateTable', deps, { type: 'table', scope: { connectionId: roId }, table: { schema: 'main', name: 'people' }, kind: 'table' });
+        assert.equal(ui.errors.length, 1);
+        assert.match(ui.errors[0], /read-only connection/);
+        assert.deepEqual(ui.confirmations, [], 'nothing was offered to run');
+      } finally {
+        await manager.disconnect(roId);
+        await store.remove(roId);
+      }
+    });
+
     test('keeps manual-commit changes private until commit, and undoes them on rollback (PostgreSQL)', async function () {
       // Uses the integration-test container; skipped when it is not running.
       const { PostgresAdapter } = await import('../../src/adapters/postgres');
@@ -269,6 +404,83 @@ function defineTests(): void {
         await observer.close();
         await manager.disconnect(pgId);
         await store.remove(pgId);
+      }
+    });
+
+    test('shows favorite and recent tables first under the connection', async () => {
+      const { explorer, store, shortcuts } = await api();
+      const config = store.get(connectionId);
+      assert.ok(config);
+      const people = { type: 'table', scope: { connectionId }, table: { schema: 'main', name: 'people' }, kind: 'table' } as const;
+      await shortcuts.clearRecent(connectionId);
+      await vscode.commands.executeCommand('dataStudio.openTable', { ...people, table: { schema: 'main', name: 'orders' } });
+      await vscode.commands.executeCommand('dataStudio.openTable', people);
+      await vscode.commands.executeCommand('dataStudio.addFavorite', people);
+
+      const top = await explorer.getChildren({ type: 'connection', config });
+      assert.deepEqual(
+        top.slice(0, 2).map((n) => (n.type === 'shortcuts' ? n.list : n.type)),
+        ['favorites', 'recent'],
+      );
+      assert.ok(top.some((n) => n.type === 'folder' && n.label.startsWith('Tables')), 'schema folders follow the shortcuts');
+      const [favorite] = await explorer.getChildren(top[0]);
+      assert.ok(favorite.type === 'table' && favorite.table.name === 'people');
+      const item = explorer.getTreeItem(favorite);
+      assert.equal(item.contextValue, 'table.favorite');
+      assert.equal(item.command?.command, 'dataStudio.openTable');
+      assert.ok((await explorer.getChildren(favorite)).length > 0, 'a favorite expands like the table itself');
+      const recent = await explorer.getChildren(top[1]);
+      assert.deepEqual(recent.map((n) => (n.type === 'table' ? n.table.name : '')), ['people', 'orders']);
+
+      await vscode.commands.executeCommand('dataStudio.removeFavorite', favorite);
+      await vscode.commands.executeCommand('dataStudio.clearRecentTables', top[1]);
+      const after = await explorer.getChildren({ type: 'connection', config });
+      assert.ok(!after.some((n) => n.type === 'shortcuts'), 'empty Favorites and Recent folders are hidden');
+    });
+
+    test('drags SQL names of tree nodes, quoted only where needed', async () => {
+      const { dragAndDrop } = await api();
+      const scope = { connectionId };
+      const dataTransfer = new vscode.DataTransfer();
+      dragAndDrop.handleDrag(
+        [
+          { type: 'table', scope, table: { schema: 'main', name: 'people' }, kind: 'table' },
+          { type: 'table', scope, table: { schema: 'main', name: 'Order Items' }, kind: 'table' },
+          { type: 'leaf', id: 'c', label: 'select', icon: 'x', object: { kind: 'column', scope, schema: 'main', name: 'select', table: 'people' } },
+          { type: 'connectionFolder', name: 'not an object' },
+        ],
+        dataTransfer,
+        new vscode.CancellationTokenSource().token,
+      );
+      assert.ok(dragAndDrop.dragMimeTypes.includes('text/plain'));
+      assert.equal(await dataTransfer.get('text/plain')?.asString(), 'people, "Order Items", "select"');
+    });
+
+    test('duplicates a connection with its folder and secrets', async () => {
+      const { store } = await api();
+      const id = 'e2e-duplicate-source';
+      await store.save(
+        { id, name: 'E2E Dup', dialect: 'postgres', host: '127.0.0.1', port: 5432, user: 'u', database: 'd', ssl: false, sslVerify: true,
+          filePath: '', ssh: null, environment: 'staging', readOnly: true, folder: 'E2E Folder' },
+        { password: 'pw-for-e2e', sshSecret: 'ssh-for-e2e' },
+      );
+      const created: string[] = [];
+      try {
+        const node = { type: 'connection', config: store.get(id) };
+        await vscode.commands.executeCommand('dataStudio.duplicateConnection', node);
+        await vscode.commands.executeCommand('dataStudio.duplicateConnection', node);
+        const copies = store.list().filter((c) => c.name.startsWith('E2E Dup ('));
+        created.push(...copies.map((c) => c.id));
+        assert.deepEqual(copies.map((c) => c.name).sort(), ['E2E Dup (copy 2)', 'E2E Dup (copy)']);
+        for (const copy of copies) {
+          assert.notEqual(copy.id, id);
+          assert.equal(copy.folder, 'E2E Folder');
+          assert.equal(copy.environment, 'staging');
+          assert.equal(copy.readOnly, true);
+          assert.deepEqual(await store.getSecrets(copy.id), { password: 'pw-for-e2e', sshSecret: 'ssh-for-e2e' });
+        }
+      } finally {
+        for (const copyId of [id, ...created]) await store.remove(copyId);
       }
     });
 

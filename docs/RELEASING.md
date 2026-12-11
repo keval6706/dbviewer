@@ -19,8 +19,8 @@
 ## Every release
 
 1. Move the **Unreleased** entries in `CHANGELOG.md` under a new `## [x.y.z] - YYYY-MM-DD` heading.
-2. Bump the version without creating a tag yet: `npm version x.y.z --no-git-tag-version`.
-3. Commit (`chore: release x.y.z`), push, and wait for CI to pass on `main`.
+2. Bump the version without creating a tag yet: `pnpm version x.y.z --no-git-tag-version`.
+3. Commit (`chore: release x.y.z`) on a branch, open a pull request, and merge it once CI passes (`main` accepts changes only through pull requests).
 4. Tag and push: `git tag vx.y.z && git push origin vx.y.z`.
 
 The **Release** workflow then:

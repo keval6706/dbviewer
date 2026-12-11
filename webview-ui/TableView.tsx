@@ -34,7 +34,8 @@ import {
 } from './editState';
 import { ExportMenu } from './ExportMenu';
 import { FilterBar } from './FilterBar';
-import { Grid, type GridRow } from './Grid';
+import { Grid, type CellRange, type GridRow } from './Grid';
+import { hasSelectionStatus, SelectionStatus } from './grid/SelectionStatus';
 import { PreviewDialog } from './PreviewDialog';
 import { RowDrawer } from './RowDrawer';
 import { editorKind } from './columnKinds';
@@ -44,6 +45,7 @@ import { AutoRefreshControl, useAutoRefresh, type AutoRefreshSeconds } from './f
 import { rowKeyAction } from './features/inspector/keys';
 import { TableInspector } from './features/inspector/TableInspector';
 import { TransposedView } from './features/inspector/TransposedView';
+import { useTableActions } from './features/tableActions/useTableActions';
 import { post, useHostMessages } from './vscode';
 
 type Preview = { readonly statements: readonly string[]; readonly error: string | null } | null;
@@ -132,6 +134,7 @@ export function TableView() {
   const [transposed, setTransposed] = useState(false);
   const [autoSeconds, setAutoSeconds] = useState<AutoRefreshSeconds>(0);
   const [filterOverlay, setFilterOverlay] = useState(false);
+  const [selectedRange, setSelectedRange] = useState<CellRange | null>(null);
   const { page, edits, editing } = s;
 
   const columns = useMemo(() => page?.result.columns ?? [], [page]);
@@ -143,11 +146,13 @@ export function TableView() {
     if (!page) return [];
     const existing = page.result.rows.map((cells, i): GridRow => {
       const changes = edits.updates[i] ?? {};
+      const defaults = edits.updateDefaults[i] ?? [];
       return {
         key: `r${i}`,
         cells: columns.map((c, ci) => (c in changes ? changes[c] : cells[ci])),
         state: edits.deletes.includes(i) ? 'deleted' : undefined,
-        changed: new Set(columns.flatMap((c, ci) => (c in changes ? [ci] : []))),
+        changed: new Set(columns.flatMap((c, ci) => (c in changes || defaults.includes(c) ? [ci] : []))),
+        defaults: defaults.length ? new Set(columns.flatMap((c, ci) => (defaults.includes(c) ? [ci] : []))) : undefined,
       };
     });
     const inserted = edits.inserts.map((values, i): GridRow => ({
@@ -191,7 +196,8 @@ export function TableView() {
 
   const onGridKey = (vertical: boolean) => (event: KeyboardEvent<HTMLDivElement>) => {
     const action = rowKeyAction(event, vertical);
-    if (!action) return;
+    // The grid moves its own active cell with the arrow keys; only the transposed view needs row stepping here.
+    if (!action || (vertical && action !== 'inspect')) return;
     event.preventDefault();
     const current = s.selected;
     if (action === 'inspect') {
@@ -248,6 +254,7 @@ export function TableView() {
   };
 
   const columnInfo = (col: number) => page?.columns.find((c) => c.name === columns[col]);
+  const columnTypes = useMemo(() => columns.map((name) => page?.columns.find((c) => c.name === name)?.dataType), [page, columns]);
 
   const commit = (row: number, col: number, text: string | null | undefined) => {
     s.setEditing(null);
@@ -343,6 +350,18 @@ export function TableView() {
   };
 
   const currentRowEdits = () => (page ? toRowEdits(edits, page.result.rows, columns, page.keyColumns) : []);
+
+  const tableActions = useTableActions({
+    page,
+    columns,
+    rows,
+    edits,
+    setEdits: s.setEdits,
+    editable,
+    onQuery: (query) => load(0, page?.sort ?? null, query),
+    onRowsDropped: () => s.setSelected(null),
+    notify,
+  });
 
   if (!page) {
     return s.loadError ? (
@@ -500,8 +519,10 @@ export function TableView() {
         onOverlayChange={setFilterOverlay}
       />
       {/* Always one line tall, so the grid never jumps while the user is clicking cells. */}
-      <Text size="xs" c="dimmed" px="sm" py={4} truncate="end">
-        {transposed
+      <Text size="xs" c="dimmed" px="sm" py={4} truncate="end" component="div">
+        {!transposed && hasSelectionStatus(selectedRange) ? (
+          <SelectionStatus range={selectedRange} rows={rows} />
+        ) : transposed
           ? 'Transposed view (read-only): each column is a row of this page. Double-click a row header to inspect it.'
           : !editable
           ? 'This table is read-only.'
@@ -522,19 +543,27 @@ export function TableView() {
       ) : (
       <Grid
         columns={columns}
+        columnTypes={columnTypes}
         rows={rows}
         rowNumberOffset={page.offset}
         sort={page.sort}
         onSort={toggleSort}
         selectedRow={s.selected}
         onSelectRow={s.setSelected}
+        onSelectionChange={setSelectedRange}
+        dialect={page.dialect}
+        table={page.table}
         renderEditor={renderEditor}
         onCellActivate={activate}
         onRowActivate={editRow}
         onCellView={(row, col) => setJsonCell({ row, col })}
         links={links}
         onFollowLink={followLink}
-        onKeyDown={onGridKey(true)}
+        contextMenuItems={tableActions.menuItems}
+        onKeyDown={(event, range) => {
+          tableActions.onKeyDown(event, range);
+          if (!event.defaultPrevented) onGridKey(true)(event);
+        }}
       />
       )}
       {inspected !== null && (

@@ -11,6 +11,20 @@ export function webviewOptions(extensionUri: vscode.Uri): vscode.WebviewPanelOpt
   };
 }
 
+const DEFAULT_NULL_TEXT = 'NULL';
+const MAX_NULL_TEXT = 20;
+
+function escapeAttribute(text: string): string {
+  return text.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c] ?? c);
+}
+
+/** The `dataStudio.grid.nullText` setting, trimmed to a short label. */
+function nullText(): string {
+  const value = vscode.workspace.getConfiguration('dataStudio').get<unknown>('grid.nullText', DEFAULT_NULL_TEXT);
+  const text = typeof value === 'string' ? value.trim().slice(0, MAX_NULL_TEXT) : '';
+  return text || DEFAULT_NULL_TEXT;
+}
+
 /** Page shell for the shared React bundle, locked down with a nonce-based CSP. */
 export function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri, kind: WebviewKind): string {
   const nonce = randomBytes(16).toString('base64');
@@ -30,7 +44,7 @@ export function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri, ki
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${style}">
 </head>
-<body data-kind="${kind}" data-nonce="${nonce}">
+<body data-kind="${kind}" data-nonce="${nonce}" data-null-text="${escapeAttribute(nullText())}">
 <div id="root"></div>
 <script nonce="${nonce}" src="${script}"></script>
 </body>
@@ -42,7 +56,20 @@ export function bindPanel(
   panel: vscode.WebviewPanel,
   onMessage: (message: WebviewMessage) => void | Promise<void>,
 ): { post: (message: HostMessage) => void; disposable: vscode.Disposable } {
-  return bindFeaturePanel<WebviewMessage, HostMessage>(panel, onMessage);
+  return bindFeaturePanel<WebviewMessage, HostMessage>(panel, (message) =>
+    message.type === 'copyToClipboard' ? copyToClipboard(message.text) : onMessage(message),
+  );
+}
+
+/** Largest text the grid may ask the host to put on the clipboard. */
+const MAX_CLIPBOARD_CHARS = 64 * 1024 * 1024;
+
+/** Clipboard fallback for webviews, shared by every core panel. */
+async function copyToClipboard(text: unknown): Promise<void> {
+  if (typeof text !== 'string' || text.length > MAX_CLIPBOARD_CHARS) {
+    return;
+  }
+  await vscode.env.clipboard.writeText(text);
 }
 
 /**

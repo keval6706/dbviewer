@@ -5,6 +5,48 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Favorite tables**: *Add to Favorites* / *Remove from Favorites* on tables and views; favorites show in a Favorites
+  folder first under their connection and open like the table.
+- **Recent tables**: the last 10 tables opened per connection in a collapsed Recent folder, with *Clear Recent Tables*
+  and the `dataStudio.explorer.showRecentTables` setting.
+- **Duplicate Connection**: copies a connection's settings, folder and saved secrets under a free "(copy)" name.
+- **Drag into the editor**: drag tables, views, columns, schemas and routines from the Connections view into a SQL
+  editor to insert their names, quoted only where needed.
+- **SQL snippets** for common statements (`sel`, `selc`, `ins`, `upd`, `del`, `joi`, `lj`, `cte`, `ct`, `ix`, `exp`,
+  `grp`, `case`, `txn`).
+- Spreadsheet-like cell selection in the results and table grids: click, Shift+click, drag, row numbers,
+  Ctrl/Cmd+click on column headers, Ctrl/Cmd+A, and keyboard navigation with Shift to extend.
+- Copy and **Copy As** from the grid's right-click menu: TSV (Ctrl/Cmd+C), TSV/CSV with headers, Markdown, JSON,
+  SQL INSERT statements, SQL IN list and column names.
+- Count, Sum, Avg, Min and Max of the selected cells, with exact decimal sums; click a figure to copy it.
+- Object management from the Connections view: create, rename and drop databases (PostgreSQL; MySQL create and drop)
+  and PostgreSQL schemas; New Table templates; rename, drop, empty (truncate) and duplicate tables; rename and drop
+  views; refresh materialized views; add, rename and drop columns; create indexes; rename and drop indexes,
+  constraints, foreign keys, triggers, sequences, functions and types where the database supports it. Every action
+  shows its SQL first, DROP/TRUNCATE ask you to type the name, production connections are labelled, and read-only
+  connections are refused.
+- **Filter by value** in the table editor's right-click menu: *column = value*, *≠ value*, *IS NULL*, *IS NOT NULL*,
+  and *IN (…)* for several selected cells of one column; added to the table's filters.
+- **Row actions** in the table editor: *Duplicate row(s)* (Ctrl/Cmd+D; keys, identity and generated columns become
+  DEFAULT), *Set NULL* (Shift+Delete/Backspace), *Set DEFAULT* (also for existing rows on PostgreSQL and MySQL, as
+  `SET col = DEFAULT`), *Fill down*, and *Delete row(s)* (Ctrl/Cmd+Delete/Backspace) for the selection, all as
+  unsaved changes reviewed before saving.
+- Typed grid display: numbers right-aligned, numbers, booleans and dates in theme colors, data types in the column
+  headers, and SQL NULL as a dim badge distinct from the text `'NULL'` (`dataStudio.grid.nullText` setting).
+
+### Changed
+
+- Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
+- Development uses pnpm instead of npm.
+- **Copy Name** copies the qualified SQL name (for example `public."Order Items"`), quoted for the connection's
+  database, instead of the plain `schema.table` text.
+
+### Fixed
+
+- A MySQL query sent just as the server closed the connection (for example after `KILL`) could wait forever instead of failing.
+- A connection saved or removed a moment earlier could look missing or still present on Linux.
+
 ## [0.1.0] - 2026-12-11
 
 First public release: a free, open-source database client for VS Code.

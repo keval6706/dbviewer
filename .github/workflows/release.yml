@@ -49,13 +49,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Package .vsix
-        run: npm run package
+        run: pnpm run package
       - name: Release notes from CHANGELOG.md
         run: |
           awk -v v="${{ needs.verify.outputs.version }}" '
@@ -91,15 +92,16 @@ jobs:
     environment: marketplace
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with:
           name: release-vsix
       - name: Publish the same .vsix that was released on GitHub
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish --packagePath ./*.vsix
+        run: pnpm exec vsce publish --packagePath ./*.vsix

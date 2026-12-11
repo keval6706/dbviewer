@@ -14,6 +14,9 @@ your machine to your databases and keeps passwords in your operating system's ke
 - **Results grid**: virtualized, so large results stay fast. Multi-statement scripts get one tab per statement. A running query shows its elapsed time and a **Cancel** button.
 - **Large results and slow queries**: PostgreSQL and MySQL rows are streamed. Once `maxQueryRows` rows have arrived, the statement is stopped on the server, so a huge `SELECT` cannot exhaust memory. Statements running longer than `queryTimeoutSeconds` are cancelled on the server, and the connection stays usable.
 - **Table editor**: paging, sorting by column, cell edits with an input that fits the column (a select for enums and MySQL SETs, date, date-time and time pickers, number inputs, a true/false toggle, a JSON editor that checks syntax, a UUID generator), and a side drawer to add a row or edit a whole row with every column typed, required fields marked and checked. Deletes too. Every change is shown as SQL for review, then applied **in one transaction**: if one statement fails, nothing is saved. If someone else changed a value you edited, or deleted a row you edited or deleted, after you loaded it, the save is rolled back and you can reload. Editing needs a primary key; views and keyless tables are read-only. Clearing a number, date or boolean cell sets it to NULL.
+- **Row actions** (right-click a selection in the table editor): **Duplicate row(s)** (`Ctrl/Cmd+D`) adds new rows with the same values, leaving keys, identity, auto-increment and generated columns to the database; **Set NULL** (`Shift+Delete` / `Shift+Backspace`) and **Set DEFAULT** for every selected cell (non-nullable, generated or default-less columns are skipped with a notice; SQLite cannot set existing rows to DEFAULT); **Fill down** copies the top cell of each selected column into the cells below; **Delete row(s)** (`Ctrl/Cmd+Delete` / `Ctrl/Cmd+Backspace`) marks the selected rows for deletion. They are ordinary unsaved changes: reviewed as SQL, saved together, or thrown away with **Discard**. Not offered on read-only tables and connections.
+- **Filter by value**: right-click a cell for *Filter: column = value*, *≠ value*, *IS NULL* or *IS NOT NULL*; select several cells of one column for *IN (…)*. The condition is added to the table's filters, sent as parameters like any other filter.
+- **Typed grid**: numbers are right-aligned, and numbers, booleans and dates are colored with the theme's colors; column headers show the data type when it is known (query results infer numbers and booleans from the values). SQL NULL is a dim italic badge, so it never looks like the text `'NULL'`; its text is the `dataStudio.grid.nullText` setting.
 - **Connection form**: every field is checked as you save or test: required fields, host names (rejects `postgres://…` URLs and `user@host`), ports 1–65535, full file paths, and duplicate names. The extension host checks the same rules again, so a bad message from the webview never reaches the database driver. **Test connection** reports the server version and how long connecting took.
 - **Logs**: *Data Studio: Show Logs* opens a log in the Output panel with connects, disconnects, reconnects, query timings and failures. SQL text is logged only at Trace level, because it can contain personal data. Secrets are never logged.
 - **SSH tunnels**: password or private-key auth (with passphrase). The first connection asks you to confirm the server's key fingerprint; a changed key shows a warning before any credentials are sent. The tunnel listens on 127.0.0.1 only.
@@ -29,6 +32,32 @@ your machine to your databases and keeps passwords in your operating system's ke
 
 Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStorage (the OS keychain), never in settings files.
 
+### Explorer
+- **Favorites**: right-click a table or view and choose **Add to Favorites**. A **Favorites** folder appears first under its connection (for PostgreSQL it covers every database of the server and shows each table's database and schema). Click a favorite to open it, or expand it like the table itself; **Remove from Favorites** takes it out again.
+- **Recent tables**: the last 10 tables you opened on a connection are listed, newest first, in a collapsed **Recent** folder under it. Clear them with the button on the folder, or *Data Studio: Clear Recent Tables* for every connection. Turn the folder (and the recording) off with `dataStudio.explorer.showRecentTables`.
+- **Duplicate Connection** (connection context menu): a copy named "*name* (copy)" in the same folder, with the same settings and saved password and SSH secret.
+- **Drag into the editor**: drag a table, view, column, schema, function, sequence or type from the tree into a SQL editor to insert its name. Tables, views, functions, sequences and types are written as `schema.name` (SQLite leaves out `main`); columns, indexes and the like by name. Names are quoted only when needed: double quotes for PostgreSQL and SQLite (including any upper-case name in PostgreSQL), backticks for MySQL, and always for reserved words. Drag several items to insert a comma-separated list.
+- **Copy Name** (context menu) copies the same name to the clipboard; on a database it copies the database name, on a connection its display name.
+
+### SQL snippets
+Type a prefix in a SQL editor and press Tab to move between the placeholders. The snippets use plain SQL that works in all three databases (except `exp`: `EXPLAIN ANALYZE` needs PostgreSQL or MySQL 8.0.18+, and it runs the statement).
+
+| Prefix | Inserts |
+|---|---|
+| `sel` | `SELECT * FROM … WHERE … LIMIT 100;` |
+| `selc` | `SELECT COUNT(*) FROM … WHERE …;` |
+| `ins` | `INSERT INTO … (…) VALUES (…);` |
+| `upd` | `UPDATE … SET … = … WHERE …;` |
+| `del` | `DELETE FROM … WHERE …;` |
+| `joi` / `lj` | `JOIN … ON …` / `LEFT JOIN … ON …` |
+| `cte` | `WITH … AS (SELECT …) SELECT …` |
+| `ct` | `CREATE TABLE` with an id primary key, a column and `created_at` |
+| `ix` | `CREATE INDEX … ON … (…);` |
+| `exp` | `EXPLAIN ANALYZE …` |
+| `grp` | `SELECT …, COUNT(*) … GROUP BY … ORDER BY … DESC;` |
+| `case` | `CASE WHEN … THEN … ELSE … END` |
+| `txn` | `BEGIN; … COMMIT;` |
+
 ### Query editor
 - **Format SQL** (Format Document, or *Data Studio: Format SQL*) in the dialect of the editor's connection; keyword case and indent are settings.
 - **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL.
@@ -36,6 +65,13 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 - **Execution plans**: *Explain Statement* and *Explain Analyze Statement* (editor title or context menu) show the plan as a tree with estimated and actual rows, cost and time, the most expensive step highlighted and big misestimates flagged, plus the raw plan. Analyze on a statement that changes data runs inside a transaction that is rolled back (PostgreSQL) or is refused (MySQL).
 
 ### Results and tables
+- **Cell selection** like a spreadsheet: click a cell, Shift+click or drag for a range, click a row number for the row,
+  Ctrl/Cmd+click a column header for the column (a plain click sorts), the corner or Ctrl/Cmd+A for everything.
+  Arrow keys, Home/End and Page Up/Down move; add Shift to extend; Escape goes back to the active cell.
+- **Copy As**: Ctrl/Cmd+C copies the selection as TSV, ready to paste into Excel or Google Sheets. Right-click for
+  TSV or CSV with headers, a Markdown table, JSON, SQL `INSERT` statements, a SQL `IN (…)` list, and column names.
+- **Selection totals**: select several cells to see Count, Sum, Avg, Min and Max (or Distinct and NULLs for text)
+  under the toolbar; sums are exact, even for big `numeric` values. Click a figure to copy it.
 - **Charts**: switch a result from Grid to Chart (bar, line, area, pie, scatter) and pick the X and Y columns.
 - **Auto-refresh** for query results (read-only queries only) and for table tabs, every 5–60 seconds; it pauses while you edit.
 - **Row inspector**: *Inspect* (or Space/Enter) shows the selected row as a form with JSON values expanded, copy as JSON or INSERT, and **Referenced by**: tables whose foreign keys point at this row, with counts and a link that opens them filtered. **Transpose** shows the page with rows as columns.
@@ -45,6 +81,34 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 ### Schema
 - **Show ER Diagram** on a connection, database or schema: tables, columns and foreign keys with automatic layout, search, focus on a table and its neighbours, minimap, double-click to open a table, and SVG export.
 - **Show CREATE Statement** for tables, views, indexes, constraints, triggers, sequences, types and functions; **Edit Definition** opens a view or function as `CREATE OR REPLACE` to change and run.
+
+### Managing objects
+Right-click items in the Connections view to create, rename and drop them. Native input boxes and pickers collect the details.
+
+| Action | PostgreSQL | MySQL/MariaDB | SQLite |
+|---|---|---|---|
+| Create / drop database | yes (drop offers `WITH (FORCE)` on 13+ when other sessions are connected) | yes (charset/collation optional) | no: a database is a file |
+| Rename database | yes | no (MySQL cannot rename databases) | no |
+| Create / rename / drop schema | yes (drop: only if empty, or CASCADE) | a schema is a database | no |
+| New Table | opens a `CREATE TABLE` template (identity id, `created_at`, `updated_at`) in an editor bound to the connection | same, with `AUTO_INCREMENT` | same, with `INTEGER PRIMARY KEY` |
+| Rename / drop table, view, materialized view | yes (drop with optional CASCADE) | yes | tables; views can only be dropped |
+| Empty Table (Truncate) | `TRUNCATE` with optional `RESTART IDENTITY` and `CASCADE` | `TRUNCATE` | `DELETE FROM`, optionally resetting the `AUTOINCREMENT` counter |
+| Duplicate Table (structure, or structure and data) | `LIKE … INCLUDING ALL` + `INSERT … SELECT` | `CREATE TABLE … LIKE` + `INSERT … SELECT` | original `CREATE TABLE` with the new name + `INSERT … SELECT` |
+| Refresh Materialized View | yes, optionally `CONCURRENTLY` | – | – |
+| Add / rename / drop column | yes | yes (rename needs MySQL 8.0 / MariaDB 10.5.2) | yes |
+| Create index (pick columns, unique or not) | yes | yes | yes |
+| Rename indexes, constraints, foreign keys, triggers, sequences, functions, types | yes | indexes only | no |
+| Drop indexes, constraints, foreign keys, triggers, sequences, functions, types | yes | all but types | indexes and triggers |
+
+Safety:
+- The exact SQL is shown in a confirmation dialog before anything runs, along with the connection's name. On a production connection the dialog says **PRODUCTION**.
+- DROP and TRUNCATE also ask you to type the object's name.
+- Read-only connections refuse every action before asking anything.
+- Names are checked as you type them (PostgreSQL: 63 bytes, MySQL: 64 characters) and are always quoted. Column types and defaults are inserted as you type them, but they cannot contain `;` or comments.
+- Statements run on a separate session, never inside an editor's open transaction. PostgreSQL `CREATE`/`DROP DATABASE` run outside a transaction on the connection's own database. You cannot rename or drop the database the connection opens.
+- After a change, the tree refreshes, open tabs of dropped or renamed tables close, and the statements are added to Query History.
+
+Limits: duplicating a table copies neither foreign keys nor triggers on PostgreSQL and MySQL. On SQLite it does not copy separate indexes or triggers. PostgreSQL `serial` columns in the copy keep using the original sequence, while identity columns get their own sequence, moved past the copied values. MySQL commits DDL immediately, so a failed copy can leave behind an empty new table. Views and materialized views use the same menu as tables, so actions that only apply to tables tell you when they don't apply.
 
 ### Administration
 - **Open Monitor** on a connection: sessions and running queries, locks and blocking chains, and server details; cancel a query or end a session (asks first, refused on read-only connections).
@@ -73,6 +137,7 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | Setting | Default | Meaning |
 |---|---|---|
 | `dataStudio.pageSize` | 200 | Rows per page in the table editor |
+| `dataStudio.grid.nullText` | NULL | Text of the badge shown for SQL NULL in grids (tabs opened after a change) |
 | `dataStudio.maxQueryRows` | 10000 | Rows kept from one query result or table export; PostgreSQL and MySQL stop the query on the server after this many |
 | `dataStudio.queryTimeoutSeconds` | 300 | Cancel PostgreSQL and MySQL statements that run longer than this; `0` turns it off |
 | `dataStudio.history.enabled` | true | Keep a history of statements run from SQL editors, on this machine only |
@@ -81,6 +146,7 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | `dataStudio.format.indent` | 2 | Spaces per indent when formatting SQL |
 | `dataStudio.compare.maxRows` | 200000 | Rows read per table by Compare Data |
 | `dataStudio.erd.maxTables` | 300 | Tables drawn in an ER diagram |
+| `dataStudio.explorer.showRecentTables` | true | Show (and record) the last 10 tables opened per connection in a Recent folder |
 | `dataStudio.monitor.refreshSeconds` | 5 | Monitor refresh interval |
 | `dataStudio.backup.*Path` | tool name | Paths to `pg_dump`, `pg_restore`, `psql`, `mysqldump`, `mysql` (machine setting) |
 
@@ -104,27 +170,29 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 
 ## Development
 
+Needs Node.js 22 and pnpm. `corepack enable` installs the pnpm version pinned in `package.json`.
+
 ```bash
-npm install
-npm run build            # bundles dist/extension.js and dist/webview.js
-npm test                 # unit tests
-npm run typecheck
+pnpm install
+pnpm run build            # bundles dist/extension.js and dist/webview.js
+pnpm test                 # unit tests
+pnpm run typecheck
 ```
 
 Integration tests run against throwaway databases in Docker:
 
 ```bash
 docker compose -f docker-compose.test.yml -p datastudio-test up -d
-npm run test:integration
+pnpm run test:integration
 ```
 
 End-to-end tests run inside a real VS Code window: your local VS Code on macOS, otherwise a downloaded one (`VSCODE_VERSION` picks the version, `VSCODE_PATH` a specific binary):
 
 ```bash
-npm run test:e2e
+pnpm run test:e2e
 ```
 
-Press `F5` in VS Code to launch an Extension Development Host. Package with `npm run package`.
+Press `F5` in VS Code to launch an Extension Development Host. Package with `pnpm run package`.
 
 ### Layout
 
@@ -151,3 +219,5 @@ Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 ## License
 
 [MIT](LICENSE)
+
+The PostgreSQL, MySQL and SQLite logos in `media/db/` come from [Simple Icons](https://simpleicons.org) (CC0). They are trademarks of their owners and are used only to show which database a connection uses.

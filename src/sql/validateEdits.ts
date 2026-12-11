@@ -28,6 +28,29 @@ function cellRecord(raw: unknown, allowed: ReadonlySet<string>, label: string): 
   return out;
 }
 
+/** Columns an update sets to DEFAULT: known, listed once, and not also given a value. */
+function defaultColumns(raw: unknown, allowed: ReadonlySet<string>, changes: Readonly<Record<string, CellValue>>): string[] {
+  if (raw === undefined) {
+    return [];
+  }
+  if (!Array.isArray(raw) || raw.some((c) => typeof c !== 'string')) {
+    throw new Error('DEFAULT columns must be a list of column names');
+  }
+  const columns = raw as string[];
+  for (const column of columns) {
+    if (!allowed.has(column)) {
+      throw new Error(`Unknown column "${column}" in DEFAULT columns`);
+    }
+    if (column in changes) {
+      throw new Error(`Column "${column}" is given both a value and DEFAULT`);
+    }
+  }
+  if (new Set(columns).size !== columns.length) {
+    throw new Error('A column is set to DEFAULT more than once');
+  }
+  return columns;
+}
+
 function keyRecord(raw: unknown, keyColumns: readonly string[]): Record<string, CellValue> {
   const key = cellRecord(raw, new Set(keyColumns), 'row key');
   const provided = Object.keys(key).sort();
@@ -65,15 +88,17 @@ export function validateEdits(
     switch (edit.kind) {
       case 'update': {
         const changes = cellRecord(edit.changes, allowed, 'changes');
-        if (Object.keys(changes).length === 0) {
+        const defaults = defaultColumns(edit.defaults, allowed, changes);
+        if (Object.keys(changes).length === 0 && defaults.length === 0) {
           throw new Error('An update has no changed cells');
         }
         const key = keyRecord(edit.key, keyColumns);
+        const withDefaults = defaults.length ? { defaults } : {};
         if (edit.expected === undefined) {
-          return { kind: 'update', key, changes };
+          return { kind: 'update', key, changes, ...withDefaults };
         }
-        const expected = cellRecord(edit.expected, new Set(Object.keys(changes)), 'expected values');
-        return { kind: 'update', key, changes, expected };
+        const expected = cellRecord(edit.expected, new Set([...Object.keys(changes), ...defaults]), 'expected values');
+        return { kind: 'update', key, changes, ...withDefaults, expected };
       }
       case 'insert':
         return { kind: 'insert', values: cellRecord(edit.values, allowed, 'new row') };

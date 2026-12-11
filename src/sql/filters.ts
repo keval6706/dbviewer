@@ -1,10 +1,10 @@
-import type { ColumnFilter, FilterOperator, TableQuery } from '../shared/protocol';
+import { MAX_TABLE_FILTERS, type ColumnFilter, type FilterOperator, type TableQuery } from '../shared/protocol';
 import type { CellValue, ColumnInfo, Dialect } from '../shared/types';
 import { isBinaryType } from '../adapters/values';
 import { placeholder, quoteIdent } from './dialect';
 import { blankCommentsAndStrings } from './statementSafety';
 
-export const MAX_FILTERS = 20;
+export const MAX_FILTERS = MAX_TABLE_FILTERS;
 const MAX_IN_VALUES = 1000;
 const MAX_TEXT = 10_000;
 const OPERATORS: ReadonlySet<FilterOperator> = new Set([

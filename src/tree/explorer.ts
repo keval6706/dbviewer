@@ -5,6 +5,8 @@ import { describeConnection, type ConnectionConfig } from '../connections/model'
 import type { TableRef } from '../shared/types';
 import { connectionsIn, listFolders } from '../features/connectionSetup/folders';
 import { errorMessage } from '../util/errors';
+import { shortcutChildren, shortcutDescription, shortcutFolders, shortcutOf, shortcutsItem, type ExplorerShortcuts, type ShortcutList } from './shortcutNodes';
+import type { ShortcutChange } from '../features/favorites/store';
 import { tableFolders } from './tableObjects';
 
 /** Which connection, and for PostgreSQL which database, a node belongs to. */
@@ -34,7 +36,16 @@ export type ExplorerNode =
   | { readonly type: 'connection'; readonly config: ConnectionConfig }
   | { readonly type: 'database'; readonly scope: Scope; readonly name: string; readonly isDefault: boolean }
   | { readonly type: 'schema'; readonly scope: Scope; readonly schema: string }
-  | { readonly type: 'table'; readonly scope: Scope; readonly table: TableRef; readonly kind: TableKind }
+  | {
+      readonly type: 'table';
+      readonly scope: Scope;
+      readonly table: TableRef;
+      readonly kind: TableKind;
+      /** Set when the node is shown in a connection's Favorites or Recent folder. */
+      readonly origin?: ShortcutList;
+    }
+  /** "Favorites" or "Recent" under a connection (contextValue 'shortcuts.favorites' / 'shortcuts.recent'). */
+  | { readonly type: 'shortcuts'; readonly connectionId: string; readonly list: ShortcutList }
   | {
       readonly type: 'folder';
       readonly id: string;
@@ -75,10 +86,21 @@ function scopeKey(scope: Scope): string {
 export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<ExplorerNode | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
-  private readonly subscription: vscode.Disposable;
+  private readonly subscriptions: vscode.Disposable[];
+  /** Nodes last handed to the tree, so a change to one connection's shortcuts refreshes only that part. */
+  private readonly shownConnections = new Map<string, ExplorerNode>();
+  private readonly shownShortcuts = new Map<string, ExplorerNode>();
 
-  constructor(private readonly manager: ConnectionManager) {
-    this.subscription = manager.onDidChange(() => this.refresh());
+  constructor(
+    private readonly manager: ConnectionManager,
+    /** Where media/db/*.svg live; without it connections fall back to a codicon. */
+    private readonly extensionUri?: vscode.Uri,
+    private readonly shortcuts?: ExplorerShortcuts,
+  ) {
+    this.subscriptions = [
+      manager.onDidChange(() => this.refresh()),
+      ...(shortcuts ? [shortcuts.onDidChange((change) => this.shortcutsChanged(change))] : []),
+    ];
   }
 
   refresh(): void {
@@ -86,8 +108,20 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
   }
 
   dispose(): void {
-    this.subscription.dispose();
+    this.subscriptions.forEach((s) => s.dispose());
     this.changed.dispose();
+  }
+
+  /** Favorites change table context menus everywhere; a recent table only changes its connection's Recent folder. */
+  private shortcutsChanged(change: ShortcutChange): void {
+    if (change.list === 'favorites' || !change.connectionId || !this.shortcuts) {
+      this.refresh();
+      return;
+    }
+    const folder = this.shownShortcuts.get(`${change.connectionId}/${change.list}`);
+    const stillShown = shortcutFolders(this.shortcuts, change.connectionId).some((f) => f.list === change.list);
+    const target = folder && stillShown ? folder : this.shownConnections.get(change.connectionId);
+    this.changed.fire(target);
   }
 
   getTreeItem(node: ExplorerNode): vscode.TreeItem {
@@ -113,18 +147,22 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
         const item = new vscode.TreeItem(node.schema, vscode.TreeItemCollapsibleState.Collapsed);
         item.id = `schema:${scopeKey(node.scope)}/${node.schema}`;
         item.iconPath = new vscode.ThemeIcon('symbol-namespace');
-        item.contextValue = 'schema';
+        // MySQL schemas are databases: object commands offer database actions on them.
+        item.contextValue = this.manager.store.get(node.scope.connectionId)?.dialect === 'mysql' ? 'schema.mysql' : 'schema';
         return item;
       }
       case 'table': {
         const item = new vscode.TreeItem(node.table.name, vscode.TreeItemCollapsibleState.Collapsed);
-        item.id = `table:${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`;
+        item.id = `${node.origin ? `${node.origin}:` : ''}table:${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`;
         item.iconPath = new vscode.ThemeIcon(KIND_ICON[node.kind]);
-        item.contextValue = 'table';
-        item.tooltip = `${node.table.schema}.${node.table.name}`;
+        item.contextValue = this.shortcuts?.isFavorite(shortcutOf(node)) ? 'table.favorite' : 'table';
+        item.tooltip = `${node.scope.database ? `${node.scope.database}: ` : ''}${node.table.schema}.${node.table.name}`;
+        item.description = node.origin ? shortcutDescription(node) : undefined;
         item.command = { command: 'dataStudio.openTable', title: 'Open Table', arguments: [node] };
         return item;
       }
+      case 'shortcuts':
+        return shortcutsItem(node);
       case 'folder': {
         const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Collapsed);
         item.id = node.id;
@@ -157,17 +195,34 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
       const configs = this.manager.store.list();
       return [
         ...listFolders(configs).map((name): ExplorerNode => ({ type: 'connectionFolder', name })),
-        ...connectionsIn(configs, '').map((config): ExplorerNode => ({ type: 'connection', config })),
+        ...this.connectionNodes(connectionsIn(configs, '')),
       ];
     }
     if (node.type === 'connectionFolder') {
-      return connectionsIn(this.manager.store.list(), node.name).map((config) => ({ type: 'connection', config }));
+      return this.connectionNodes(connectionsIn(this.manager.store.list(), node.name));
+    }
+    if (node.type === 'shortcuts') {
+      this.shownShortcuts.set(`${node.connectionId}/${node.list}`, node);
+      return this.shortcuts ? shortcutChildren(this.shortcuts, node) : [];
+    }
+    // Favorites and recent tables stay reachable even when the connection fails to open.
+    const shortcuts = node.type === 'connection' && this.shortcuts ? shortcutFolders(this.shortcuts, node.config.id) : [];
+    for (const folder of shortcuts) {
+      this.shownShortcuts.set(`${folder.connectionId}/${folder.list}`, folder);
     }
     try {
-      return await this.loadChildren(node);
+      return [...shortcuts, ...(await this.loadChildren(node))];
     } catch (error) {
-      return [{ type: 'message', text: errorMessage(error), isError: true }];
+      return [...shortcuts, { type: 'message', text: errorMessage(error), isError: true }];
     }
+  }
+
+  private connectionNodes(configs: readonly ConnectionConfig[]): ExplorerNode[] {
+    return configs.map((config) => {
+      const node: ExplorerNode = { type: 'connection', config };
+      this.shownConnections.set(config.id, node);
+      return node;
+    });
   }
 
   private async loadChildren(node: ExplorerNode): Promise<ExplorerNode[]> {
@@ -183,7 +238,9 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
         return this.schemaFolders(node.scope, node.schema);
       case 'table': {
         const adapter = await this.manager.adapter(node.scope.connectionId, node.scope.database);
-        return tableFolders(adapter, `${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`, node.table, node.scope);
+        // Shortcut copies get their own id prefix: tree item ids must be unique across the whole view.
+        const base = `${node.origin ? `${node.origin}:` : ''}${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`;
+        return tableFolders(adapter, base, node.table, node.scope);
       }
       case 'folder':
         return node.items.length ? [...node.items] : [{ type: 'message', text: 'None', isError: false }];
@@ -285,9 +342,20 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
       .filter(Boolean)
       .join(' · ');
     item.tooltip = `${describeConnection(config)}${config.environment !== 'none' ? `\nEnvironment: ${config.environment}` : ''}${config.readOnly ? '\nRead-only' : ''}${connected ? '\nConnected' : ''}`;
-    const color = ENV_COLOR[config.environment] ?? (connected ? 'testing.iconPassed' : undefined);
-    item.iconPath = new vscode.ThemeIcon(config.readOnly ? 'lock' : 'server', color ? new vscode.ThemeColor(color) : undefined);
+    item.iconPath = this.connectionIcon(config, connected);
     item.contextValue = connected ? 'connection.connected' : 'connection.disconnected';
     return item;
+  }
+
+  /** The database's own logo: full colour when connected, faded when not. */
+  private connectionIcon(config: ConnectionConfig, connected: boolean): vscode.TreeItem['iconPath'] {
+    const base = this.extensionUri;
+    if (!base) {
+      const color = ENV_COLOR[config.environment] ?? (connected ? 'testing.iconPassed' : undefined);
+      return new vscode.ThemeIcon(config.readOnly ? 'lock' : 'server', color ? new vscode.ThemeColor(color) : undefined);
+    }
+    const file = (theme: 'light' | 'dark'): vscode.Uri =>
+      vscode.Uri.joinPath(base, 'media', 'db', `${config.dialect}-${theme}-${connected ? 'on' : 'off'}.svg`);
+    return { light: file('light'), dark: file('dark') };
   }
 }

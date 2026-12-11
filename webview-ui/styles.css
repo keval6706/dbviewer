@@ -84,6 +84,22 @@ body {
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 .cell.null { color: var(--vscode-descriptionForeground); font-style: italic; }
+/* SQL NULL and DEFAULT: a dim, italic badge, so they never look like the text 'NULL'. */
+.cell-marker {
+  font-size: 0.85em; padding: 0 4px; border-radius: 3px; line-height: 16px; display: inline-block;
+  background: var(--vscode-badge-background, rgba(128, 128, 128, 0.2));
+  color: var(--vscode-badge-foreground, var(--vscode-descriptionForeground));
+  opacity: 0.6;
+}
+.cell-marker.default { font-style: normal; letter-spacing: 0.02em; }
+/* Value kinds from the column type (or the values): numbers right-aligned, theme token colors. */
+.cell.k-number { text-align: right; font-variant-numeric: tabular-nums; color: var(--vscode-debugTokenExpression-number, #b5cea8); }
+.cell.k-boolean { color: var(--vscode-debugTokenExpression-boolean, #4e94ce); }
+.cell.k-date { color: var(--vscode-debugTokenExpression-name, var(--vscode-charts-purple, #c586c0)); }
+.header-type {
+  margin-left: 6px; font-weight: 400; font-size: 0.85em;
+  color: var(--vscode-descriptionForeground); opacity: 0.85;
+}
 .cell.changed { background: var(--vscode-diffEditor-insertedTextBackground, rgba(255, 200, 0, 0.18)); }
 /* Pinned when scrolling sideways: it must be opaque, or the cells scrolling under it show through. */
 .cell.rownum {
@@ -178,3 +194,21 @@ body.vscode-light .json-inline .j-null, body.vscode-high-contrast-light .json-in
 .filter-bar .mantine-Input-section {
   height: 26px;
 }
+
+/* Cell selection: dragging selects cells, not text. The anchor (active cell) gets an outline. */
+.grid-row { user-select: none; }
+.cell.sel { background: var(--vscode-editor-inactiveSelectionBackground, var(--vscode-list-inactiveSelectionBackground)); }
+.grid-scroll:focus .cell.sel,
+.grid-scroll:focus-within .cell.sel { background: var(--vscode-editor-selectionBackground, var(--vscode-list-activeSelectionBackground)); }
+.cell.sel.changed { box-shadow: inset 0 -2px 0 var(--vscode-diffEditor-insertedTextBackground, rgba(255, 200, 0, 0.6)); }
+.cell.active { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.cell.rownum { cursor: default; }
+.cell.rownum.in-range { color: var(--vscode-editorLineNumber-activeForeground, var(--vscode-foreground)); font-weight: 600; }
+.cell.rownum.corner { cursor: pointer; }
+.cell.header.in-range { background: var(--vscode-list-hoverBackground); }
+.menu-shortcut { font-size: 11px; color: var(--vscode-descriptionForeground); }
+
+/* Totals of the selected cells; each figure copies itself when clicked. */
+.selection-status { min-width: 0; overflow: hidden; }
+.selection-stat { max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 2px; padding: 0 2px; }
+.selection-stat:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }

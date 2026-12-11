@@ -4,3 +4,4 @@ dist/
 coverage/
 dist-test/
 .vscode-test/
+.claude/worktrees/

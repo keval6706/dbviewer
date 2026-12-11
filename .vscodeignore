@@ -1,6 +1,7 @@
 **
 !dist/**
 !media/**
+!snippets/**
 !package.json
 !README.md
 !CHANGELOG.md

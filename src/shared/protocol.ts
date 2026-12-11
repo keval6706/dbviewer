@@ -41,6 +41,9 @@ export interface TableQuery {
   readonly where: string;
 }
 
+/** Most column filters one table query may have; checked by the host. */
+export const MAX_TABLE_FILTERS = 20;
+
 export const EMPTY_TABLE_QUERY: TableQuery = { filters: [], search: '', where: '' };
 
 export interface SavedFilter {
@@ -174,7 +177,9 @@ export type WebviewMessage =
   | { readonly type: 'export'; readonly format: ExportFormat; readonly resultIndex: number }
   | { readonly type: 'saveConnection'; readonly values: ConnectionFormValues }
   | { readonly type: 'testConnection'; readonly values: ConnectionFormValues }
-  | { readonly type: 'pickPath'; readonly field: 'filePath' | 'sshKeyPath'; readonly dialect: Dialect };
+  | { readonly type: 'pickPath'; readonly field: 'filePath' | 'sshKeyPath'; readonly dialect: Dialect }
+  /** Fallback when navigator.clipboard is refused: the host writes the text to the clipboard. */
+  | { readonly type: 'copyToClipboard'; readonly text: string };
 
 /** Which screen the shared webview bundle should render. */
 /** Which screen the shared webview bundle renders; see webview-ui/main.tsx. */

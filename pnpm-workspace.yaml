@@ -1,0 +1,28 @@
+# pnpm settings for this single-package repo (pnpm 12 needs a packages entry here).
+packages:
+  - .
+
+# Versions newer than pnpm's minimum release age that were already in use.
+minimumReleaseAgeExclude:
+  - '@mantine/charts@9.9.1'
+  - '@mantine/code-highlight@9.9.1'
+  - '@mantine/core@9.9.1'
+  - '@mantine/dates@9.9.1'
+  - '@mantine/form@9.9.1'
+  - '@mantine/hooks@9.9.1'
+  - '@mantine/notifications@9.9.1'
+  - '@mantine/store@9.9.1'
+  - '@tabler/icons-react@3.57.0'
+  - '@tabler/icons@3.57.0'
+  - '@types/node@24.19.5'
+  - '@xyflow/react@13.1.0'
+  - '@xyflow/system@1.0.2'
+  - mysql2@3.26.6
+
+# Install scripts allowed to run. ssh2 and cpu-features only try to compile
+# optional native speedups; ssh2 works without them.
+allowBuilds:
+  '@vscode/vsce-sign': true
+  esbuild: true
+  cpu-features: false
+  ssh2: false

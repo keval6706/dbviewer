@@ -85,13 +85,18 @@ function buildWhere(dialect: Dialect, key: Readonly<Record<string, CellValue>>, 
 
 function buildUpdate(dialect: Dialect, table: TableRef, edit: Extract<RowEdit, { kind: 'update' }>): SqlStatement {
   const changes = Object.entries(edit.changes);
-  if (changes.length === 0) {
+  const defaults = edit.defaults ?? [];
+  if (changes.length === 0 && defaults.length === 0) {
     throw new Error('Update has no changed columns');
   }
+  if (defaults.length > 0 && dialect === 'sqlite') {
+    throw new Error('SQLite cannot set a column to DEFAULT in an UPDATE. Enter the value instead.');
+  }
   const setParams = changes.map(([, value]) => value);
-  const setText = changes
-    .map(([column], i) => `${quoteIdent(dialect, column)} = ${placeholder(dialect, i + 1)}`)
-    .join(', ');
+  const setText = [
+    ...changes.map(([column], i) => `${quoteIdent(dialect, column)} = ${placeholder(dialect, i + 1)}`),
+    ...defaults.map((column) => `${quoteIdent(dialect, column)} = DEFAULT`),
+  ].join(', ');
   // The key wins over an expected value for the same column, so the row is always addressed by its key.
   const where = buildWhere(dialect, { ...edit.expected, ...edit.key }, setParams.length + 1);
   return {
