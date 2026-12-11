@@ -9,7 +9,7 @@ import type { CellValue } from '../../../src/shared/types';
 import type { PendingEdits } from '../../editState';
 import type { GridMenuContext, GridMenuItem } from '../../grid/GridContextMenu';
 import type { GridRow } from '../../grid/GridRowView';
-import type { CellRange } from '../../grid/selection';
+import { selectedColumns, type CellRange } from '../../grid/selection';
 import { appendFilter, cellFilterOptions } from './cellFilter';
 import { shortcutLabel, tableActionKey } from './keys';
 import { deleteRows, duplicateRows, fillDown, setCells, skipMessage, type BulkResult, type CellAssignment, type EditContext } from './rowActions';
@@ -88,12 +88,14 @@ function tableActions(page: TablePage, options: TableActionsOptions): TableActio
 
   const filterItems = (context: GridMenuContext): GridMenuItem[] => {
     const r = context.range;
-    if (r.left !== r.right) return [];
+    const cols = selectedColumns(r);
+    if (cols.length !== 1) return [];
+    const col = cols[0];
     // Only rows loaded from the database: new rows are not there to match yet.
-    const values: CellValue[] = rowsOf(r).filter((i) => i < loaded).map((i) => page.result.rows[i]?.[r.left] ?? null);
+    const values: CellValue[] = rowsOf(r).filter((i) => i < loaded).map((i) => page.result.rows[i]?.[col] ?? null);
     if (values.length === 0) return [];
-    const column = columns[r.left] ?? '';
-    return cellFilterOptions(column, ctx.info[r.left], values).map((o, i) => ({
+    const column = columns[col] ?? '';
+    return cellFilterOptions(column, ctx.info[col], values).map((o, i) => ({
       key: o.key,
       label: o.label,
       icon: i === 0 ? <IconFilter size={14} /> : undefined,

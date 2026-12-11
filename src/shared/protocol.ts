@@ -2,6 +2,7 @@
  * Messages exchanged between the extension host and the webviews.
  * The host validates every incoming message; the webview is not trusted to build SQL.
  */
+import type { ColumnLayout } from './columnLayout';
 import type { FieldErrors } from './connectionRules';
 import type { CellValue, ColumnInfo, Dialect, QueryResult, RowEdit, TableRef } from './types';
 
@@ -92,6 +93,8 @@ export interface TablePage {
   readonly foreignKeys: readonly ForeignKeyLink[];
   readonly connectionName: string;
   readonly environment: 'none' | 'development' | 'staging' | 'production';
+  /** Hidden, pinned and reordered columns and widths remembered for this table; missing when none. */
+  readonly columnLayout?: ColumnLayout;
 }
 
 /** Form values for the connection editor. Secrets are only sent from webview to host, never back. */
@@ -167,6 +170,8 @@ export type WebviewMessage =
   | { readonly type: 'loadPage'; readonly offset: number; readonly sort: SortState | null; readonly query?: TableQuery }
   | { readonly type: 'saveFilter'; readonly name: string; readonly query: TableQuery }
   | { readonly type: 'deleteFilter'; readonly name: string }
+  /** Table tab: remember how the grid shows its columns. An empty layout forgets it. The host validates it. */
+  | { readonly type: 'saveColumnLayout'; readonly layout: ColumnLayout }
   | { readonly type: 'followForeignKey'; readonly name: string; readonly values: readonly CellValue[] }
   | { readonly type: 'loadReferencedBy' }
   /** values are the open row's values for the key's refColumns, in order. */

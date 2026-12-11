@@ -34,11 +34,29 @@ export interface GridContextMenuProps {
   readonly onCopy: (format: CopyFormat) => void;
   readonly onCopyColumnNames: () => void;
   readonly extraItems?: readonly GridMenuItem[];
+  /** Hide, pin, move and size the columns; shown for a header right-click or whole selected columns. */
+  readonly columnItems?: readonly GridMenuItem[];
+}
+
+function renderItems(items: readonly GridMenuItem[] | undefined, dividerFirst: boolean): ReactNode[] {
+  return (items ?? []).map((item, i) => [
+    item.dividerBefore && (dividerFirst || i > 0) ? <Menu.Divider key={`${item.key}-divider`} /> : null,
+    <Menu.Item
+      key={item.key}
+      leftSection={item.icon}
+      rightSection={item.shortcut ? <span className="menu-shortcut">{item.shortcut}</span> : undefined}
+      color={item.color}
+      disabled={item.disabled}
+      onClick={item.onClick}
+    >
+      {item.label}
+    </Menu.Item>,
+  ]);
 }
 
 /** Dropdown of the grid's right-click menu; rendered inside a Mantine <Menu>. */
-export function GridContextMenuDropdown({ context, onCopy, onCopyColumnNames, extraItems }: GridContextMenuProps) {
-  if (!context) return <Menu.Dropdown />;
+export function GridContextMenuDropdown({ context, onCopy, onCopyColumnNames, extraItems, columnItems }: GridContextMenuProps) {
+  if (!context) return <Menu.Dropdown>{renderItems(columnItems, false)}</Menu.Dropdown>;
   const columnLabel = context.columns.length === 1 ? 'Copy column name' : 'Copy column names';
   return (
     <Menu.Dropdown>
@@ -60,20 +78,9 @@ export function GridContextMenuDropdown({ context, onCopy, onCopyColumnNames, ex
       <Menu.Item leftSection={<IconColumns size={14} />} onClick={onCopyColumnNames}>
         {columnLabel}
       </Menu.Item>
+      {renderItems(columnItems, true)}
       {extraItems && extraItems.length > 0 && <Menu.Divider />}
-      {extraItems?.map((item) => [
-        item.dividerBefore ? <Menu.Divider key={`${item.key}-divider`} /> : null,
-        <Menu.Item
-          key={item.key}
-          leftSection={item.icon}
-          rightSection={item.shortcut ? <span className="menu-shortcut">{item.shortcut}</span> : undefined}
-          color={item.color}
-          disabled={item.disabled}
-          onClick={item.onClick}
-        >
-          {item.label}
-        </Menu.Item>,
-      ])}
+      {renderItems(extraItems, true)}
     </Menu.Dropdown>
   );
 }
