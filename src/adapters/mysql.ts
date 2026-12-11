@@ -244,8 +244,15 @@ export class MysqlAdapter implements DatabaseAdapter {
     let affectedRows: number | null = null;
     let truncated = false;
 
+    // A streaming query has no callback, so the driver reports a dropped connection only on the
+    // connection itself (for example after KILL); without this the query would wait forever.
+    let onLost: ((error?: unknown) => void) | undefined;
     try {
       await new Promise<void>((resolve, reject) => {
+        onLost = (error?: unknown) =>
+          reject(error instanceof Error ? error : new Error('Connection lost: The server closed the connection.'));
+        connection.on('error', onLost);
+        connection.on('end', onLost);
         // Without parameters, pass no values: the driver's client-side formatting would otherwise
         // treat a "?" inside a string literal as a placeholder.
         const query = core.query(params.length ? { sql, values: [...params], rowsAsArray: true } : { sql, rowsAsArray: true });
@@ -272,6 +279,11 @@ export class MysqlAdapter implements DatabaseAdapter {
       await control.settle();
       if (!(control.reason === 'limit' && isInterrupted(error))) {
         throw control.explain(error);
+      }
+    } finally {
+      if (onLost) {
+        connection.off('error', onLost);
+        connection.off('end', onLost);
       }
     }
     await control.settle();

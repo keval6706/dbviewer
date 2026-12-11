@@ -36,6 +36,7 @@ All notable changes to Data Studio are listed here. The format follows
 
 ### Fixed
 
+- A MySQL query sent just as the server closed the connection (for example after `KILL`) could wait forever instead of failing.
 - A connection saved or removed a moment earlier could look missing or still present on Linux.
 
 ## [0.1.0] - 2026-12-11
