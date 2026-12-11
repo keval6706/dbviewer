@@ -5,6 +5,9 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The sort direction in grid headers is a small arrow icon at the right edge of the column, in the theme's accent colour, instead of a ▲/▼ text glyph; sortable columns show a faint sort hint on hover.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added
