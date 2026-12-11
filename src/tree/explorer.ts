@@ -77,7 +77,11 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
   readonly onDidChangeTreeData = this.changed.event;
   private readonly subscription: vscode.Disposable;
 
-  constructor(private readonly manager: ConnectionManager) {
+  constructor(
+    private readonly manager: ConnectionManager,
+    /** Where media/db/*.svg live; without it connections fall back to a codicon. */
+    private readonly extensionUri?: vscode.Uri,
+  ) {
     this.subscription = manager.onDidChange(() => this.refresh());
   }
 
@@ -285,9 +289,20 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
       .filter(Boolean)
       .join(' · ');
     item.tooltip = `${describeConnection(config)}${config.environment !== 'none' ? `\nEnvironment: ${config.environment}` : ''}${config.readOnly ? '\nRead-only' : ''}${connected ? '\nConnected' : ''}`;
-    const color = ENV_COLOR[config.environment] ?? (connected ? 'testing.iconPassed' : undefined);
-    item.iconPath = new vscode.ThemeIcon(config.readOnly ? 'lock' : 'server', color ? new vscode.ThemeColor(color) : undefined);
+    item.iconPath = this.connectionIcon(config, connected);
     item.contextValue = connected ? 'connection.connected' : 'connection.disconnected';
     return item;
+  }
+
+  /** The database's own logo: full colour when connected, faded when not. */
+  private connectionIcon(config: ConnectionConfig, connected: boolean): vscode.TreeItem['iconPath'] {
+    const base = this.extensionUri;
+    if (!base) {
+      const color = ENV_COLOR[config.environment] ?? (connected ? 'testing.iconPassed' : undefined);
+      return new vscode.ThemeIcon(config.readOnly ? 'lock' : 'server', color ? new vscode.ThemeColor(color) : undefined);
+    }
+    const file = (theme: 'light' | 'dark'): vscode.Uri =>
+      vscode.Uri.joinPath(base, 'media', 'db', `${config.dialect}-${theme}-${connected ? 'on' : 'off'}.svg`);
+    return { light: file('light'), dark: file('dark') };
   }
 }

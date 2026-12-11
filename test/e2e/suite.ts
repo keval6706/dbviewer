@@ -3,7 +3,7 @@
  * They drive the registered commands and providers against a temporary SQLite file.
  */
 import * as assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Mocha from 'mocha';
@@ -96,6 +96,26 @@ function defineTests(): void {
         await new Promise((r) => setTimeout(r, 100));
       }
       assert.ok(findTab(), 'table tab is open');
+    });
+
+    test('shows the database logo on a connection, faded until connected', async () => {
+      const { explorer, store, manager } = await api();
+      const config = store.get(connectionId);
+      assert.ok(config);
+      const node = { type: 'connection' as const, config };
+      const iconOf = async (): Promise<{ light: vscode.Uri; dark: vscode.Uri }> =>
+        (await explorer.getTreeItem(node)).iconPath as { light: vscode.Uri; dark: vscode.Uri };
+
+      await manager.disconnect(connectionId);
+      const off = await iconOf();
+      assert.match(off.light.fsPath, /media[\\/]db[\\/]sqlite-light-off\.svg$/);
+      assert.match(off.dark.fsPath, /sqlite-dark-off\.svg$/);
+      assert.ok(existsSync(off.light.fsPath) && existsSync(off.dark.fsPath), 'logo files ship with the extension');
+
+      await manager.adapter(connectionId);
+      const on = await iconOf();
+      assert.match(on.light.fsPath, /sqlite-light-on\.svg$/);
+      assert.ok(existsSync(on.dark.fsPath));
     });
 
     test('shows tables, indexes and other objects in the tree', async () => {

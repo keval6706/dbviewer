@@ -58,7 +58,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
     knownHosts.verify,
   );
   const connections = manager;
-  const explorer = new ExplorerProvider(connections);
+  const explorer = new ExplorerProvider(connections, extensionUri);
   const editors = new EditorConnections(context.workspaceState, connections);
   const history = new QueryHistory(context.globalState, () => {
     const config = vscode.workspace.getConfiguration('dataStudio.history');
