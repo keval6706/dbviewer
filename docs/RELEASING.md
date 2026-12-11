@@ -12,8 +12,11 @@
 4. **Marketplace token.** Create an Azure DevOps personal access token with the *Marketplace → Manage* scope.
    In GitHub: Settings → Environments → new environment **marketplace** → add secret **VSCE_PAT**.
    Optionally add required reviewers there so every Marketplace publish waits for approval.
+   Check the token any time (after creating or renewing it) with **Actions → Verify Marketplace token →
+   Run workflow**; it only runs `vsce verify-pat` and publishes nothing.
 5. **Turn on Marketplace publishing.** Settings → Secrets and variables → Actions → Variables → add
-   **PUBLISH_MARKETPLACE** = `true`. Without it, releases still go to GitHub Releases.
+   **PUBLISH_MARKETPLACE** = `true` (a *variable*, not a secret). Without it, releases still go to GitHub
+   Releases.
 6. **Protect `main`.** Require pull requests and the CI checks (`Typecheck, unit tests, package`,
    `Integration tests`, `VS Code e2e (stable)`, `VS Code e2e (1.146.0)`) before merging.
 
