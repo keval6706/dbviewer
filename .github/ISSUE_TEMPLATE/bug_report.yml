@@ -32,7 +32,7 @@ body:
     attributes:
       label: Versions
       description: Data Studio, VS Code, operating system, and database server versions.
-      placeholder: Data Studio 0.1.0, VS Code 1.150, macOS 15, PostgreSQL 16
+      placeholder: Data Studio 1.0.0, VS Code 1.150, macOS 15, PostgreSQL 16
     validations:
       required: true
   - type: textarea
