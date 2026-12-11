@@ -10,6 +10,9 @@ import Mocha from 'mocha';
 import * as vscode from 'vscode';
 import { SqliteAdapter } from '../../src/adapters/sqlite';
 import type { DataStudioApi } from '../../src/extension';
+import type { ObjectDeps } from '../../src/features/objects/execute';
+import { OBJECT_COMMANDS, runObjectCommand } from '../../src/features/objects/index';
+import type { ObjectUi } from '../../src/features/objects/ui';
 
 const EXTENSION_ID = 'internal.data-studio';
 
@@ -17,6 +20,42 @@ async function api(): Promise<DataStudioApi> {
   const extension = vscode.extensions.getExtension<DataStudioApi>(EXTENSION_ID);
   assert.ok(extension, 'extension is installed');
   return extension.activate();
+}
+
+/** Answers object-command prompts from a queue: input text, or the label of the item to pick. Confirms every modal. */
+function scriptedUi(): ObjectUi & { answers: string[]; errors: string[]; confirmations: string[] } {
+  const answers: string[] = [];
+  const errors: string[] = [];
+  const confirmations: string[] = [];
+  const next = (): string => {
+    const answer = answers.shift();
+    assert.ok(answer !== undefined, 'a prompt had no scripted answer');
+    return answer;
+  };
+  return {
+    answers,
+    errors,
+    confirmations,
+    async input(options) {
+      const value = next();
+      // A typed confirmation that does not match is refused by validation; treat it like Escape.
+      return options.validate?.(value) === undefined ? value : undefined;
+    },
+    async pick(items) {
+      const label = next();
+      return items.find((i) => i.label === label);
+    },
+    async pickMany(items) {
+      const labels = next().split(',');
+      return items.filter((i) => labels.includes(i.label));
+    },
+    async confirm(_message, detail) {
+      confirmations.push(detail);
+      return true;
+    },
+    info: () => undefined,
+    error: (message) => void errors.push(message),
+  };
 }
 
 function defineTests(): void {
@@ -254,6 +293,72 @@ function defineTests(): void {
         await new Promise((r) => setTimeout(r, 100));
       }
       assert.ok(findTab(), 'orders tab is open');
+    });
+
+    test('manages objects from the tree: duplicate, add/rename column, drop with typed confirmation', async () => {
+      const api_ = await api();
+      const commands = await vscode.commands.getCommands(true);
+      for (const id of Object.keys(OBJECT_COMMANDS)) {
+        assert.ok(commands.includes(id), `${id} is registered`);
+      }
+      const ui = scriptedUi();
+      const deps: ObjectDeps = {
+        manager: api_.manager,
+        ui,
+        history: api_.history,
+        refreshExplorer: () => api_.explorer.refresh(),
+        openEditor: async () => undefined,
+        closeTables: () => undefined,
+      };
+      const people = { type: 'table', scope: { connectionId }, table: { schema: 'main', name: 'people' }, kind: 'table' };
+      const copy = { ...people, table: { schema: 'main', name: 'people_copy' } };
+      const column = (name: string) => ({ type: 'leaf', object: { kind: 'column', scope: { connectionId }, schema: 'main', name, table: 'people_copy' } });
+
+      ui.answers.push('people_copy', 'Structure and data');
+      await runObjectCommand('dataStudio.duplicateTable', deps, people);
+      ui.answers.push('nickname', 'TEXT', 'Allow NULL', "'none'");
+      await runObjectCommand('dataStudio.addColumn', deps, copy);
+      ui.answers.push('alias');
+      await runObjectCommand('dataStudio.renameObject', deps, column('nickname'));
+      assert.deepEqual(ui.errors, []);
+      assert.match(ui.confirmations[0], /INSERT INTO "people_copy" \("id", "name"\) SELECT "id", "name" FROM "people";/);
+
+      const check = new SqliteAdapter({ filePath, wasmPath: join(__dirname, '..', 'dist', 'sql-wasm.wasm') });
+      await check.connect();
+      const rows = await check.query('select id, name, alias from people_copy', [], { maxRows: 10 });
+      await check.close();
+      assert.deepEqual(rows.rows, [[1, 'Ann', 'none']]);
+      assert.ok(api_.history.list().some((h) => h.sql.startsWith('ALTER TABLE "people_copy" RENAME COLUMN')), 'recorded in history');
+
+      // A wrong typed name cancels the drop; the exact name runs it.
+      ui.answers.push('people');
+      await runObjectCommand('dataStudio.dropObject', deps, copy);
+      assert.ok((await api_.manager.adapter(connectionId).then((a) => a.listTables('main'))).some((t) => t.name === 'people_copy'), 'not dropped');
+      ui.answers.push('people_copy');
+      await runObjectCommand('dataStudio.dropObject', deps, copy);
+      const tables = await (await api_.manager.adapter(connectionId)).listTables('main');
+      assert.ok(!tables.some((t) => t.name === 'people_copy'), 'dropped');
+      assert.deepEqual(ui.answers, [], 'every answer was used');
+    });
+
+    test('refuses object changes on a read-only connection', async () => {
+      const { store, manager } = await api();
+      const roId = 'e2e-sqlite-objects-ro';
+      await store.save(
+        { id: roId, name: 'E2E objects read-only', dialect: 'sqlite', host: '', port: 0, user: '', database: '', ssl: false, sslVerify: true, filePath, ssh: null, environment: 'none', readOnly: true },
+        { password: '', sshSecret: '' },
+      );
+      try {
+        const ui = scriptedUi();
+        const deps: ObjectDeps = { manager, ui, refreshExplorer: () => undefined, openEditor: async () => undefined, closeTables: () => undefined };
+        await runObjectCommand('dataStudio.truncateTable', deps, { type: 'table', scope: { connectionId: roId }, table: { schema: 'main', name: 'people' }, kind: 'table' });
+        assert.equal(ui.errors.length, 1);
+        assert.match(ui.errors[0], /read-only connection/);
+        assert.deepEqual(ui.confirmations, [], 'nothing was offered to run');
+      } finally {
+        await manager.disconnect(roId);
+        await store.remove(roId);
+      }
     });
 
     test('keeps manual-commit changes private until commit, and undoes them on rollback (PostgreSQL)', async function () {

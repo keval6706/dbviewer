@@ -79,6 +79,34 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 - **Show ER Diagram** on a connection, database or schema: tables, columns and foreign keys with automatic layout, search, focus on a table and its neighbours, minimap, double-click to open a table, and SVG export.
 - **Show CREATE Statement** for tables, views, indexes, constraints, triggers, sequences, types and functions; **Edit Definition** opens a view or function as `CREATE OR REPLACE` to change and run.
 
+### Managing objects
+Right-click items in the Connections view to create, rename and drop them. Native input boxes and pickers collect the details.
+
+| Action | PostgreSQL | MySQL/MariaDB | SQLite |
+|---|---|---|---|
+| Create / drop database | yes (drop offers `WITH (FORCE)` on 13+ when other sessions are connected) | yes (charset/collation optional) | no: a database is a file |
+| Rename database | yes | no (MySQL cannot rename databases) | no |
+| Create / rename / drop schema | yes (drop: only if empty, or CASCADE) | a schema is a database | no |
+| New Table | opens a `CREATE TABLE` template (identity id, `created_at`, `updated_at`) in an editor bound to the connection | same, with `AUTO_INCREMENT` | same, with `INTEGER PRIMARY KEY` |
+| Rename / drop table, view, materialized view | yes (drop with optional CASCADE) | yes | tables; views can only be dropped |
+| Empty Table (Truncate) | `TRUNCATE` with optional `RESTART IDENTITY` and `CASCADE` | `TRUNCATE` | `DELETE FROM`, optionally resetting the `AUTOINCREMENT` counter |
+| Duplicate Table (structure, or structure and data) | `LIKE … INCLUDING ALL` + `INSERT … SELECT` | `CREATE TABLE … LIKE` + `INSERT … SELECT` | original `CREATE TABLE` with the new name + `INSERT … SELECT` |
+| Refresh Materialized View | yes, optionally `CONCURRENTLY` | – | – |
+| Add / rename / drop column | yes | yes (rename needs MySQL 8.0 / MariaDB 10.5.2) | yes |
+| Create index (pick columns, unique or not) | yes | yes | yes |
+| Rename indexes, constraints, foreign keys, triggers, sequences, functions, types | yes | indexes only | no |
+| Drop indexes, constraints, foreign keys, triggers, sequences, functions, types | yes | all but types | indexes and triggers |
+
+Safety:
+- The exact SQL is shown in a confirmation dialog before anything runs, along with the connection's name. On a production connection the dialog says **PRODUCTION**.
+- DROP and TRUNCATE also ask you to type the object's name.
+- Read-only connections refuse every action before asking anything.
+- Names are checked as you type them (PostgreSQL: 63 bytes, MySQL: 64 characters) and are always quoted. Column types and defaults are inserted as you type them, but they cannot contain `;` or comments.
+- Statements run on a separate session, never inside an editor's open transaction. PostgreSQL `CREATE`/`DROP DATABASE` run outside a transaction on the connection's own database. You cannot rename or drop the database the connection opens.
+- After a change, the tree refreshes, open tabs of dropped or renamed tables close, and the statements are added to Query History.
+
+Limits: duplicating a table copies neither foreign keys nor triggers on PostgreSQL and MySQL. On SQLite it does not copy separate indexes or triggers. PostgreSQL `serial` columns in the copy keep using the original sequence, while identity columns get their own sequence, moved past the copied values. MySQL commits DDL immediately, so a failed copy can leave behind an empty new table. Views and materialized views use the same menu as tables, so actions that only apply to tables tell you when they don't apply.
+
 ### Administration
 - **Open Monitor** on a connection: sessions and running queries, locks and blocking chains, and server details; cancel a query or end a session (asks first, refused on read-only connections).
 - **Backup Database…** and **Restore Database…** run `pg_dump`/`pg_restore`/`psql` or `mysqldump`/`mysql` with their common options, or copy a SQLite file. Passwords go through environment variables or a temporary option file, never the command line. Tool paths are machine settings. Restore is refused on read-only connections and asks you to type the name on production.

@@ -110,6 +110,13 @@ export class TablePanel {
     panel.onDidDispose(() => TablePanel.open.delete(key));
   }
 
+  /** Closes the open table tabs whose target matches, e.g. after the table was dropped or renamed. */
+  static closeWhere(matches: (target: TableTarget) => boolean): number {
+    const doomed = [...TablePanel.open.values()].filter((instance) => matches(instance.target));
+    doomed.forEach((instance) => instance.panel.dispose());
+    return doomed.length;
+  }
+
   private constructor(
     private readonly panel: vscode.WebviewPanel,
     private readonly extensionUri: vscode.Uri,

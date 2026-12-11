@@ -8,6 +8,7 @@ import { register as registerFavorites } from './favorites';
 import { register as registerBackup } from './backup';
 import { register as registerImport } from './import';
 import { register as registerMonitor } from './monitor';
+import { register as registerObjects } from './objects';
 import { register as registerResults } from './plan';
 import { register as registerQuery } from './query';
 
@@ -23,4 +24,5 @@ export const FEATURES: readonly ((ctx: FeatureContext) => vscode.Disposable[])[]
   registerErd,
   registerDdl,
   registerFavorites,
+  registerObjects,
 ];

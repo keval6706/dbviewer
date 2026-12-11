@@ -399,6 +399,86 @@
         "title": "Duplicate Connection",
         "category": "Data Studio",
         "icon": "$(copy)"
+      },
+      {
+        "command": "dataStudio.createDatabase",
+        "title": "Create Database\u2026",
+        "category": "Data Studio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dataStudio.renameDatabase",
+        "title": "Rename Database\u2026",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.dropDatabase",
+        "title": "Drop Database\u2026",
+        "category": "Data Studio",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "dataStudio.createSchema",
+        "title": "Create Schema\u2026",
+        "category": "Data Studio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dataStudio.renameSchema",
+        "title": "Rename Schema\u2026",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.dropSchema",
+        "title": "Drop Schema\u2026",
+        "category": "Data Studio",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "dataStudio.newTable",
+        "title": "New Table\u2026",
+        "category": "Data Studio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dataStudio.addColumn",
+        "title": "Add Column\u2026",
+        "category": "Data Studio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dataStudio.createIndex",
+        "title": "Create Index\u2026",
+        "category": "Data Studio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dataStudio.renameObject",
+        "title": "Rename\u2026",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.duplicateTable",
+        "title": "Duplicate Table\u2026",
+        "category": "Data Studio",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "dataStudio.refreshMaterializedView",
+        "title": "Refresh Materialized View\u2026",
+        "category": "Data Studio",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dataStudio.truncateTable",
+        "title": "Empty Table (Truncate)\u2026",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.dropObject",
+        "title": "Drop\u2026",
+        "category": "Data Studio",
+        "icon": "$(trash)"
       }
     ],
     "keybindings": [
@@ -672,6 +752,76 @@
           "command": "dataStudio.duplicateConnection",
           "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
           "group": "3_manage@2"
+        },
+        {
+          "command": "dataStudio.createDatabase",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\./ || viewItem == database || viewItem == schema.mysql)",
+          "group": "5_create@1"
+        },
+        {
+          "command": "dataStudio.createSchema",
+          "when": "view == dataStudio.connections && (viewItem == database || viewItem == schema)",
+          "group": "5_create@2"
+        },
+        {
+          "command": "dataStudio.newTable",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\./ || viewItem == database || viewItem =~ /^schema(\\.|$)/ || viewItem =~ /^table(\\.|$)/)",
+          "group": "5_create@3"
+        },
+        {
+          "command": "dataStudio.addColumn",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/ || viewItem =~ /^object\\.column(\\.|$)/)",
+          "group": "5_create@4"
+        },
+        {
+          "command": "dataStudio.createIndex",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/ || viewItem =~ /^object\\.(column|index)(\\.|$)/)",
+          "group": "5_create@5"
+        },
+        {
+          "command": "dataStudio.renameDatabase",
+          "when": "view == dataStudio.connections && (viewItem == database)",
+          "group": "5_modify@1"
+        },
+        {
+          "command": "dataStudio.renameSchema",
+          "when": "view == dataStudio.connections && (viewItem == schema)",
+          "group": "5_modify@1"
+        },
+        {
+          "command": "dataStudio.renameObject",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/ || viewItem =~ /^object\\.(column|index|constraint|foreignKey|trigger|sequence|routine|type)(\\.|$)/)",
+          "group": "5_modify@2"
+        },
+        {
+          "command": "dataStudio.duplicateTable",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/)",
+          "group": "5_modify@3"
+        },
+        {
+          "command": "dataStudio.refreshMaterializedView",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/)",
+          "group": "5_modify@4"
+        },
+        {
+          "command": "dataStudio.truncateTable",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/)",
+          "group": "5_remove@1"
+        },
+        {
+          "command": "dataStudio.dropDatabase",
+          "when": "view == dataStudio.connections && (viewItem == database || viewItem == schema.mysql)",
+          "group": "5_remove@2"
+        },
+        {
+          "command": "dataStudio.dropSchema",
+          "when": "view == dataStudio.connections && (viewItem == schema)",
+          "group": "5_remove@2"
+        },
+        {
+          "command": "dataStudio.dropObject",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.|$)/ || viewItem =~ /^object\\.(column|index|constraint|foreignKey|trigger|sequence|routine|type)(\\.|$)/)",
+          "group": "5_remove@3"
         }
       ],
       "editor/title": [
@@ -821,6 +971,62 @@
         },
         {
           "command": "dataStudio.duplicateConnection",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.createDatabase",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.renameDatabase",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.dropDatabase",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.createSchema",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.renameSchema",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.dropSchema",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.newTable",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.addColumn",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.createIndex",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.renameObject",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.duplicateTable",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.refreshMaterializedView",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.truncateTable",
+          "when": "false"
+        },
+        {
+          "command": "dataStudio.dropObject",
           "when": "false"
         }
       ],
