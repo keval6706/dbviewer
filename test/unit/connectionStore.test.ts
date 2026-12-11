@@ -65,4 +65,32 @@ describe('ConnectionStore', () => {
     const store = new ConnectionStore(state, memorySecrets());
     expect(store.get('x')?.id).toBe('x');
   });
+
+  it('keeps unsaved connections in memory only, until they are saved', async () => {
+    const written: unknown[] = [];
+    const state = {
+      keys: () => [],
+      get: <T>(_key: string, fallback?: T) => (written.at(-1) ?? fallback) as T,
+      update: async (_key: string, value: unknown) => void written.push(value),
+    } as unknown as vscode.Memento;
+    const store = new ConnectionStore(state, memorySecrets());
+    await store.save(sqlite('saved'), { password: '', sshSecret: '' });
+    store.addUnsaved(sqlite('temp'));
+    expect(store.list().map((c) => c.id)).toEqual(['saved', 'temp']);
+    expect(store.isUnsaved('temp')).toBe(true);
+
+    await store.updateConfigs([{ ...sqlite('temp'), folder: 'Opened files' }, { ...sqlite('saved'), name: 'Renamed' }]);
+    expect(store.get('temp')?.folder).toBe('Opened files');
+    await store.save(sqlite('other'), { password: '', sshSecret: '' });
+    expect((written.at(-1) as { id: string }[]).map((c) => c.id)).toEqual(['saved', 'other']);
+
+    await store.save(store.get('temp')!, { password: '', sshSecret: '' });
+    expect(store.isUnsaved('temp')).toBe(false);
+    expect((written.at(-1) as { id: string }[]).map((c) => c.id)).toEqual(['saved', 'other', 'temp']);
+
+    store.addUnsaved(sqlite('gone'));
+    await store.remove('gone');
+    expect(store.get('gone')).toBeUndefined();
+    expect(() => store.addUnsaved({ ...sqlite('bad'), filePath: '' })).toThrow(/Database file is required/);
+  });
 });

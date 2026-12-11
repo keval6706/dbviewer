@@ -2,7 +2,7 @@
   "name": "data-studio",
   "displayName": "Data Studio",
   "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "KevalGangani",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -47,6 +47,33 @@
     "onLanguage:sql"
   ],
   "contributes": {
+    "customEditors": [
+      {
+        "viewType": "dataStudio.sqliteFile",
+        "displayName": "Data Studio: SQLite database",
+        "selector": [
+          {
+            "filenamePattern": "*.sqlite"
+          },
+          {
+            "filenamePattern": "*.sqlite3"
+          },
+          {
+            "filenamePattern": "*.db"
+          },
+          {
+            "filenamePattern": "*.db3"
+          },
+          {
+            "filenamePattern": "*.s3db"
+          },
+          {
+            "filenamePattern": "*.sl3"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -1168,6 +1195,11 @@
           "minimum": 10,
           "maximum": 10000,
           "description": "How many statements the query history keeps."
+        },
+        "dataStudio.sqlite.saveOpenedFiles": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a SQLite database file is opened from the Explorer, save the connection Data Studio creates for it (in the \"Opened files\" folder). Turn off to keep such connections only until the window closes."
         },
         "dataStudio.monitor.refreshSeconds": {
           "type": "number",

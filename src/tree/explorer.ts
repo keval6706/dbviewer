@@ -196,6 +196,19 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
     }
   }
 
+  /** Parents of connections only, which is all that revealing a connection needs. */
+  getParent(node: ExplorerNode): ExplorerNode | undefined {
+    return node.type === 'connection' && node.config.folder ? { type: 'connectionFolder', name: node.config.folder } : undefined;
+  }
+
+  /** The tree node of a connection, as last shown (or a new one when it has not been shown yet). */
+  connectionNode(id: string): ExplorerNode | undefined {
+    const config = this.manager.store.get(id);
+    if (!config) return undefined;
+    const shown = this.shownConnections.get(id);
+    return shown?.type === 'connection' && shown.config === config ? shown : { type: 'connection', config };
+  }
+
   async getChildren(node?: ExplorerNode): Promise<ExplorerNode[]> {
     if (!node) {
       // Folders first, then ungrouped connections, each sorted by name.

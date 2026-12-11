@@ -18,6 +18,8 @@ import { TransactionManager } from './query/transactions';
 import { HistoryProvider, SavedProvider, type HistoryNode } from './tree/historyViews';
 import type { FeatureContext } from './features/context';
 import { FEATURES } from './features/registry';
+import { sqliteFileOverviews } from './features/sqliteFiles';
+import type { SqliteOverviewStatus } from './features/sqliteFiles/overview';
 import { showRecentTables } from './features/favorites';
 import { TableShortcuts } from './features/favorites/store';
 import { copyNodeName } from './tree/copyName';
@@ -44,6 +46,8 @@ export interface DataStudioApi {
   readonly shortcuts: TableShortcuts;
   /** Drag support of the Connections view (inserts SQL names into editors). */
   readonly dragAndDrop: ExplorerDragController;
+  /** SQLite database files open in the Data Studio custom editor. */
+  readonly sqliteFiles: { readonly overviews: () => readonly SqliteOverviewStatus[] };
 }
 
 /** Wraps a command so failures show a message instead of disappearing. */
@@ -108,6 +112,19 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
   const cache = new SchemaCache(connections);
   const codeLensChanged = new vscode.EventEmitter<void>();
   const codeLens = new RunCodeLensProvider(editors, connections, codeLensChanged.event);
+  const connectionsView = vscode.window.createTreeView('dataStudio.connections', { treeDataProvider: explorer, dragAndDropController: dragAndDrop });
+  /** Reveals a connection; when the tree cannot (it is still loading), focuses the view and refreshes it. */
+  const revealConnection = async (id: string): Promise<void> => {
+    const node = explorer.connectionNode(id);
+    try {
+      if (!node) throw new Error('This connection no longer exists.');
+      await connectionsView.reveal(node, { select: true, focus: true, expand: false });
+    } catch (error) {
+      log.warn(`Could not reveal the connection: ${String(error)}`);
+      await vscode.commands.executeCommand('dataStudio.connections.focus');
+      explorer.refresh();
+    }
+  };
 
   const sqlSelector: vscode.DocumentSelector = [{ language: 'sql' }];
   const command = (id: string, fn: (...args: never[]) => unknown) =>
@@ -120,7 +137,7 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
     explorer,
     editors,
     codeLensChanged,
-    vscode.window.createTreeView('dataStudio.connections', { treeDataProvider: explorer, dragAndDropController: dragAndDrop }),
+    connectionsView,
     transactions,
     historyView,
     savedView,
@@ -246,6 +263,7 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
     shortcuts,
     refreshExplorer: () => explorer.refresh(),
     onDidRefreshExplorer: explorer.onDidRefresh,
+    revealConnection,
     refreshCodeLenses: () => codeLensChanged.fire(),
     command,
   };
@@ -253,7 +271,8 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
     context.subscriptions.push(...register(featureContext));
   }
 
-  return { store, manager: connections, editors, explorer, history, saved, transactions, shortcuts, dragAndDrop };
+  return { store, manager: connections, editors, explorer, history, saved, transactions, shortcuts, dragAndDrop,
+    sqliteFiles: { overviews: sqliteFileOverviews } };
 }
 
 export async function deactivate(): Promise<void> {

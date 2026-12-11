@@ -45,6 +45,11 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 - **Drag into the editor**: drag a table, view, column, schema, function, sequence or type from the tree into a SQL editor to insert its name. Tables, views, functions, sequences and types are written as `schema.name` (SQLite leaves out `main`); columns, indexes and the like by name. Names are quoted only when needed: double quotes for PostgreSQL and SQLite (including any upper-case name in PostgreSQL), backticks for MySQL, and always for reserved words. Drag several items to insert a comma-separated list.
 - **Copy Name** (context menu) copies the same name to the clipboard; on a database it copies the database name, on a connection its display name.
 
+### Open SQLite files
+- **Click a database file in the Explorer** (`.sqlite`, `.sqlite3`, `.db`, `.db3`, `.s3db`, `.sl3`) and it opens in Data Studio instead of VS Code's binary-file notice: file name, path, size and SQLite version, then its tables and views with row counts (counted in the background; very slow counts are skipped). Each row has **Open** and **New query**; the page has **New query**, **ER diagram**, **Show in Connections** and **Refresh** (which re-reads the file if it changed on disk).
+- The first time a file is opened, Data Studio adds a connection for it, named after the file, in an **Opened files** folder; opening it again (even through a symbolic link) reuses that connection, or any SQLite connection you already had for the same file. Turn off `dataStudio.sqlite.saveOpenedFiles` to keep these connections only until the window closes.
+- Files that aren't SQLite databases (or are empty), and files that can't be opened (damaged, locked, no permission), show a short message with **Open with the text editor**. *Reopen Editor With…* also switches between Data Studio and other editors.
+
 ### SQL snippets
 Type a prefix in a SQL editor and press Tab to move between the placeholders. The snippets use plain SQL that works in all three databases (except `exp`: `EXPLAIN ANALYZE` needs PostgreSQL or MySQL 8.0.18+, and it runs the statement).
 
@@ -161,6 +166,7 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | `dataStudio.compare.maxRows` | 200000 | Rows read per table by Compare Data |
 | `dataStudio.erd.maxTables` | 300 | Tables drawn in an ER diagram |
 | `dataStudio.explorer.showRecentTables` | true | Show (and record) the last 10 tables opened per connection in a Recent folder |
+| `dataStudio.sqlite.saveOpenedFiles` | true | Save the connection created when a SQLite file is opened from the Explorer; when off, it is kept only until the window closes |
 | `dataStudio.monitor.refreshSeconds` | 5 | Monitor refresh interval |
 | `dataStudio.backup.*Path` | tool name | Paths to `pg_dump`, `pg_restore`, `psql`, `mysqldump`, `mysql` (machine setting) |
 
