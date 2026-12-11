@@ -1,3 +1,5 @@
+<p align="center"><img src="media/icon.png" width="128" height="128" alt="Data Studio icon"></p>
+
 # Data Studio
 
 Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** databases without leaving VS Code.
@@ -59,6 +61,9 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 | `txn` | `BEGIN; … COMMIT;` |
 
 ### Query editor
+- **Autocomplete** from the editor's connection (once connected): schemas, tables, and columns, including the columns of an alias (`o.` lists the columns of the table aliased `o`).
+- **Expand `*`**: with the caret right after `*` (or `t.*`) in a SELECT list, *Expand \* into columns* in the suggestions (Ctrl+Space) or the lightbulb replaces it with the column list, qualified by alias when the query has several tables or an alias, and quoted only where needed.
+- **Joins from foreign keys**: after `JOIN ` the suggestions start with tables related by a foreign key to the tables already in the query, inserted as `table alias ON …`; after `JOIN table alias ON ` they start with the join conditions, in either direction, with multi-column keys joined by `AND`.
 - **Format SQL** (Format Document, or *Data Studio: Format SQL*) in the dialect of the editor's connection; keyword case and indent are settings.
 - **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL. SQL pasted from ORMs and logs works too: `$1`, `$2` … on PostgreSQL and `?` on MySQL and SQLite (asked for in order, remembered by position). A type written next to a parameter (`$1::int`, `CAST(? AS DATE)`) is shown in the prompt. Parameters inside strings, comments and quoted names are left alone, and on PostgreSQL `?`, `?|` and `?&` stay jsonb operators.
 - **Routines and triggers**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT … BEGIN … END` bodies (MySQL, including `IF`, `LOOP`, `WHILE`, `REPEAT`, `CASE` and labels), PostgreSQL `BEGIN ATOMIC … END` and dollar-quoted bodies, and SQLite `CREATE TRIGGER … BEGIN … END` run as one statement. MySQL scripts can also use `DELIMITER $$` / `DELIMITER //` lines as in the mysql client.
