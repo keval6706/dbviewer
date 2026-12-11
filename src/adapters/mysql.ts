@@ -257,9 +257,13 @@ export class MysqlAdapter implements DatabaseAdapter {
         // Without parameters, pass no values: the driver's client-side formatting would otherwise
         // treat a "?" inside a string literal as a placeholder.
         const query = core.query(params.length ? { sql, values: [...params], rowsAsArray: true } : { sql, rowsAsArray: true });
-        query.on('fields', (fields: FieldPacket[]) => {
+        query.on('fields', (fields: FieldPacket[] | undefined) => {
+          // CALL ends with a status packet that reports no fields; it is not a result set.
+          if (!fields?.length) {
+            return;
+          }
           // A new result set (several come back from CALL): keep only the last one.
-          columns = (fields ?? []).map((f) => f.name);
+          columns = fields.map((f) => f.name);
           rows.length = 0;
           truncated = false;
         });

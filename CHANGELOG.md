@@ -42,6 +42,13 @@ All notable changes to Data Studio are listed here. The format follows
 - Typed grid display: numbers right-aligned, numbers, booleans and dates in theme colors, data types in the column
   headers, and SQL NULL as a dim badge distinct from the text `'NULL'` (`dataStudio.grid.nullText` setting).
 
+- **Run MySQL routines**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT` with `BEGIN … END` bodies (nested blocks, `IF`,
+  `LOOP`, `WHILE`, `REPEAT`, `CASE`, labels) run as one statement, and `DELIMITER $$` / `DELIMITER //` lines switch the
+  delimiter as in the mysql client. PostgreSQL `BEGIN ATOMIC … END` and SQLite `CREATE TRIGGER … BEGIN … END` also stay
+  whole. Run, the Run code lenses, Run Script, Explain and the read-only/production checks all split the same way.
+- **`$1` and `?` parameters**: `$1, $2 …` on PostgreSQL and `?` on MySQL/SQLite (plus SQLite `?NNN`), asked for with the
+  parameter prompt, which now also shows a type written next to a parameter (`$1::int`, `CAST(? AS DATE)`).
+
 ### Changed
 
 - Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
@@ -51,6 +58,9 @@ All notable changes to Data Studio are listed here. The format follows
 
 ### Fixed
 
+- MySQL: a `?` inside a string literal or comment of a statement with parameters is no longer taken as a placeholder.
+- MySQL: `CALL` of a procedure that returns rows showed no rows.
+- MySQL "Edit Definition" scripts for procedures with a `BEGIN … END` body now run in Data Studio.
 - Saved queries, history, favorites and other stored lists could briefly look unchanged right after a change on Linux (VS Code can return an older stored value just after a write).
 - A MySQL query sent just as the server closed the connection (for example after `KILL`) could wait forever instead of failing.
 - A connection saved or removed a moment earlier could look missing or still present on Linux.

@@ -11,15 +11,16 @@ import type { TransactionManager } from './transactions';
 import { ResultsPanel } from '../webview/resultsPanel';
 import type { EditorConnections } from './editorConnections';
 import type { Dialect } from '../shared/types';
-import { bindParameters, parameterNames, type BoundStatement } from '../features/parameters/namedParameters';
+import { bindAllParameters, parameterSpecs, type BoundStatement } from '../features/parameters/namedParameters';
 import type { ParameterPrompt } from '../features/parameters/promptParameters';
 
 export type RunScope =
   | 'all'
   | 'selectionOrStatement'
+  /** One statement at this range of the document, e.g. from a Run code lens. */
   | { readonly start: number; readonly end: number }
-  /** Exactly this SQL, e.g. when auto-refresh repeats the last run. */
-  | { readonly text: string };
+  /** Exactly these statements, e.g. when auto-refresh repeats the last run. */
+  | { readonly statements: readonly string[] };
 
 function maxRows(): number {
   return vscode.workspace.getConfiguration('dataStudio').get<number>('maxQueryRows', 10_000);
@@ -34,20 +35,29 @@ export function queryTimeoutMs(): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_TIMEOUT_SECONDS) * 1000 : 0;
 }
 
-/** Picks the SQL text to run: an explicit range, the selection, the statement under the cursor, or the whole file. */
-function sqlToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boolean): string {
+/**
+ * Picks the statements to run: an explicit range or the statement under the cursor (one statement,
+ * as the splitter found it, so it is not split again), or the selection or whole file, split.
+ */
+function statementsToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boolean): readonly string[] {
   const document = editor.document;
+  const split = (text: string) => splitStatements(text, mysqlSyntax).map((s) => s.text);
   if (typeof scope === 'object') {
-    return 'text' in scope ? scope.text : document.getText().slice(scope.start, scope.end);
+    if ('statements' in scope) {
+      return scope.statements;
+    }
+    const text = document.getText().slice(scope.start, scope.end).trim();
+    return text ? [text] : [];
   }
   if (scope === 'all') {
-    return document.getText();
+    return split(document.getText());
   }
   if (!editor.selection.isEmpty) {
-    return document.getText(editor.selection);
+    return split(document.getText(editor.selection));
   }
   const spans = splitStatements(document.getText(), mysqlSyntax);
-  return statementAt(spans, document.offsetAt(editor.selection.active))?.text ?? '';
+  const current = statementAt(spans, document.offsetAt(editor.selection.active));
+  return current ? [current.text] : [];
 }
 
 export class QueryRunner {
@@ -61,22 +71,22 @@ export class QueryRunner {
     private readonly history?: QueryHistory,
   ) {}
 
-  /** Turns on `:name` parameters: they are asked for with this prompt before a run. */
+  /** Turns on `:name`, `$1` and `?` parameters: they are asked for with this prompt before a run. */
   setParameterPrompt(prompt: ParameterPrompt | undefined): void {
     this.parameterPrompt = prompt;
   }
 
   /**
-   * Asks for `:name` parameter values and rewrites the statements to use driver placeholders.
+   * Asks for parameter values and rewrites the statements to use driver placeholders.
    * Undefined when the user cancels. Without a prompt, statements run unchanged.
    */
   private async bindStatements(statements: readonly string[], dialect: Dialect): Promise<readonly BoundStatement[] | undefined> {
-    const names = this.parameterPrompt ? parameterNames(statements, dialect === 'mysql') : [];
-    if (!this.parameterPrompt || names.length === 0) {
+    const specs = this.parameterPrompt ? parameterSpecs(statements, dialect) : [];
+    if (!this.parameterPrompt || specs.length === 0) {
       return statements.map((sql) => ({ sql, params: [] }));
     }
-    const values = await this.parameterPrompt(names);
-    return values ? statements.map((sql) => bindParameters(sql, dialect, values)) : undefined;
+    const values = await this.parameterPrompt(specs);
+    return values ? bindAllParameters(statements, dialect, values) : undefined;
   }
 
   async run(editor: vscode.TextEditor, scope: RunScope): Promise<void> {
@@ -85,8 +95,7 @@ export class QueryRunner {
       return;
     }
     const config = this.manager.config(connectionId);
-    const text = sqlToRun(editor, scope, config.dialect === 'mysql');
-    const statements = splitStatements(text, config.dialect === 'mysql').map((s) => s.text);
+    const statements = statementsToRun(editor, scope, config.dialect === 'mysql');
     if (statements.length === 0) {
       void vscode.window.showInformationMessage('There is no SQL to run here.');
       return;
@@ -111,7 +120,7 @@ export class QueryRunner {
     }
     const panel = ResultsPanel.for(this.extensionUri, editor.document.uri, title);
     // Auto-refresh repeats exactly this SQL, not whatever the editor holds by then.
-    panel.setRerun(() => this.run(editor, { text }));
+    panel.setRerun(() => this.run(editor, { statements }));
     const signal = panel.startRun();
     panel.running();
     const database = this.editors.database(editor.document);
