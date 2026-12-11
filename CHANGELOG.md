@@ -5,6 +5,9 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Edit Definition** no longer appears on tables and foreign tables, where it could only fail; it shows on views, materialized views, functions and procedures.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added

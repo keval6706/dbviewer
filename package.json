@@ -779,7 +779,7 @@
         },
         {
           "command": "dataStudio.editDefinition",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/ || viewItem =~ /^object\\.routine(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table\\.(view|matview)(\\.favorite)?$/ || viewItem =~ /^object\\.routine(\\.|$)/)",
           "group": "4_schema@3"
         },
         {
