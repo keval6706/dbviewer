@@ -41,6 +41,9 @@ export interface TableQuery {
   readonly where: string;
 }
 
+/** Most column filters one table query may have; checked by the host. */
+export const MAX_TABLE_FILTERS = 20;
+
 export const EMPTY_TABLE_QUERY: TableQuery = { filters: [], search: '', where: '' };
 
 export interface SavedFilter {

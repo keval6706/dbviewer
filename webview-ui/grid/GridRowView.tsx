@@ -2,6 +2,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import type { CellValue } from '../../src/shared/types';
 import { isJsonText, tokenizeJson } from '../jsonText';
 import type { CellRange, GridSelection } from './selection';
+import type { ValueKind } from './valueKinds';
 
 export const ROW_HEIGHT = 26;
 
@@ -18,6 +19,19 @@ export interface GridRow {
 export function formatCell(value: CellValue): string {
   if (value === null) return 'NULL';
   return typeof value === 'string' ? value : String(value);
+}
+
+const MAX_NULL_TEXT = 20;
+
+/** How SQL NULL is shown: the `dataStudio.grid.nullText` setting, passed in by the host page. */
+export function nullText(): string {
+  const text = typeof document === 'undefined' ? undefined : document.body?.dataset.nullText;
+  return text ? text.slice(0, MAX_NULL_TEXT) : 'NULL';
+}
+
+/** SQL NULL and DEFAULT render as a dim badge, so they never look like the text 'NULL' or 'DEFAULT'. */
+function Marker({ text, kind }: { readonly text: string; readonly kind: 'null' | 'default' }) {
+  return <span className={`cell-marker ${kind}`}>{text}</span>;
 }
 
 /** One-line, syntax-colored JSON for a grid cell. */
@@ -57,6 +71,10 @@ export interface GridRowViewProps {
   readonly onCellView?: (rowIndex: number, colIndex: number) => void;
   readonly links?: ReadonlyMap<number, { readonly refTable: string }>;
   readonly onFollowLink?: (rowIndex: number, colIndex: number) => void;
+  /** Value kind per column, for alignment and color. */
+  readonly kinds?: readonly ValueKind[];
+  /** Text shown for SQL NULL. */
+  readonly nullLabel?: string;
 }
 
 function CellButton(props: { readonly title: string; readonly onClick: () => void; readonly children: ReactNode }) {
@@ -99,14 +117,17 @@ export function GridRowView(props: GridRowViewProps) {
       {row.cells.map((value, col) => {
         const editor = props.renderEditor?.(index, col);
         const isDefault = row.defaults?.has(col) ?? false;
+        const isNull = value === null && !isDefault;
         const text = isDefault ? 'DEFAULT' : formatCell(value);
         const json = !isDefault && !editor && isJsonText(value);
+        const kind = isDefault || isNull ? undefined : props.kinds?.[col];
         const link = !editor && !isDefault && value !== null && row.state !== 'inserted' ? props.links?.get(col) : undefined;
         const selected = rowInRange && range !== null && col >= range.left && col <= range.right;
         const isActive = active?.row === index && active.col === col;
         const className = [
           'cell',
           value === null || isDefault ? 'null' : '',
+          kind && kind !== 'text' ? `k-${kind}` : '',
           row.changed?.has(col) ? 'changed' : '',
           editor ? 'editing' : '',
           json ? 'json' : '',
@@ -120,13 +141,17 @@ export function GridRowView(props: GridRowViewProps) {
             role="gridcell"
             aria-selected={selected}
             className={className}
-            title={editor ? undefined : text}
+            title={editor ? undefined : isDefault ? 'DEFAULT (the column default)' : isNull ? 'NULL (no value)' : text}
             onMouseDown={(e) => handlers.cellDown(e, index, col)}
             onMouseEnter={() => handlers.cellEnter(index, col)}
             onContextMenu={() => handlers.ensureCell(index, col)}
             onDoubleClick={() => props.onCellActivate?.(index, col)}
           >
-            {editor ?? (json ? <JsonInline text={text} /> : text)}
+            {editor ??
+              (isDefault ? <Marker kind="default" text="DEFAULT" />
+              : isNull ? <Marker kind="null" text={props.nullLabel ?? 'NULL'} />
+              : json ? <JsonInline text={text} />
+              : text)}
             {link && props.onFollowLink && (
               <CellButton title={`Open the referenced row in ${link.refTable}`} onClick={() => props.onFollowLink?.(index, col)}>
                 →

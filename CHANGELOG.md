@@ -20,6 +20,14 @@ All notable changes to Data Studio are listed here. The format follows
 - Copy and **Copy As** from the grid's right-click menu: TSV (Ctrl/Cmd+C), TSV/CSV with headers, Markdown, JSON,
   SQL INSERT statements, SQL IN list and column names.
 - Count, Sum, Avg, Min and Max of the selected cells, with exact decimal sums; click a figure to copy it.
+- **Filter by value** in the table editor's right-click menu: *column = value*, *≠ value*, *IS NULL*, *IS NOT NULL*,
+  and *IN (…)* for several selected cells of one column; added to the table's filters.
+- **Row actions** in the table editor: *Duplicate row(s)* (Ctrl/Cmd+D; keys, identity and generated columns become
+  DEFAULT), *Set NULL* (Shift+Delete/Backspace), *Set DEFAULT* (also for existing rows on PostgreSQL and MySQL, as
+  `SET col = DEFAULT`), *Fill down*, and *Delete row(s)* (Ctrl/Cmd+Delete/Backspace) for the selection, all as
+  unsaved changes reviewed before saving.
+- Typed grid display: numbers right-aligned, numbers, booleans and dates in theme colors, data types in the column
+  headers, and SQL NULL as a dim badge distinct from the text `'NULL'` (`dataStudio.grid.nullText` setting).
 
 ### Changed
 

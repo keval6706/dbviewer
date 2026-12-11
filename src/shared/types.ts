@@ -18,6 +18,8 @@ export interface ColumnInfo {
   readonly enumValues?: readonly string[];
   /** MySQL SET: several of the enum values, comma separated. */
   readonly multiValue?: boolean;
+  /** Computed from other columns (GENERATED ALWAYS AS ...); it cannot be written. */
+  readonly generated?: boolean;
 }
 
 /** Identifies a table. `schema` is the Postgres schema, MySQL database, or SQLite "main". */
@@ -42,6 +44,8 @@ export type RowEdit =
       readonly kind: 'update';
       readonly key: Readonly<Record<string, CellValue>>;
       readonly changes: Readonly<Record<string, CellValue>>;
+      /** Columns set to their DEFAULT (the SQL keyword, not a value). Not supported on SQLite. */
+      readonly defaults?: readonly string[];
       /**
        * The values of the changed cells as they were loaded. When present, the update only
        * applies if the row still holds them, so a concurrent change is detected instead of overwritten.

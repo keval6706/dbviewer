@@ -45,6 +45,7 @@ import { AutoRefreshControl, useAutoRefresh, type AutoRefreshSeconds } from './f
 import { rowKeyAction } from './features/inspector/keys';
 import { TableInspector } from './features/inspector/TableInspector';
 import { TransposedView } from './features/inspector/TransposedView';
+import { useTableActions } from './features/tableActions/useTableActions';
 import { post, useHostMessages } from './vscode';
 
 type Preview = { readonly statements: readonly string[]; readonly error: string | null } | null;
@@ -145,11 +146,13 @@ export function TableView() {
     if (!page) return [];
     const existing = page.result.rows.map((cells, i): GridRow => {
       const changes = edits.updates[i] ?? {};
+      const defaults = edits.updateDefaults[i] ?? [];
       return {
         key: `r${i}`,
         cells: columns.map((c, ci) => (c in changes ? changes[c] : cells[ci])),
         state: edits.deletes.includes(i) ? 'deleted' : undefined,
-        changed: new Set(columns.flatMap((c, ci) => (c in changes ? [ci] : []))),
+        changed: new Set(columns.flatMap((c, ci) => (c in changes || defaults.includes(c) ? [ci] : []))),
+        defaults: defaults.length ? new Set(columns.flatMap((c, ci) => (defaults.includes(c) ? [ci] : []))) : undefined,
       };
     });
     const inserted = edits.inserts.map((values, i): GridRow => ({
@@ -251,6 +254,7 @@ export function TableView() {
   };
 
   const columnInfo = (col: number) => page?.columns.find((c) => c.name === columns[col]);
+  const columnTypes = useMemo(() => columns.map((name) => page?.columns.find((c) => c.name === name)?.dataType), [page, columns]);
 
   const commit = (row: number, col: number, text: string | null | undefined) => {
     s.setEditing(null);
@@ -346,6 +350,18 @@ export function TableView() {
   };
 
   const currentRowEdits = () => (page ? toRowEdits(edits, page.result.rows, columns, page.keyColumns) : []);
+
+  const tableActions = useTableActions({
+    page,
+    columns,
+    rows,
+    edits,
+    setEdits: s.setEdits,
+    editable,
+    onQuery: (query) => load(0, page?.sort ?? null, query),
+    onRowsDropped: () => s.setSelected(null),
+    notify,
+  });
 
   if (!page) {
     return s.loadError ? (
@@ -527,6 +543,7 @@ export function TableView() {
       ) : (
       <Grid
         columns={columns}
+        columnTypes={columnTypes}
         rows={rows}
         rowNumberOffset={page.offset}
         sort={page.sort}
@@ -542,7 +559,11 @@ export function TableView() {
         onCellView={(row, col) => setJsonCell({ row, col })}
         links={links}
         onFollowLink={followLink}
-        onKeyDown={onGridKey(true)}
+        contextMenuItems={tableActions.menuItems}
+        onKeyDown={(event, range) => {
+          tableActions.onKeyDown(event, range);
+          if (!event.defaultPrevented) onGridKey(true)(event);
+        }}
       />
       )}
       {inspected !== null && (
