@@ -192,12 +192,6 @@ function defineTests(): void {
         await manager.disconnect(roId);
         await store.remove(roId);
       }
-      // globalState can briefly echo the previous write back from storage
-      // (seen on VS Code 1.146 on Linux), so wait for the removal to settle.
-      const deadline = Date.now() + 5000;
-      while (store.get(roId) && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
       assert.equal(store.get(roId), undefined);
     });
 
