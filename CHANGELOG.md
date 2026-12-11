@@ -5,6 +5,15 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
+- Development uses pnpm instead of npm.
+
+### Fixed
+
+- A connection saved or removed a moment earlier could look missing or still present on Linux.
+
 ## [0.1.0] - 2026-12-11
 
 First public release: a free, open-source database client for VS Code.

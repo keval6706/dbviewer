@@ -104,27 +104,29 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 
 ## Development
 
+Needs Node.js 22 and pnpm. `corepack enable` installs the pnpm version pinned in `package.json`.
+
 ```bash
-npm install
-npm run build            # bundles dist/extension.js and dist/webview.js
-npm test                 # unit tests
-npm run typecheck
+pnpm install
+pnpm run build            # bundles dist/extension.js and dist/webview.js
+pnpm test                 # unit tests
+pnpm run typecheck
 ```
 
 Integration tests run against throwaway databases in Docker:
 
 ```bash
 docker compose -f docker-compose.test.yml -p datastudio-test up -d
-npm run test:integration
+pnpm run test:integration
 ```
 
 End-to-end tests run inside a real VS Code window: your local VS Code on macOS, otherwise a downloaded one (`VSCODE_VERSION` picks the version, `VSCODE_PATH` a specific binary):
 
 ```bash
-npm run test:e2e
+pnpm run test:e2e
 ```
 
-Press `F5` in VS Code to launch an Extension Development Host. Package with `npm run package`.
+Press `F5` in VS Code to launch an Extension Development Host. Package with `pnpm run package`.
 
 ### Layout
 
@@ -151,3 +153,5 @@ Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 ## License
 
 [MIT](LICENSE)
+
+The PostgreSQL, MySQL and SQLite logos in `media/db/` come from [Simple Icons](https://simpleicons.org) (CC0). They are trademarks of their owners and are used only to show which database a connection uses.

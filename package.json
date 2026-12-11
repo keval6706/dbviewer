@@ -210,7 +210,7 @@
       },
       {
         "command": "dataStudio.saveQuery",
-        "title": "Save Query\u2026",
+        "title": "Save Query…",
         "category": "Data Studio",
         "icon": "$(star-empty)"
       },
@@ -228,7 +228,7 @@
       },
       {
         "command": "dataStudio.renameSavedQuery",
-        "title": "Rename\u2026",
+        "title": "Rename…",
         "category": "Data Studio",
         "icon": "$(edit)"
       },
@@ -240,7 +240,7 @@
       },
       {
         "command": "dataStudio.searchQueries",
-        "title": "Search Saved Queries and History\u2026",
+        "title": "Search Saved Queries and History…",
         "category": "Data Studio",
         "icon": "$(search)"
       },
@@ -263,7 +263,7 @@
       },
       {
         "command": "dataStudio.transactionMenu",
-        "title": "Transaction\u2026",
+        "title": "Transaction…",
         "category": "Data Studio"
       },
       {
@@ -274,25 +274,25 @@
       },
       {
         "command": "dataStudio.backupDatabase",
-        "title": "Backup Database\u2026",
+        "title": "Backup Database…",
         "category": "Data Studio",
         "icon": "$(archive)"
       },
       {
         "command": "dataStudio.restoreDatabase",
-        "title": "Restore Database\u2026",
+        "title": "Restore Database…",
         "category": "Data Studio",
         "icon": "$(history)"
       },
       {
         "command": "dataStudio.compareData",
-        "title": "Compare Data\u2026",
+        "title": "Compare Data…",
         "category": "Data Studio",
         "icon": "$(diff)"
       },
       {
         "command": "dataStudio.addConnectionFromUrl",
-        "title": "Add Connection from URL\u2026",
+        "title": "Add Connection from URL…",
         "category": "Data Studio",
         "icon": "$(link)"
       },
@@ -304,28 +304,28 @@
       },
       {
         "command": "dataStudio.moveToFolder",
-        "title": "Move to Folder\u2026",
+        "title": "Move to Folder…",
         "category": "Data Studio",
         "icon": "$(folder)"
       },
       {
         "command": "dataStudio.renameFolder",
-        "title": "Rename Folder\u2026",
+        "title": "Rename Folder…",
         "category": "Data Studio"
       },
       {
         "command": "dataStudio.exportConnections",
-        "title": "Export Connections\u2026",
+        "title": "Export Connections…",
         "category": "Data Studio"
       },
       {
         "command": "dataStudio.importConnections",
-        "title": "Import Connections\u2026",
+        "title": "Import Connections…",
         "category": "Data Studio"
       },
       {
         "command": "dataStudio.importData",
-        "title": "Import Data\u2026",
+        "title": "Import Data…",
         "category": "Data Studio",
         "icon": "$(cloud-upload)"
       },
@@ -337,13 +337,13 @@
       },
       {
         "command": "dataStudio.runSqlScript",
-        "title": "Run SQL Script\u2026",
+        "title": "Run SQL Script…",
         "category": "Data Studio",
         "icon": "$(run-all)"
       },
       {
         "command": "dataStudio.runSqlFolder",
-        "title": "Run SQL Scripts in Folder\u2026",
+        "title": "Run SQL Scripts in Folder…",
         "category": "Data Studio"
       },
       {
@@ -898,7 +898,7 @@
           "default": 200000,
           "minimum": 1,
           "maximum": 10000000,
-          "markdownDescription": "Rows read from each table by **Compare Data\u2026**. Beyond this the compare stops at the last key it reached and says so; its counts and sync script then cover only that part of the tables."
+          "markdownDescription": "Rows read from each table by **Compare Data…**. Beyond this the compare stops at the last key it reached and says so; its counts and sync script then cover only that part of the tables."
         },
         "dataStudio.format.keywordCase": {
           "type": "string",
@@ -945,9 +945,9 @@
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p webview-ui",
     "test": "vitest run test/unit",
     "test:integration": "vitest run test/integration",
-    "package": "npm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies",
+    "package": "pnpm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies",
     "test:e2e": "node esbuild.mjs && node test/e2e/runTest.mjs",
-    "test:e2e:installed": "npm run package && node test/e2e/runInstalled.mjs"
+    "test:e2e:installed": "pnpm run package && node test/e2e/runInstalled.mjs"
   },
   "devDependencies": {
     "@mantine/charts": "^9.9.1",
@@ -987,5 +987,6 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
-  }
+  },
+  "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871"
 }

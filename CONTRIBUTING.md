@@ -4,10 +4,12 @@ Thanks for helping! Data Studio is a free, open-source (MIT) database client for
 
 ## Getting started
 
+Needs Node.js 22 and pnpm. `corepack enable` installs the pnpm version pinned in `package.json`.
+
 ```bash
-npm ci
-npm run build      # dist/extension.js and dist/webview.js
-npm run watch      # rebuild on change
+pnpm install
+pnpm run build      # dist/extension.js and dist/webview.js
+pnpm run watch      # rebuild on change
 ```
 
 Press `F5` in VS Code ("Run Data Studio") to start an Extension Development Host.
@@ -15,11 +17,11 @@ Press `F5` in VS Code ("Run Data Studio") to start an Extension Development Host
 ## Checks
 
 ```bash
-npm run typecheck
-npm test                     # unit tests
+pnpm run typecheck
+pnpm test                     # unit tests
 docker compose -f docker-compose.test.yml -p datastudio-test up -d --wait
-npm run test:integration     # PostgreSQL, MySQL, SQLite and SSH in Docker
-npm run test:e2e             # inside a real VS Code (downloads one on CI)
+pnpm run test:integration     # PostgreSQL, MySQL, SQLite and SSH in Docker
+pnpm run test:e2e             # inside a real VS Code (downloads one on CI)
 ```
 
 CI runs all of these on every pull request, plus the e2e suite on the oldest supported VS Code.
