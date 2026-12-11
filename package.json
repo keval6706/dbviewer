@@ -1271,7 +1271,8 @@
     "test:integration": "vitest run --dir test/integration",
     "package": "pnpm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies",
     "test:e2e": "node esbuild.mjs && node test/e2e/runTest.mjs",
-    "test:e2e:installed": "pnpm run package && node test/e2e/runInstalled.mjs"
+    "test:e2e:installed": "pnpm run package && node test/e2e/runInstalled.mjs",
+    "site:build": "node scripts/build-site.mjs"
   },
   "devDependencies": {
     "@mantine/charts": "^9.9.1",
@@ -1298,6 +1299,7 @@
     "esbuild": "^0.28.2",
     "exceljs": "^4.4.0",
     "get-nonce": "^1.0.1",
+    "marked": "^18.4.1",
     "mocha": "^12.0.3",
     "mysql2": "^3.26.6",
     "papaparse": "^5.7.1",
