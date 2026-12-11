@@ -1,3 +1,4 @@
+import { IconArrowDown, IconArrowUp, IconArrowsSort } from '@tabler/icons-react';
 import { useState, type DragEvent, type MouseEvent } from 'react';
 import type { DropSide } from './columnLayout';
 import { modKey } from './GridContextMenu';
@@ -73,6 +74,7 @@ export function GridHeader(props: GridHeaderProps) {
         const dropClass = drop?.col === v && dragged !== v ? ` drop-${drop.side}` : '';
         const className = [
           'cell header',
+          sorted ? 'sorted' : '',
           inRange ? 'in-range' : '',
           pinned ? 'pinned' : '',
           pinned && v === props.pinnedCount - 1 ? 'pinned-last' : '',
@@ -84,6 +86,7 @@ export function GridHeader(props: GridHeaderProps) {
             className={className}
             style={pinned ? { left: props.offsets[v] } : undefined}
             role="columnheader"
+            aria-sort={sorted ? (props.sort?.descending ? 'descending' : 'ascending') : undefined}
             onContextMenu={() => props.onColumnContextMenu(v)}
             onDragOver={(event) => {
               if (dragged === null || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
@@ -111,9 +114,9 @@ export function GridHeader(props: GridHeaderProps) {
               }}
               onDragEnd={endDrag}
             >
-              {name}
-              {sorted ? (props.sort?.descending ? ' ▼' : ' ▲') : ''}
+              <span className="header-name">{name}</span>
               {type && <span className="header-type">{shortTypeName(type)}</span>}
+              <SortMark sorted={sorted} sortable={Boolean(props.onSort)} descending={props.sort?.descending ?? false} />
             </button>
             <span
               className="resizer"
@@ -129,4 +132,15 @@ export function GridHeader(props: GridHeaderProps) {
       })}
     </div>
   );
+}
+
+/** Sort direction at the right edge of the header: an arrow when sorted, a faint hint on hover otherwise. */
+function SortMark(props: { readonly sorted: boolean; readonly sortable: boolean; readonly descending: boolean }) {
+  const { sorted, sortable, descending } = props;
+  if (!sorted) {
+    if (!sortable) return null;
+    return <IconArrowsSort className="sort-mark hint" size={13} stroke={1.75} aria-hidden />;
+  }
+  const Icon = descending ? IconArrowDown : IconArrowUp;
+  return <Icon className="sort-mark" size={13} stroke={2.25} aria-label={descending ? 'sorted descending' : 'sorted ascending'} />;
 }

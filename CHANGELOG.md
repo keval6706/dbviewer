@@ -5,6 +5,9 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The sort direction in grid headers is a small arrow icon at the right edge of the column, in the theme's accent colour, instead of a ▲/▼ text glyph; sortable columns show a faint sort hint on hover.
+
 ### Fixed
 - **Edit Definition** no longer appears on tables and foreign tables, where it could only fail; it shows on views, materialized views, functions and procedures.
 

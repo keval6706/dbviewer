@@ -114,9 +114,17 @@ body {
 }
 .cell.header { position: relative; padding: 0; font-weight: 600; }
 .header-label {
-  all: unset; box-sizing: border-box; display: block; width: 100%; height: 100%;
-  padding: 0 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis;
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px;
+  width: 100%; height: 100%; padding: 0 6px 0 8px; cursor: pointer; overflow: hidden;
 }
+.header-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.header-label .header-type { margin-left: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Sort direction sits at the right edge; unsorted columns only hint at it on hover. */
+.sort-mark { flex: none; margin-left: auto; color: var(--vscode-textLink-foreground, var(--vscode-focusBorder)); }
+.sort-mark.hint { color: var(--vscode-descriptionForeground); opacity: 0; transition: opacity 120ms ease; }
+.cell.header:hover .sort-mark.hint { opacity: 0.6; }
+.cell.header.sorted .header-name { color: var(--vscode-textLink-foreground, inherit); }
+@media (prefers-reduced-motion: reduce) { .sort-mark.hint { transition: none; } }
 .header-label:disabled { cursor: default; }
 .header-label:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .resizer { position: absolute; right: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
