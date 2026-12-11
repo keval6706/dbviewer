@@ -192,8 +192,8 @@ function renderSecurity(docs, md) {
   const policy = splitSections(docs.security.replace(/^#\s+.*\n/, ''), 2);
   const features = requireSection(docs.readme, 'Features', 2, 'README.md');
   const connections = requireSection(features, 'Connections', 3, 'README.md');
+  // SECURITY.md's opening lines say the same as the Privacy section, so start with that section.
   return [
-    md.render(policy.preamble),
     section(md, 'Privacy', [
       findSentence(docs.readme, 'no telemetry'),
       findParagraph(features, 'SecretStorage'),
