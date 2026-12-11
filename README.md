@@ -60,7 +60,8 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 
 ### Query editor
 - **Format SQL** (Format Document, or *Data Studio: Format SQL*) in the dialect of the editor's connection; keyword case and indent are settings.
-- **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL.
+- **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL. SQL pasted from ORMs and logs works too: `$1`, `$2` … on PostgreSQL and `?` on MySQL and SQLite (asked for in order, remembered by position). A type written next to a parameter (`$1::int`, `CAST(? AS DATE)`) is shown in the prompt. Parameters inside strings, comments and quoted names are left alone, and on PostgreSQL `?`, `?|` and `?&` stay jsonb operators.
+- **Routines and triggers**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT … BEGIN … END` bodies (MySQL, including `IF`, `LOOP`, `WHILE`, `REPEAT`, `CASE` and labels), PostgreSQL `BEGIN ATOMIC … END` and dollar-quoted bodies, and SQLite `CREATE TRIGGER … BEGIN … END` run as one statement. MySQL scripts can also use `DELIMITER $$` / `DELIMITER //` lines as in the mysql client.
 - **Run SQL scripts**: *Run SQL Script…* on a `.sql` file (editor title, tab or Explorer menu) or *Run SQL Scripts in Folder…* runs every statement with a live progress list, Stop, an option to continue after errors and an option to run everything in one transaction (PostgreSQL/MySQL).
 - **Run Query to File…** (editor context menu or Command Palette): runs the statement at the cursor (or the selected one) and streams every row, ignoring `dataStudio.maxQueryRows`, to CSV, TSV, JSON, JSON Lines or an Excel workbook. Memory stays flat however big the result is; a progress notification counts the rows and can cancel (the partial file is then removed). The read-only and production checks apply as for a normal run.
 - **Error detail**: a failed statement shows the server's full error: PostgreSQL severity, SQLSTATE, DETAIL, HINT, the line and column of the error (also underlined in the editor until you edit or run again) and the schema, table, column or constraint involved; MySQL error number and SQLSTATE.
@@ -167,8 +168,7 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 - MySQL reports the warning count of a `SELECT` only through `SHOW WARNINGS`, so after each row-returning statement in the results tab Data Studio asks for them (one extra round trip). The error line and column are shown for PostgreSQL only, and not when `:name` parameters were rewritten in the statement.
 - The read-only and missing-WHERE checks classify statements by their keywords, and comments and strings are ignored. Unusual SQL can be misclassified. For PostgreSQL and MySQL, the server-side read-only session is the real guarantee, not the keyword check.
 - Manual transactions are not available for SQLite.
-- MySQL procedures and functions with a `BEGIN … END` body can't be run from the editor yet: the statement splitter splits on their inner semicolons. Use the mysql client for those.
-- MySQL: a `?` inside a string literal in a statement that also uses `:name` parameters is treated as a placeholder by the driver.
+- Routine bodies are recognised by their keywords. A MySQL routine whose body starts with `IF`, `LOOP`, `WHILE` or `REPEAT` without a `BEGIN` (other than a trigger's) is split on its semicolons; wrap the body in `BEGIN … END` or use `DELIMITER`.
 - ER diagrams draw each foreign key from its first column pair; PNG export isn't available (SVG is).
 - Compare Data can't compare binary columns, and sync INSERTs into `GENERATED ALWAYS` identity columns fail.
 - Backup with certificate verification on needs the CA configured for the command-line tools outside Data Studio.

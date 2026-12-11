@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildMysqlCheck, buildMysqlEditScript, buildMysqlForeignKey, buildMysqlIndex, hasInnerStatements, mysqlViewOrReplace } from '../../src/features/ddl/mysqlBuilders';
+import { splitStatements } from '../../src/sql/splitStatements';
+import { buildMysqlCheck, buildMysqlEditScript, buildMysqlForeignKey, buildMysqlIndex, mysqlViewOrReplace } from '../../src/features/ddl/mysqlBuilders';
 import {
   buildPgAddConstraint,
   buildPgCreateAggregate,
@@ -197,13 +198,12 @@ describe('MySQL builders', () => {
     expect(simple).not.toContain('DELIMITER');
     const compound = buildMysqlEditScript('procedure', 'db', 'p', 'CREATE PROCEDURE `p`() BEGIN SELECT 1; SELECT 2; END');
     expect(compound).toContain('DROP PROCEDURE IF EXISTS `db`.`p`;');
-    expect(compound).toContain('DELIMITER');
-  });
-
-  it('detects compound routine bodies', () => {
-    expect(hasInnerStatements('CREATE FUNCTION f() RETURNS int RETURN 1;')).toBe(false);
-    expect(hasInnerStatements("CREATE FUNCTION f() RETURNS text RETURN ';'")).toBe(false);
-    expect(hasInnerStatements('CREATE PROCEDURE p() BEGIN SELECT 1; END')).toBe(true);
+    expect(compound).not.toContain('DELIMITER');
+    // The splitter keeps the BEGIN … END body together, so the script runs as two statements.
+    const statements = splitStatements(compound, true).map((s) => s.text);
+    expect(statements).toHaveLength(2);
+    expect(statements[0]).toMatch(/DROP PROCEDURE IF EXISTS `db`\.`p`$/);
+    expect(statements[1]).toBe('CREATE PROCEDURE `p`() BEGIN SELECT 1; SELECT 2; END');
   });
 });
 

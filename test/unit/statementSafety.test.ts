@@ -181,3 +181,20 @@ describe('helpers', () => {
     expect(isSchemaChange('SELECT 1')).toBe(false);
   });
 });
+
+describe('isReadOnlyStatement with the shared splitter', () => {
+  it('drops DELIMITER lines before classifying', () => {
+    expect(isReadOnlyStatement('DELIMITER $$\nSELECT 1$$\nDELIMITER ;', true)).toBe(true);
+    expect(isReadOnlyStatement('DELIMITER $$\nSELECT 1$$\nDELETE FROM t$$', true)).toBe(false);
+  });
+
+  it('treats routine definitions as writes, whatever their body holds', () => {
+    expect(isReadOnlyStatement('CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END', true)).toBe(false);
+    expect(isReadOnlyStatement('CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END')).toBe(false);
+  });
+
+  it('still sees writes hidden in executable comments', () => {
+    expect(isReadOnlyStatement('SELECT 1 /*!; DROP TABLE t */', true)).toBe(false);
+    expect(isReadOnlyStatement('/*!50000 DROP TABLE t */', true)).toBe(false);
+  });
+});

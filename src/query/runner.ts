@@ -4,10 +4,9 @@ import type { ConnectionManager } from '../connections/manager';
 import type { QueryErrorDetail, QueryResult, ServerMessage } from '../shared/types';
 import type { StatementMessages } from '../shared/protocol';
 import { ErrorDiagnostics } from './errorDiagnostics';
-import { errorDetailOf, errorOffset, lineColumnAt } from './errorDetail';
+import { errorDetailOf, locateErrorDetail } from './errorDetail';
 import type { RunOutput } from './resultTabs';
-import { statementTitle } from './statementTitle';
-import { splitStatements, statementAt } from '../sql/splitStatements';
+import { planRun, type PlannedStatement, type RunTarget } from './runPlan';
 import { errorMessage } from '../util/errors';
 import { log } from '../util/log';
 import { guardStatements } from './guard';
@@ -16,15 +15,18 @@ import type { TransactionManager } from './transactions';
 import { ResultsPanel } from '../webview/resultsPanel';
 import type { EditorConnections } from './editorConnections';
 import type { Dialect } from '../shared/types';
-import { bindParameters, parameterNames, type BoundStatement } from '../features/parameters/namedParameters';
+import { bindAllParameters, parameterSpecs, type BoundStatement } from '../features/parameters/namedParameters';
 import type { ParameterPrompt } from '../features/parameters/promptParameters';
 
 export type RunScope =
   | 'all'
   | 'selectionOrStatement'
+  /** One statement at this range of the document, e.g. from a Run code lens. */
   | { readonly start: number; readonly end: number }
-  /** Exactly this SQL, e.g. when auto-refresh repeats the last run. */
-  | { readonly text: string };
+  /** Exactly these statements, e.g. when auto-refresh repeats the last run. */
+  | { readonly statements: readonly PlannedStatement[] };
+
+export type { PlannedStatement } from './runPlan';
 
 function maxRows(): number {
   return vscode.workspace.getConfiguration('dataStudio').get<number>('maxQueryRows', 10_000);
@@ -39,55 +41,32 @@ export function queryTimeoutMs(): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_TIMEOUT_SECONDS) * 1000 : 0;
 }
 
-/** The SQL to run, and where it starts in the document (undefined when that is unknown). */
-export interface RunText {
-  readonly text: string;
-  readonly base: number | undefined;
+/**
+ * Picks the statements to run: an explicit range or the statement under the cursor (one statement,
+ * as the splitter found it, so it is not split again), or the selection or whole file, split. Each
+ * keeps its document offset (for error positions) and its `-- title:` name.
+ */
+function statementsToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boolean): PlannedStatement[] {
+  return planRun(editor.document.getText(), runTarget(editor, scope), mysqlSyntax);
 }
 
-/** One statement of a run: its text, its offset in the document, and its `-- title:` name. */
-export interface PlannedStatement {
-  readonly sql: string;
-  readonly offset: number | undefined;
-  readonly title: string | undefined;
-}
-
-/** How much text before a statement is searched for a `-- title:` comment. */
-const TITLE_LOOKBEHIND = 2000;
-
-/** Picks the SQL text to run: an explicit range, the selection, the statement under the cursor, or the whole file. */
-function sqlToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boolean): RunText {
+function runTarget(editor: vscode.TextEditor, scope: RunScope): RunTarget {
   const document = editor.document;
   if (typeof scope === 'object') {
-    if ('text' in scope) {
-      const at = document.getText().indexOf(scope.text);
-      return { text: scope.text, base: at >= 0 ? at : undefined };
-    }
-    return { text: document.getText().slice(scope.start, scope.end), base: scope.start };
+    return 'statements' in scope ? { kind: 'statements', statements: scope.statements } : { kind: 'range', start: scope.start, end: scope.end };
   }
   if (scope === 'all') {
-    return { text: document.getText(), base: 0 };
+    return { kind: 'all' };
   }
   if (!editor.selection.isEmpty) {
-    return { text: document.getText(editor.selection), base: document.offsetAt(editor.selection.start) };
+    return { kind: 'selection', start: document.offsetAt(editor.selection.start), end: document.offsetAt(editor.selection.end) };
   }
-  const spans = splitStatements(document.getText(), mysqlSyntax);
-  const span = statementAt(spans, document.offsetAt(editor.selection.active));
-  return span ? { text: span.text, base: span.start } : { text: '', base: undefined };
+  return { kind: 'cursor', offset: document.offsetAt(editor.selection.active) };
 }
 
-/** Splits the run's text into statements, with their document offsets and tab titles. */
-export function planStatements(documentText: string, run: RunText, mysqlSyntax: boolean): PlannedStatement[] {
-  return splitStatements(run.text, mysqlSyntax).map((span) => {
-    const offset = run.base === undefined ? undefined : run.base + span.start;
-    const preceding = offset === undefined ? run.text.slice(0, span.start) : documentText.slice(Math.max(0, offset - TITLE_LOOKBEHIND), offset);
-    return { sql: span.text, offset, title: statementTitle(span.text, preceding) };
-  });
-}
-
-/** The statement the cursor is in, or the selection; exactly one statement, with its title. Used by Run Query to File. */
+/** The statement the cursor is in, or the selection's statements, with titles. Used by Run Query to File. */
 export function statementForEditor(editor: vscode.TextEditor, mysqlSyntax: boolean): PlannedStatement[] {
-  return planStatements(editor.document.getText(), sqlToRun(editor, 'selectionOrStatement', mysqlSyntax), mysqlSyntax);
+  return statementsToRun(editor, 'selectionOrStatement', mysqlSyntax);
 }
 
 export class QueryRunner implements vscode.Disposable {
@@ -106,22 +85,22 @@ export class QueryRunner implements vscode.Disposable {
     this.diagnostics.dispose();
   }
 
-  /** Turns on `:name` parameters: they are asked for with this prompt before a run. */
+  /** Turns on `:name`, `$1` and `?` parameters: they are asked for with this prompt before a run. */
   setParameterPrompt(prompt: ParameterPrompt | undefined): void {
     this.parameterPrompt = prompt;
   }
 
   /**
-   * Asks for `:name` parameter values and rewrites the statements to use driver placeholders.
+   * Asks for parameter values and rewrites the statements to use driver placeholders.
    * Undefined when the user cancels. Without a prompt, statements run unchanged.
    */
   async bindStatements(statements: readonly string[], dialect: Dialect): Promise<readonly BoundStatement[] | undefined> {
-    const names = this.parameterPrompt ? parameterNames(statements, dialect === 'mysql') : [];
-    if (!this.parameterPrompt || names.length === 0) {
+    const specs = this.parameterPrompt ? parameterSpecs(statements, dialect) : [];
+    if (!this.parameterPrompt || specs.length === 0) {
       return statements.map((sql) => ({ sql, params: [] }));
     }
-    const values = await this.parameterPrompt(names);
-    return values ? statements.map((sql) => bindParameters(sql, dialect, values)) : undefined;
+    const values = await this.parameterPrompt(specs);
+    return values ? bindAllParameters(statements, dialect, values) : undefined;
   }
 
   async run(editor: vscode.TextEditor, scope: RunScope): Promise<void> {
@@ -130,9 +109,7 @@ export class QueryRunner implements vscode.Disposable {
       return;
     }
     const config = this.manager.config(connectionId);
-    const mysqlSyntax = config.dialect === 'mysql';
-    const text = sqlToRun(editor, scope, mysqlSyntax);
-    const planned = planStatements(editor.document.getText(), text, mysqlSyntax);
+    const planned = statementsToRun(editor, scope, config.dialect === 'mysql');
     const statements = planned.map((s) => s.sql);
     if (statements.length === 0) {
       void vscode.window.showInformationMessage('There is no SQL to run here.');
@@ -157,8 +134,8 @@ export class QueryRunner implements vscode.Disposable {
       return;
     }
     const panel = ResultsPanel.for(this.extensionUri, editor.document.uri, title);
-    // Auto-refresh repeats exactly this SQL, not whatever the editor holds by then.
-    panel.setRerun(() => this.run(editor, { text: text.text }));
+    // Auto-refresh repeats exactly these statements, not whatever the editor holds by then.
+    panel.setRerun(() => this.run(editor, { statements: planned }));
     const signal = panel.startRun();
     panel.running();
     this.diagnostics.clear(editor.document);
@@ -220,11 +197,9 @@ export class QueryRunner implements vscode.Disposable {
 
   /** The error's detail, with the line and column in the editor; also puts a squiggle there. */
   private locateError(document: vscode.TextDocument, error: unknown, failed: PlannedStatement, sent: string): QueryErrorDetail {
-    const detail = errorDetailOf(error);
-    const offset = errorOffset(detail.position, sent, failed.sql, failed.offset);
-    if (offset === undefined) return detail;
-    this.diagnostics.report(document, offset, detail);
-    return { ...detail, ...lineColumnAt(document.getText(), offset) };
+    const { detail, offset } = locateErrorDetail(document.getText(), errorDetailOf(error), failed, sent);
+    if (offset !== undefined) this.diagnostics.report(document, offset, detail);
+    return detail;
   }
 
   /** Saves a history entry. Best effort: a storage failure must never fail or relabel the run. */

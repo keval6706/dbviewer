@@ -75,6 +75,21 @@ export function errorOffset(position: number | undefined, sent: string, written:
   return statementOffset + chars.slice(0, position - 1).join('').length;
 }
 
+/**
+ * The detail with the line and column in the document where the server says the error is, and that
+ * offset (undefined when it cannot be placed). `statement` is the statement as written, with its
+ * document offset; `sent` is the text the driver received.
+ */
+export function locateErrorDetail(
+  documentText: string,
+  detail: QueryErrorDetail,
+  statement: { readonly sql: string; readonly offset: number | undefined },
+  sent: string,
+): { readonly detail: QueryErrorDetail; readonly offset: number | undefined } {
+  const offset = errorOffset(detail.position, sent, statement.sql, statement.offset);
+  return offset === undefined ? { detail, offset } : { detail: { ...detail, ...lineColumnAt(documentText, offset) }, offset };
+}
+
 /** The detail as labelled lines, e.g. for the error panel and the log. The message comes first. */
 export function formatErrorDetail(detail: QueryErrorDetail): string {
   const code = [detail.sqlState && `SQLSTATE ${detail.sqlState}`, detail.errno !== undefined && `errno ${detail.errno}`].filter(Boolean).join(', ');
