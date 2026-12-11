@@ -3,10 +3,10 @@ import { afterJoinKeyword, joinOnAt, starAt } from '../../src/completion/sqlCare
 import { parseScope } from '../../src/completion/sqlScope';
 import type { Dialect } from '../../src/shared/types';
 
-/** Parses `sql` with `|` marking the caret. */
+/** Parses `sql` with one `|` marking the caret (cut out at its position); without a marker, offset is -1. */
 function at(marked: string, dialect: Dialect = 'postgres') {
   const offset = marked.indexOf('|');
-  const sql = marked.replace('|', '');
+  const sql = offset < 0 ? marked : marked.slice(0, offset) + marked.slice(offset + 1);
   return { scope: parseScope(sql, dialect), offset, sql };
 }
 
