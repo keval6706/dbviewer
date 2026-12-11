@@ -6,10 +6,11 @@ import { copyWithNotice } from './grid/clipboard';
 import { COPY_FORMATS, formatCopy, toColumnNames, toTsv, type CopyFormat, type CopyTable } from './grid/copyFormats';
 import { GridContextMenuDropdown, type GridMenuContext, type GridMenuItem } from './grid/GridContextMenu';
 import { GridHeader } from './grid/GridHeader';
-import { formatCell, GridRowView, ROW_HEIGHT, type GridRow } from './grid/GridRowView';
+import { formatCell, GridRowView, nullText, ROW_HEIGHT, type GridRow } from './grid/GridRowView';
 import { gridKey } from './grid/gridKeys';
 import { cellCount, extractBlock, selectAll, selectedColumns, type CellBlock, type CellRange } from './grid/selection';
 import { useGridSelection } from './grid/useGridSelection';
+import { columnValueKinds, SAMPLE_ROWS, shortTypeName } from './grid/valueKinds';
 
 export { formatCell, ROW_HEIGHT, type GridRow };
 export type { GridMenuContext, GridMenuItem } from './grid/GridContextMenu';
@@ -22,6 +23,11 @@ const ROWNUM_WIDTH = 56;
 
 export interface GridProps {
   readonly columns: readonly string[];
+  /**
+   * Database type per column, when known: shown in the header and used to align and color values.
+   * Without it, numbers and booleans are recognized from the values.
+   */
+  readonly columnTypes?: readonly (string | undefined)[];
   readonly rows: readonly GridRow[];
   readonly rowNumberOffset?: number;
   readonly sort?: { readonly column: string; readonly descending: boolean } | null;
@@ -50,14 +56,18 @@ export interface GridProps {
   /**
    * Key presses on the focused grid (not inside editors), e.g. Space/Enter to inspect the selected row.
    * Runs before the grid's own keys; call preventDefault() to stop the grid handling the key.
+   * `range` is the selected rectangle at the time of the key press.
    */
-  readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>, range: CellRange | null) => void;
 }
 
-function initialWidths(columns: readonly string[], rows: readonly GridRow[]): number[] {
+function initialWidths(columns: readonly string[], rows: readonly GridRow[], types?: readonly (string | undefined)[]): number[] {
   const sample = rows.slice(0, 50);
   return columns.map((name, i) => {
-    const longest = sample.reduce((max, r) => Math.max(max, formatCell(r.cells[i] ?? null).length), name.length);
+    const type = types?.[i];
+    // The header type label is smaller than the name, so it counts for a bit less.
+    const header = name.length + (type ? Math.ceil(shortTypeName(type).length * 0.85) + 2 : 0);
+    const longest = sample.reduce((max, r) => Math.max(max, formatCell(r.cells[i] ?? null).length), header);
     return Math.min(MAX_INITIAL_COL, Math.max(MIN_COL, longest * 7.5 + 24));
   });
 }
@@ -93,10 +103,12 @@ export function Grid(props: GridProps) {
   const [viewport, setViewport] = useState(600);
   const [widths, setWidths] = useState<number[] | null>(null);
   const colWidths = useMemo(
-    () => (widths && widths.length === columns.length ? widths : initialWidths(columns, rows)),
-    [widths, columns, rows],
+    () => (widths && widths.length === columns.length ? widths : initialWidths(columns, rows, props.columnTypes)),
+    [widths, columns, rows, props.columnTypes],
   );
   const bounds = useMemo(() => ({ rows: rows.length, cols: columns.length }), [rows.length, columns.length]);
+  const kinds = useMemo(() => columnValueKinds(props.columnTypes, rows.slice(0, SAMPLE_ROWS).map((r) => r.cells)), [props.columnTypes, rows]);
+  const nullLabel = useMemo(nullText, []);
   const sel = useGridSelection({
     bounds,
     selectedRow: props.selectedRow,
@@ -165,7 +177,7 @@ export function Grid(props: GridProps) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    props.onKeyDown?.(event);
+    props.onKeyDown?.(event, range);
     if (event.defaultPrevented || event.target !== event.currentTarget) return;
     const pageRows = Math.max(1, Math.floor((scroller.current?.clientHeight ?? viewport) / ROW_HEIGHT) - 2);
     const result = gridKey(event, selection, bounds, pageRows);
@@ -211,6 +223,7 @@ export function Grid(props: GridProps) {
         >
           <GridHeader
             columns={columns}
+            types={props.columnTypes}
             template={template}
             sort={props.sort}
             onSort={props.onSort}
@@ -245,6 +258,8 @@ export function Grid(props: GridProps) {
                   onCellView={props.onCellView}
                   links={props.links}
                   onFollowLink={props.onFollowLink}
+                  kinds={kinds}
+                  nullLabel={nullLabel}
                 />
               );
             })}

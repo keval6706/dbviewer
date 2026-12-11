@@ -126,6 +126,7 @@ export class PostgresAdapter implements DatabaseAdapter {
       default_value: string | null;
       is_pk: boolean;
       enum_values: string[] | null;
+      generated: boolean;
     }>(
       `SELECT a.attname AS name,
               format_type(a.atttypid, a.atttypmod) AS data_type,
@@ -138,7 +139,8 @@ export class PostgresAdapter implements DatabaseAdapter {
                 WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY(i.indkey)
               ) AS is_pk,
               (SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder) FROM pg_enum e
-               WHERE e.enumtypid = COALESCE(NULLIF(ty.typbasetype, 0), a.atttypid)) AS enum_values
+               WHERE e.enumtypid = COALESCE(NULLIF(ty.typbasetype, 0), a.atttypid)) AS enum_values,
+              (to_jsonb(a) ->> 'attgenerated') IN ('s', 'v') AS generated
        FROM pg_attribute a
        JOIN pg_type ty ON ty.oid = a.atttypid
        JOIN pg_class c ON c.oid = a.attrelid
@@ -155,6 +157,7 @@ export class PostgresAdapter implements DatabaseAdapter {
       isPrimaryKey: r.is_pk,
       defaultValue: r.default_value,
       ...(r.enum_values ? { enumValues: r.enum_values } : {}),
+      ...(r.generated ? { generated: true } : {}),
     }));
   }
 

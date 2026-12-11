@@ -1104,6 +1104,12 @@
           "maximum": 1000000,
           "description": "Maximum rows kept from a single query result. PostgreSQL and MySQL stop the query on the server once this many rows have arrived."
         },
+        "dataStudio.grid.nullText": {
+          "type": "string",
+          "default": "NULL",
+          "maxLength": 20,
+          "description": "Text shown for SQL NULL in result and table grids (as a dim badge, so it never looks like the text 'NULL'). Applies to tabs opened after the change."
+        },
         "dataStudio.queryTimeoutSeconds": {
           "type": "number",
           "default": 300,

@@ -1,9 +1,12 @@
 import type { MouseEvent } from 'react';
 import { modKey } from './GridContextMenu';
 import type { CellRange } from './selection';
+import { shortTypeName } from './valueKinds';
 
 export interface GridHeaderProps {
   readonly columns: readonly string[];
+  /** Database type per column, shown dimmed after the name when known. */
+  readonly types?: readonly (string | undefined)[];
   readonly template: string;
   readonly sort?: { readonly column: string; readonly descending: boolean } | null;
   readonly onSort?: (column: string) => void;
@@ -34,6 +37,7 @@ export function GridHeader(props: GridHeaderProps) {
       {columns.map((name, i) => {
         const sorted = props.sort?.column === name;
         const inRange = range !== null && i >= range.left && i <= range.right;
+        const type = props.types?.[i];
         return (
           <div
             key={`${name}-${i}`}
@@ -41,9 +45,10 @@ export function GridHeader(props: GridHeaderProps) {
             role="columnheader"
             onContextMenu={() => props.onColumnContextMenu(i)}
           >
-            <button className="header-label" title={`${name}\n${hint}`} onClick={(e) => click(e, i, name)}>
+            <button className="header-label" title={`${name}${type ? ` (${type})` : ''}\n${hint}`} onClick={(e) => click(e, i, name)}>
               {name}
               {sorted ? (props.sort?.descending ? ' ▼' : ' ▲') : ''}
+              {type && <span className="header-type">{shortTypeName(type)}</span>}
             </button>
             <span className="resizer" onMouseDown={(e) => props.onResizeStart(i, e.clientX)} />
           </div>

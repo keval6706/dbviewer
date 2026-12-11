@@ -4,15 +4,40 @@ import type { CellValue, RowEdit } from '../src/shared/types';
 export interface PendingEdits {
   /** Changed cells by row index into the loaded page. */
   readonly updates: Readonly<Record<number, Readonly<Record<string, CellValue>>>>;
+  /** Cells of existing rows set to the column's DEFAULT, by row index into the loaded page. */
+  readonly updateDefaults: Readonly<Record<number, readonly string[]>>;
   readonly deletes: readonly number[];
+  /** New rows; a column left out is inserted as DEFAULT. */
   readonly inserts: readonly Readonly<Record<string, CellValue>>[];
 }
 
-export const EMPTY_EDITS: PendingEdits = { updates: {}, deletes: [], inserts: [] };
+export const EMPTY_EDITS: PendingEdits = { updates: {}, updateDefaults: {}, deletes: [], inserts: [] };
+
+/** Indexes of existing rows with changed cells (values or DEFAULTs). */
+function changedRows(edits: PendingEdits): number[] {
+  return [...new Set([...Object.keys(edits.updates), ...Object.keys(edits.updateDefaults)].map(Number))].sort((a, b) => a - b);
+}
 
 export function pendingCount(edits: PendingEdits): number {
-  const updatedRows = Object.keys(edits.updates).filter((row) => !edits.deletes.includes(Number(row))).length;
+  const updatedRows = changedRows(edits).filter((row) => !edits.deletes.includes(row)).length;
   return updatedRows + edits.deletes.length + edits.inserts.length;
+}
+
+/** Removes `column` from the DEFAULT list of a row. */
+function withoutDefault(edits: PendingEdits, rowIndex: number, column: string): PendingEdits['updateDefaults'] {
+  const current = edits.updateDefaults[rowIndex];
+  if (!current?.includes(column)) return edits.updateDefaults;
+  const remaining = current.filter((c) => c !== column);
+  const { [rowIndex]: _removed, ...rest } = edits.updateDefaults;
+  return remaining.length ? { ...rest, [rowIndex]: remaining } : rest;
+}
+
+/** Sets a cell of an existing row to the column's DEFAULT, replacing any typed value. */
+export function setCellDefault(edits: PendingEdits, rowIndex: number, column: string): PendingEdits {
+  const cleared = setCell(edits, rowIndex, column, null, null);
+  const current = cleared.updateDefaults[rowIndex] ?? [];
+  if (current.includes(column)) return cleared;
+  return { ...cleared, updateDefaults: { ...cleared.updateDefaults, [rowIndex]: [...current, column] } };
 }
 
 /** Sets a cell on an existing row; setting it back to the original value clears the change. */
@@ -35,7 +60,7 @@ export function setCell(
   } else {
     updates[rowIndex] = row;
   }
-  return { ...edits, updates };
+  return { ...edits, updates, updateDefaults: withoutDefault(edits, rowIndex, column) };
 }
 
 export function toggleDelete(edits: PendingEdits, rowIndex: number): PendingEdits {
@@ -83,15 +108,20 @@ export function toRowEdits(
   const deletes: RowEdit[] = edits.deletes
     .filter((i) => rows[i])
     .map((i) => ({ kind: 'delete', key: rowKey(rows[i], columns, keyColumns) }));
-  const updates: RowEdit[] = Object.entries(edits.updates)
-    .map(([index, changes]) => [Number(index), changes] as const)
-    .filter(([index]) => rows[index] && !edits.deletes.includes(index))
-    .map(([index, changes]) => ({
-      kind: 'update',
-      key: rowKey(rows[index], columns, keyColumns),
-      changes,
-      expected: Object.fromEntries(Object.keys(changes).map((c) => [c, rows[index][columns.indexOf(c)] ?? null])),
-    }));
+  const updates: RowEdit[] = changedRows(edits)
+    .filter((index) => rows[index] && !edits.deletes.includes(index))
+    .map((index) => {
+      const changes = edits.updates[index] ?? {};
+      const defaults = edits.updateDefaults[index] ?? [];
+      const touched = [...Object.keys(changes), ...defaults];
+      return {
+        kind: 'update',
+        key: rowKey(rows[index], columns, keyColumns),
+        changes,
+        ...(defaults.length ? { defaults } : {}),
+        expected: Object.fromEntries(touched.map((c) => [c, rows[index][columns.indexOf(c)] ?? null])),
+      };
+    });
   const inserts: RowEdit[] = edits.inserts.map((values) => ({ kind: 'insert', values }));
   return [...deletes, ...updates, ...inserts];
 }

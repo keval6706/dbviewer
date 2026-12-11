@@ -26,6 +26,14 @@ All notable changes to Data Studio are listed here. The format follows
   constraints, foreign keys, triggers, sequences, functions and types where the database supports it. Every action
   shows its SQL first, DROP/TRUNCATE ask you to type the name, production connections are labelled, and read-only
   connections are refused.
+- **Filter by value** in the table editor's right-click menu: *column = value*, *≠ value*, *IS NULL*, *IS NOT NULL*,
+  and *IN (…)* for several selected cells of one column; added to the table's filters.
+- **Row actions** in the table editor: *Duplicate row(s)* (Ctrl/Cmd+D; keys, identity and generated columns become
+  DEFAULT), *Set NULL* (Shift+Delete/Backspace), *Set DEFAULT* (also for existing rows on PostgreSQL and MySQL, as
+  `SET col = DEFAULT`), *Fill down*, and *Delete row(s)* (Ctrl/Cmd+Delete/Backspace) for the selection, all as
+  unsaved changes reviewed before saving.
+- Typed grid display: numbers right-aligned, numbers, booleans and dates in theme colors, data types in the column
+  headers, and SQL NULL as a dim badge distinct from the text `'NULL'` (`dataStudio.grid.nullText` setting).
 
 ### Changed
 

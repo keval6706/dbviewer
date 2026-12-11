@@ -15,6 +15,8 @@ export interface GridMenuItem {
   readonly color?: string;
   /** Draw a divider above this item. */
   readonly dividerBefore?: boolean;
+  /** Keyboard shortcut hint shown on the right, e.g. "⌘D". */
+  readonly shortcut?: string;
 }
 
 /** What the context menu was opened on, passed to the consumer's `contextMenuItems`. */
@@ -61,7 +63,14 @@ export function GridContextMenuDropdown({ context, onCopy, onCopyColumnNames, ex
       {extraItems && extraItems.length > 0 && <Menu.Divider />}
       {extraItems?.map((item) => [
         item.dividerBefore ? <Menu.Divider key={`${item.key}-divider`} /> : null,
-        <Menu.Item key={item.key} leftSection={item.icon} color={item.color} disabled={item.disabled} onClick={item.onClick}>
+        <Menu.Item
+          key={item.key}
+          leftSection={item.icon}
+          rightSection={item.shortcut ? <span className="menu-shortcut">{item.shortcut}</span> : undefined}
+          color={item.color}
+          disabled={item.disabled}
+          onClick={item.onClick}
+        >
           {item.label}
         </Menu.Item>,
       ])}

@@ -121,6 +121,7 @@ export class MysqlAdapter implements DatabaseAdapter {
       // auto_increment and generated columns are filled in by the server, so treat them as having a default.
       defaultValue: r.dflt !== null ? String(r.dflt) : /auto_increment|generated/i.test(String(r.extra ?? '')) ? String(r.extra) : null,
       ...enumValuesOf(String(r.type)),
+      ...(/\b(VIRTUAL|STORED) GENERATED\b/i.test(String(r.extra ?? '')) ? { generated: true } : {}),
     }));
   }
 
