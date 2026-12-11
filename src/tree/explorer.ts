@@ -113,7 +113,8 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
         const item = new vscode.TreeItem(node.schema, vscode.TreeItemCollapsibleState.Collapsed);
         item.id = `schema:${scopeKey(node.scope)}/${node.schema}`;
         item.iconPath = new vscode.ThemeIcon('symbol-namespace');
-        item.contextValue = 'schema';
+        // MySQL schemas are databases: object commands offer database actions on them.
+        item.contextValue = this.manager.store.get(node.scope.connectionId)?.dialect === 'mysql' ? 'schema.mysql' : 'schema';
         return item;
       }
       case 'table': {

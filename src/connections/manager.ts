@@ -128,6 +128,20 @@ export class ConnectionManager implements vscode.Disposable {
     this.changed.fire(id);
   }
 
+  /**
+   * Closes every session (all channels) of one PostgreSQL database of the connection, e.g. before
+   * renaming or dropping it. Listeners are not notified, so the tree does not reconnect in between;
+   * the caller refreshes afterwards.
+   */
+  async closeDatabaseSessions(id: string, database: string): Promise<void> {
+    const prefix = `${id}\u0000${database}\u0000`;
+    const sessions = [...this.sessions].filter(([key]) => key.startsWith(prefix));
+    for (const [key] of sessions) {
+      this.sessions.delete(key);
+    }
+    await Promise.all(sessions.map(([, session]) => session.close().catch((error: unknown) => log.warn(`Closing a session of "${id}" failed: ${String(error)}`))));
+  }
+
   private async open(id: string, database: string, key: string): Promise<Session> {
     const generation = this.generation(id);
     const saved = this.config(id);

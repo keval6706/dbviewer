@@ -5,6 +5,14 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Object management from the Connections view: create, rename and drop databases (PostgreSQL; MySQL create and drop)
+  and PostgreSQL schemas; New Table templates; rename, drop, empty (truncate) and duplicate tables; rename and drop
+  views; refresh materialized views; add, rename and drop columns; create indexes; rename and drop indexes,
+  constraints, foreign keys, triggers, sequences, functions and types where the database supports it. Every action
+  shows its SQL first, DROP/TRUNCATE ask you to type the name, production connections are labelled, and read-only
+  connections are refused.
+
 ## [0.1.0] - 2026-12-11
 
 First public release: a free, open-source database client for VS Code.
