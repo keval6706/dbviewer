@@ -1,0 +1,36 @@
+name: Verify Marketplace token
+
+# Run by hand (Actions → Verify Marketplace token → Run workflow) after creating or renewing the
+# VSCE_PAT secret. It only checks that the token can publish for this extension's publisher; it
+# never packages or publishes anything.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Check VSCE_PAT
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: marketplace
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify the token for the publisher in package.json
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::error::The VSCE_PAT secret is missing from the marketplace environment."
+            exit 1
+          fi
+          publisher=$(node -p "require('./package.json').publisher")
+          echo "Checking the token for publisher: $publisher"
+          pnpm exec vsce verify-pat "$publisher"
