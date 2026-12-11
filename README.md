@@ -29,6 +29,32 @@ your machine to your databases and keeps passwords in your operating system's ke
 
 Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStorage (the OS keychain), never in settings files.
 
+### Explorer
+- **Favorites**: right-click a table or view and choose **Add to Favorites**. A **Favorites** folder appears first under its connection (for PostgreSQL it covers every database of the server and shows each table's database and schema). Click a favorite to open it, or expand it like the table itself; **Remove from Favorites** takes it out again.
+- **Recent tables**: the last 10 tables you opened on a connection are listed, newest first, in a collapsed **Recent** folder under it. Clear them with the button on the folder, or *Data Studio: Clear Recent Tables* for every connection. Turn the folder (and the recording) off with `dataStudio.explorer.showRecentTables`.
+- **Duplicate Connection** (connection context menu): a copy named "*name* (copy)" in the same folder, with the same settings and saved password and SSH secret.
+- **Drag into the editor**: drag a table, view, column, schema, function, sequence or type from the tree into a SQL editor to insert its name. Tables, views, functions, sequences and types are written as `schema.name` (SQLite leaves out `main`); columns, indexes and the like by name. Names are quoted only when needed: double quotes for PostgreSQL and SQLite (including any upper-case name in PostgreSQL), backticks for MySQL, and always for reserved words. Drag several items to insert a comma-separated list.
+- **Copy Name** (context menu) copies the same name to the clipboard; on a database it copies the database name, on a connection its display name.
+
+### SQL snippets
+Type a prefix in a SQL editor and press Tab to move between the placeholders. The snippets use plain SQL that works in all three databases (except `exp`: `EXPLAIN ANALYZE` needs PostgreSQL or MySQL 8.0.18+, and it runs the statement).
+
+| Prefix | Inserts |
+|---|---|
+| `sel` | `SELECT * FROM … WHERE … LIMIT 100;` |
+| `selc` | `SELECT COUNT(*) FROM … WHERE …;` |
+| `ins` | `INSERT INTO … (…) VALUES (…);` |
+| `upd` | `UPDATE … SET … = … WHERE …;` |
+| `del` | `DELETE FROM … WHERE …;` |
+| `joi` / `lj` | `JOIN … ON …` / `LEFT JOIN … ON …` |
+| `cte` | `WITH … AS (SELECT …) SELECT …` |
+| `ct` | `CREATE TABLE` with an id primary key, a column and `created_at` |
+| `ix` | `CREATE INDEX … ON … (…);` |
+| `exp` | `EXPLAIN ANALYZE …` |
+| `grp` | `SELECT …, COUNT(*) … GROUP BY … ORDER BY … DESC;` |
+| `case` | `CASE WHEN … THEN … ELSE … END` |
+| `txn` | `BEGIN; … COMMIT;` |
+
 ### Query editor
 - **Format SQL** (Format Document, or *Data Studio: Format SQL*) in the dialect of the editor's connection; keyword case and indent are settings.
 - **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL.
@@ -81,6 +107,7 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | `dataStudio.format.indent` | 2 | Spaces per indent when formatting SQL |
 | `dataStudio.compare.maxRows` | 200000 | Rows read per table by Compare Data |
 | `dataStudio.erd.maxTables` | 300 | Tables drawn in an ER diagram |
+| `dataStudio.explorer.showRecentTables` | true | Show (and record) the last 10 tables opened per connection in a Recent folder |
 | `dataStudio.monitor.refreshSeconds` | 5 | Monitor refresh interval |
 | `dataStudio.backup.*Path` | tool name | Paths to `pg_dump`, `pg_restore`, `psql`, `mysqldump`, `mysql` (machine setting) |
 

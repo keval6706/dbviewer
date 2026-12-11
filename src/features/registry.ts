@@ -4,6 +4,7 @@ import { register as registerConnectionSetup } from './connectionSetup';
 import type { FeatureContext } from './context';
 import { register as registerDdl } from './ddl';
 import { register as registerErd } from './erd';
+import { register as registerFavorites } from './favorites';
 import { register as registerBackup } from './backup';
 import { register as registerImport } from './import';
 import { register as registerMonitor } from './monitor';
@@ -21,4 +22,5 @@ export const FEATURES: readonly ((ctx: FeatureContext) => vscode.Disposable[])[]
   registerBackup,
   registerErd,
   registerDdl,
+  registerFavorites,
 ];
