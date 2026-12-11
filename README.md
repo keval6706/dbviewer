@@ -1,3 +1,5 @@
+<p align="center"><img src="media/icon.png" width="128" height="128" alt="Data Studio icon"></p>
+
 # Data Studio
 
 Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** databases without leaving VS Code.
