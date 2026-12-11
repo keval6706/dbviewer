@@ -1,6 +1,6 @@
 import type { Connection as CoreConnection } from 'mysql2';
 import mysql, { type FieldPacket, type ResultSetHeader } from 'mysql2/promise';
-import type { CellValue, ColumnInfo, QueryResult, SqlStatement, TableRef } from '../shared/types';
+import type { CellValue, ColumnInfo, QueryResult, ServerMessage, SqlStatement, TableRef } from '../shared/types';
 import type {
   ConstraintInfo,
   DatabaseAdapter,
@@ -13,6 +13,8 @@ import type {
   TriggerInfo,
 } from './types';
 import { QueryControl } from './queryControl';
+import { RowFeeder } from './rowFeeder';
+import { warningToMessage } from './mysqlWarnings';
 import { toCellRow } from './values';
 import { rowMissingError } from '../sql/dialect';
 
@@ -27,6 +29,9 @@ export interface MysqlOptions extends NetworkTarget {
   /** Make every transaction in this session read-only on the server. */
   readonly readOnly?: boolean;
 }
+
+/** Most warnings shown for one statement. */
+const MAX_WARNINGS = 100;
 
 const SYSTEM_DATABASES = new Set(['information_schema', 'performance_schema', 'mysql', 'sys']);
 
@@ -234,15 +239,19 @@ export class MysqlAdapter implements DatabaseAdapter {
   /**
    * Streams rows instead of buffering the whole result, so a huge SELECT cannot exhaust memory.
    * Once `maxRows` is passed (or on cancel or timeout) the statement is killed on the server.
+   * With `options.sink` every row of the first result set goes to the sink instead.
    */
   async query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult> {
     const started = performance.now();
     const connection = this.connection();
     const core = (connection as unknown as { connection: CoreConnection }).connection;
     const control = new QueryControl(options, () => this.killQuery(connection.threadId));
+    const feeder = options.sink ? new RowFeeder(options.sink, { pause: () => core.pause(), resume: () => core.resume() }, () => control.stop('cancelled')) : undefined;
     const rows: CellValue[][] = [];
     let columns: string[] = [];
+    let resultSets = 0;
     let affectedRows: number | null = null;
+    let warnings = 0;
     let truncated = false;
 
     // A streaming query has no callback, so the driver reports a dropped connection only on the
@@ -258,6 +267,9 @@ export class MysqlAdapter implements DatabaseAdapter {
         // treat a "?" inside a string literal as a placeholder.
         const query = core.query(params.length ? { sql, values: [...params], rowsAsArray: true } : { sql, rowsAsArray: true });
         query.on('fields', (fields: FieldPacket[]) => {
+          resultSets += 1;
+          // Only the first result set is streamed to a sink.
+          if (feeder && resultSets > 1) return;
           // A new result set (several come back from CALL): keep only the last one.
           columns = (fields ?? []).map((f) => f.name);
           rows.length = 0;
@@ -266,6 +278,9 @@ export class MysqlAdapter implements DatabaseAdapter {
         query.on('result', (row: unknown) => {
           if (isResultHeader(row)) {
             affectedRows = row.affectedRows;
+            warnings = Math.max(warnings, Number((row as { warningStatus?: number }).warningStatus ?? 0));
+          } else if (feeder) {
+            if (resultSets === 1) feeder.row(columns, toCellRow(row as unknown[]));
           } else if (rows.length < options.maxRows) {
             rows.push(toCellRow(row as unknown[]));
           } else if (!truncated) {
@@ -278,6 +293,9 @@ export class MysqlAdapter implements DatabaseAdapter {
       });
     } catch (error) {
       await control.settle();
+      if (feeder?.failed) {
+        await feeder.finish([]);
+      }
       if (!(control.reason === 'limit' && isInterrupted(error))) {
         throw control.explain(error);
       }
@@ -288,15 +306,32 @@ export class MysqlAdapter implements DatabaseAdapter {
       }
     }
     await control.settle();
+    await feeder?.finish(columns);
     control.throwIfStopped(columns.length > 0);
+    // The warning count of a SELECT is not exposed by the driver, so row-returning statements always ask.
+    if (options.onMessage && control.reason === null && (warnings > 0 || columns.length > 0)) {
+      await this.reportWarnings(options.onMessage);
+    }
     return {
       sql,
       columns,
-      rows: columns.length ? rows : [],
+      rows: columns.length && !feeder ? rows : [],
       affectedRows: columns.length ? null : affectedRows,
       truncated,
       durationMs: performance.now() - started,
     };
+  }
+
+  /** Passes the warnings and notes of the last statement on. Best effort: a failure here never fails the run. */
+  private async reportWarnings(onMessage: (message: ServerMessage) => void): Promise<void> {
+    try {
+      const [rows] = await this.connection().query<mysql.RowDataPacket[]>(`SHOW WARNINGS LIMIT ${MAX_WARNINGS}`);
+      for (const row of rows) {
+        onMessage(warningToMessage(row));
+      }
+    } catch {
+      // The statement itself succeeded; missing warnings are not worth an error.
+    }
   }
 
   /** Stops the statement running on `threadId`, from a short-lived second connection. */
@@ -377,3 +412,4 @@ export function enumValuesOf(columnType: string): { enumValues?: string[]; multi
   const values = [...match[2].matchAll(/'((?:[^'\\]|''|\\.)*)'/g)].map((m) => m[1].replace(/''/g, "'").replace(/\\(.)/g, '$1'));
   return match[1].toLowerCase() === 'set' ? { enumValues: values, multiValue: true } : { enumValues: values };
 }
+

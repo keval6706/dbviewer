@@ -111,6 +111,7 @@ export function activate(context: vscode.ExtensionContext): DataStudioApi {
 
   context.subscriptions.push(
     connections,
+    runner,
     shortcuts,
     explorer,
     editors,

@@ -1,4 +1,4 @@
-import type { ColumnInfo, Dialect, QueryResult, SqlStatement, TableRef, CellValue } from '../shared/types';
+import type { ColumnInfo, Dialect, QueryResult, RowSink, ServerMessage, SqlStatement, TableRef, CellValue } from '../shared/types';
 
 export interface TableInfo {
   readonly schema: string;
@@ -72,6 +72,16 @@ export interface QueryOptions {
   readonly signal?: AbortSignal;
   /** Cancels the statement after this long. 0 or unset means no limit. */
   readonly timeoutMs?: number;
+  /**
+   * Called with each notice (PostgreSQL) or warning (MySQL) the statement produces. When unset,
+   * MySQL skips the extra SHOW WARNINGS round trip.
+   */
+  readonly onMessage?: (message: ServerMessage) => void;
+  /**
+   * Streams every row to this sink instead of keeping them: `maxRows` is ignored, the result has no
+   * rows, and only the first result set is streamed. Used to write a whole result to a file.
+   */
+  readonly sink?: RowSink;
 }
 
 /**

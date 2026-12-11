@@ -359,6 +359,12 @@
         "icon": "$(pulse)"
       },
       {
+        "command": "dataStudio.runQueryToFile",
+        "title": "Run Query to File\u2026",
+        "category": "Data Studio",
+        "icon": "$(save-as)"
+      },
+      {
         "command": "dataStudio.showErDiagram",
         "title": "Show ER Diagram",
         "category": "Data Studio",
@@ -954,6 +960,10 @@
           "when": "editorLangId == sql"
         },
         {
+          "command": "dataStudio.runQueryToFile",
+          "when": "editorLangId == sql"
+        },
+        {
           "command": "dataStudio.showCreateStatement",
           "when": "false"
         },
@@ -1055,6 +1065,11 @@
           "command": "dataStudio.explainAnalyzeStatement",
           "when": "editorLangId == sql",
           "group": "dataStudio@4"
+        },
+        {
+          "command": "dataStudio.runQueryToFile",
+          "when": "editorLangId == sql",
+          "group": "dataStudio@5"
         }
       ],
       "editor/title/context": [

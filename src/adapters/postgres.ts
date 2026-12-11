@@ -15,6 +15,8 @@ import type {
   TypeInfo,
 } from './types';
 import { QueryControl } from './queryControl';
+import { RowFeeder } from './rowFeeder';
+import { fieldNames, noticeToMessage, socketFlow, type PgNotice } from './postgresMessages';
 import { toCellRow } from './values';
 import { rowMissingError } from '../sql/dialect';
 
@@ -314,21 +316,31 @@ export class PostgresAdapter implements DatabaseAdapter {
   /**
    * Streams rows instead of buffering the whole result, so a huge SELECT cannot exhaust memory.
    * Once `maxRows` is passed (or on cancel or timeout) the statement is cancelled on the server.
+   * With `options.sink` every row of the first result set goes to the sink instead.
    */
   async query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult> {
     const started = performance.now();
     const client = this.connection();
     const pid = (client as unknown as { processID?: number }).processID;
     const control = new QueryControl(options, () => this.cancelBackend(pid));
+    const feeder = options.sink ? new RowFeeder(options.sink, socketFlow(client), () => control.stop('cancelled')) : undefined;
     let rows: CellValue[][] = [];
     let current: unknown;
     let truncated = false;
+    const onNotice = (notice: PgNotice) => options.onMessage?.(noticeToMessage(notice));
+    client.on('notice', onNotice);
 
     // The typings omit rowMode on Query, but the driver supports it.
     const config: pg.QueryArrayConfig = { text: sql, values: [...params], rowMode: 'array' };
     const query = new pg.Query(config as pg.QueryConfig);
     // A row listener stops pg from buffering rows itself.
     query.on('row', (row: unknown[], result: unknown) => {
+      if (feeder) {
+        // Only the first result set is streamed.
+        current ??= result;
+        if (result === current) feeder.row(fieldNames(result), toCellRow(row));
+        return;
+      }
       if (result !== current) {
         // A later statement in a multi-statement string: keep only the last result, as before.
         current = result;
@@ -351,26 +363,33 @@ export class PostgresAdapter implements DatabaseAdapter {
         void client.query(query);
       });
       last = (Array.isArray(results) ? results[results.length - 1] : results) as pg.QueryArrayResult;
-      if (last !== current) {
+      if (last !== current && !feeder) {
         // The final statement is not the one that produced rows (e.g. "SELECT 1; UPDATE ..."): report the final one.
         rows = [];
         truncated = false;
       }
     } catch (error) {
       await control.settle();
+      if (feeder?.failed) {
+        await feeder.finish([]);
+      }
       if (control.reason === 'limit' && isCancelError(error)) {
         last = undefined;
       } else {
         this.markDeadOnFatal(control.explain(error));
       }
+    } finally {
+      client.off('notice', onNotice);
     }
     await control.settle();
-    const columns = (last?.fields ?? (current as pg.QueryArrayResult | undefined)?.fields ?? []).map((f) => f.name);
+    const streamed = feeder ? fieldNames(current ?? last) : [];
+    await feeder?.finish(streamed);
+    const columns = feeder ? streamed : (last?.fields ?? (current as pg.QueryArrayResult | undefined)?.fields ?? []).map((f) => f.name);
     control.throwIfStopped(columns.length > 0);
     return {
       sql,
       columns,
-      rows: columns.length ? rows : [],
+      rows: columns.length && !feeder ? rows : [],
       affectedRows: columns.length === 0 ? (last?.rowCount ?? null) : null,
       truncated,
       durationMs: performance.now() - started,
@@ -450,3 +469,4 @@ export class PostgresAdapter implements DatabaseAdapter {
 function isCancelError(error: unknown): boolean {
   return error instanceof pg.DatabaseError && error.code === '57014';
 }
+
