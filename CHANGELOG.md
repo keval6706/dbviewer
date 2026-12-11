@@ -5,6 +5,13 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Spreadsheet-like cell selection in the results and table grids: click, Shift+click, drag, row numbers,
+  Ctrl/Cmd+click on column headers, Ctrl/Cmd+A, and keyboard navigation with Shift to extend.
+- Copy and **Copy As** from the grid's right-click menu: TSV (Ctrl/Cmd+C), TSV/CSV with headers, Markdown, JSON,
+  SQL INSERT statements, SQL IN list and column names.
+- Count, Sum, Avg, Min and Max of the selected cells, with exact decimal sums; click a figure to copy it.
+
 ## [0.1.0] - 2026-12-11
 
 First public release: a free, open-source database client for VS Code.

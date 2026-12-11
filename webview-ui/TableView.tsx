@@ -34,7 +34,8 @@ import {
 } from './editState';
 import { ExportMenu } from './ExportMenu';
 import { FilterBar } from './FilterBar';
-import { Grid, type GridRow } from './Grid';
+import { Grid, type CellRange, type GridRow } from './Grid';
+import { hasSelectionStatus, SelectionStatus } from './grid/SelectionStatus';
 import { PreviewDialog } from './PreviewDialog';
 import { RowDrawer } from './RowDrawer';
 import { editorKind } from './columnKinds';
@@ -132,6 +133,7 @@ export function TableView() {
   const [transposed, setTransposed] = useState(false);
   const [autoSeconds, setAutoSeconds] = useState<AutoRefreshSeconds>(0);
   const [filterOverlay, setFilterOverlay] = useState(false);
+  const [selectedRange, setSelectedRange] = useState<CellRange | null>(null);
   const { page, edits, editing } = s;
 
   const columns = useMemo(() => page?.result.columns ?? [], [page]);
@@ -191,7 +193,8 @@ export function TableView() {
 
   const onGridKey = (vertical: boolean) => (event: KeyboardEvent<HTMLDivElement>) => {
     const action = rowKeyAction(event, vertical);
-    if (!action) return;
+    // The grid moves its own active cell with the arrow keys; only the transposed view needs row stepping here.
+    if (!action || (vertical && action !== 'inspect')) return;
     event.preventDefault();
     const current = s.selected;
     if (action === 'inspect') {
@@ -500,8 +503,10 @@ export function TableView() {
         onOverlayChange={setFilterOverlay}
       />
       {/* Always one line tall, so the grid never jumps while the user is clicking cells. */}
-      <Text size="xs" c="dimmed" px="sm" py={4} truncate="end">
-        {transposed
+      <Text size="xs" c="dimmed" px="sm" py={4} truncate="end" component="div">
+        {!transposed && hasSelectionStatus(selectedRange) ? (
+          <SelectionStatus range={selectedRange} rows={rows} />
+        ) : transposed
           ? 'Transposed view (read-only): each column is a row of this page. Double-click a row header to inspect it.'
           : !editable
           ? 'This table is read-only.'
@@ -528,6 +533,9 @@ export function TableView() {
         onSort={toggleSort}
         selectedRow={s.selected}
         onSelectRow={s.setSelected}
+        onSelectionChange={setSelectedRange}
+        dialect={page.dialect}
+        table={page.table}
         renderEditor={renderEditor}
         onCellActivate={activate}
         onRowActivate={editRow}

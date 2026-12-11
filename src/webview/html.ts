@@ -42,7 +42,20 @@ export function bindPanel(
   panel: vscode.WebviewPanel,
   onMessage: (message: WebviewMessage) => void | Promise<void>,
 ): { post: (message: HostMessage) => void; disposable: vscode.Disposable } {
-  return bindFeaturePanel<WebviewMessage, HostMessage>(panel, onMessage);
+  return bindFeaturePanel<WebviewMessage, HostMessage>(panel, (message) =>
+    message.type === 'copyToClipboard' ? copyToClipboard(message.text) : onMessage(message),
+  );
+}
+
+/** Largest text the grid may ask the host to put on the clipboard. */
+const MAX_CLIPBOARD_CHARS = 64 * 1024 * 1024;
+
+/** Clipboard fallback for webviews, shared by every core panel. */
+async function copyToClipboard(text: unknown): Promise<void> {
+  if (typeof text !== 'string' || text.length > MAX_CLIPBOARD_CHARS) {
+    return;
+  }
+  await vscode.env.clipboard.writeText(text);
 }
 
 /**

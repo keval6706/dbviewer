@@ -36,6 +36,13 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 - **Execution plans**: *Explain Statement* and *Explain Analyze Statement* (editor title or context menu) show the plan as a tree with estimated and actual rows, cost and time, the most expensive step highlighted and big misestimates flagged, plus the raw plan. Analyze on a statement that changes data runs inside a transaction that is rolled back (PostgreSQL) or is refused (MySQL).
 
 ### Results and tables
+- **Cell selection** like a spreadsheet: click a cell, Shift+click or drag for a range, click a row number for the row,
+  Ctrl/Cmd+click a column header for the column (a plain click sorts), the corner or Ctrl/Cmd+A for everything.
+  Arrow keys, Home/End and Page Up/Down move; add Shift to extend; Escape goes back to the active cell.
+- **Copy As**: Ctrl/Cmd+C copies the selection as TSV, ready to paste into Excel or Google Sheets. Right-click for
+  TSV or CSV with headers, a Markdown table, JSON, SQL `INSERT` statements, a SQL `IN (…)` list, and column names.
+- **Selection totals**: select several cells to see Count, Sum, Avg, Min and Max (or Distinct and NULLs for text)
+  under the toolbar; sums are exact, even for big `numeric` values. Click a figure to copy it.
 - **Charts**: switch a result from Grid to Chart (bar, line, area, pie, scatter) and pick the X and Y columns.
 - **Auto-refresh** for query results (read-only queries only) and for table tabs, every 5–60 seconds; it pauses while you edit.
 - **Row inspector**: *Inspect* (or Space/Enter) shows the selected row as a form with JSON values expanded, copy as JSON or INSERT, and **Referenced by**: tables whose foreign keys point at this row, with counts and a link that opens them filtered. **Transpose** shows the page with rows as columns.

@@ -1,0 +1,145 @@
+import type { MouseEvent, ReactNode } from 'react';
+import type { CellValue } from '../../src/shared/types';
+import { isJsonText, tokenizeJson } from '../jsonText';
+import type { CellRange, GridSelection } from './selection';
+
+export const ROW_HEIGHT = 26;
+
+export interface GridRow {
+  readonly key: string;
+  readonly cells: readonly CellValue[];
+  readonly state?: 'deleted' | 'inserted';
+  /** Columns with unsaved changes in this row. */
+  readonly changed?: ReadonlySet<number>;
+  /** Columns of a new row that will use the database default. */
+  readonly defaults?: ReadonlySet<number>;
+}
+
+export function formatCell(value: CellValue): string {
+  if (value === null) return 'NULL';
+  return typeof value === 'string' ? value : String(value);
+}
+
+/** One-line, syntax-colored JSON for a grid cell. */
+function JsonInline({ text }: { readonly text: string }) {
+  return (
+    <span className="json-inline">
+      {tokenizeJson(text).map((token, i) => (
+        <span key={i} className={`j-${token.kind}`}>
+          {token.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Mouse handlers for selecting cells and rows; see useGridSelection. */
+export interface RowSelectionHandlers {
+  readonly cellDown: (event: MouseEvent<HTMLElement>, row: number, col: number) => void;
+  readonly cellEnter: (row: number, col: number) => void;
+  readonly rowDown: (event: MouseEvent<HTMLElement>, row: number) => void;
+  readonly rowEnter: (row: number) => void;
+  readonly ensureCell: (row: number, col: number) => void;
+  readonly ensureRow: (row: number) => void;
+}
+
+export interface GridRowViewProps {
+  readonly row: GridRow;
+  readonly index: number;
+  readonly template: string;
+  readonly rowNumber: number;
+  readonly selection: GridSelection | null;
+  readonly range: CellRange | null;
+  readonly handlers: RowSelectionHandlers;
+  readonly renderEditor?: (rowIndex: number, colIndex: number) => ReactNode | null;
+  readonly onCellActivate?: (rowIndex: number, colIndex: number) => void;
+  readonly onRowActivate?: (rowIndex: number) => void;
+  readonly onCellView?: (rowIndex: number, colIndex: number) => void;
+  readonly links?: ReadonlyMap<number, { readonly refTable: string }>;
+  readonly onFollowLink?: (rowIndex: number, colIndex: number) => void;
+}
+
+function CellButton(props: { readonly title: string; readonly onClick: () => void; readonly children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      className="cell-view-button"
+      title={props.title}
+      aria-label={props.title}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onClick();
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+/** One virtualized grid row: row number plus cells, with selection highlight. */
+export function GridRowView(props: GridRowViewProps) {
+  const { row, index, range, selection, handlers } = props;
+  const active = selection?.anchor;
+  const rowInRange = range !== null && index >= range.top && index <= range.bottom;
+  const classes = ['grid-row', row.state ?? '', active?.row === index ? 'selected' : ''].join(' ');
+  return (
+    <div className={classes} role="row" style={{ gridTemplateColumns: props.template, top: index * ROW_HEIGHT }}>
+      <div
+        className={`cell rownum${rowInRange ? ' in-range' : ''}`}
+        onMouseDown={(e) => handlers.rowDown(e, index)}
+        onMouseEnter={() => handlers.rowEnter(index)}
+        onContextMenu={() => handlers.ensureRow(index)}
+        onDoubleClick={() => props.onRowActivate?.(index)}
+        title={props.onRowActivate ? 'Click to select the row, double-click to edit it' : 'Click to select the row'}
+      >
+        {row.state === 'inserted' ? '+' : props.rowNumber}
+      </div>
+      {row.cells.map((value, col) => {
+        const editor = props.renderEditor?.(index, col);
+        const isDefault = row.defaults?.has(col) ?? false;
+        const text = isDefault ? 'DEFAULT' : formatCell(value);
+        const json = !isDefault && !editor && isJsonText(value);
+        const link = !editor && !isDefault && value !== null && row.state !== 'inserted' ? props.links?.get(col) : undefined;
+        const selected = rowInRange && range !== null && col >= range.left && col <= range.right;
+        const isActive = active?.row === index && active.col === col;
+        const className = [
+          'cell',
+          value === null || isDefault ? 'null' : '',
+          row.changed?.has(col) ? 'changed' : '',
+          editor ? 'editing' : '',
+          json ? 'json' : '',
+          link ? 'link' : '',
+          selected ? 'sel' : '',
+          isActive ? 'active' : '',
+        ].filter(Boolean).join(' ');
+        return (
+          <div
+            key={col}
+            role="gridcell"
+            aria-selected={selected}
+            className={className}
+            title={editor ? undefined : text}
+            onMouseDown={(e) => handlers.cellDown(e, index, col)}
+            onMouseEnter={() => handlers.cellEnter(index, col)}
+            onContextMenu={() => handlers.ensureCell(index, col)}
+            onDoubleClick={() => props.onCellActivate?.(index, col)}
+          >
+            {editor ?? (json ? <JsonInline text={text} /> : text)}
+            {link && props.onFollowLink && (
+              <CellButton title={`Open the referenced row in ${link.refTable}`} onClick={() => props.onFollowLink?.(index, col)}>
+                →
+              </CellButton>
+            )}
+            {json && props.onCellView && (
+              <CellButton title="View JSON" onClick={() => props.onCellView?.(index, col)}>
+                {'{ }'}
+              </CellButton>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
