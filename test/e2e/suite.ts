@@ -13,6 +13,8 @@ import type { DataStudioApi } from '../../src/extension';
 import type { ObjectDeps } from '../../src/features/objects/execute';
 import { OBJECT_COMMANDS, runObjectCommand } from '../../src/features/objects/index';
 import type { ObjectUi } from '../../src/features/objects/ui';
+import { canonicalPath } from '../../src/features/sqliteFiles/paths';
+import type { SqliteOverviewStatus } from '../../src/features/sqliteFiles/overview';
 
 const EXTENSION_ID = 'KevalGangani.data-studio';
 
@@ -56,6 +58,28 @@ function scriptedUi(): ObjectUi & { answers: string[]; errors: string[]; confirm
     info: () => undefined,
     error: (message) => void errors.push(message),
   };
+}
+
+/** Polls until `find` returns something, or fails after `ms`. */
+async function waitFor<T>(what: string, find: () => T | undefined, ms = 20_000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const found = find();
+    if (found !== undefined) return found;
+    if (Date.now() > until) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+/** The overview of the file once it reached `phase` (and, when ready, finished counting rows). */
+async function overviewOf(path: string, phase: SqliteOverviewStatus['phase']): Promise<SqliteOverviewStatus> {
+  const { sqliteFiles } = await api();
+  const target = canonicalPath(path);
+  return waitFor(`the ${phase} overview of ${path}`, () =>
+    sqliteFiles.overviews().find(
+      (o) => canonicalPath(o.path) === target && o.phase === phase && (phase !== 'ready' || o.counted === o.objects.length),
+    ),
+  );
 }
 
 function defineTests(): void {
@@ -610,6 +634,84 @@ function defineTests(): void {
         assert.equal(lines[30], '30,row 30');
       } finally {
         await settings.update('maxQueryRows', undefined, vscode.ConfigurationTarget.Global);
+      }
+    });
+
+    test('opens SQLite files from the Explorer in Data Studio, reusing one connection per file', async () => {
+      const { store, manager } = await api();
+      const openDir = mkdtempSync(join(tmpdir(), 'ds-e2e-open-'));
+      const dbPath = join(openDir, 'finance.db');
+      writeFileSync(dbPath, '');
+      const seed = new SqliteAdapter({ filePath: dbPath, wasmPath: join(__dirname, '..', 'dist', 'sql-wasm.wasm') });
+      await seed.connect();
+      await seed.query('CREATE TABLE accounts (id integer primary key, name text)', [], { maxRows: 1 });
+      await seed.query("INSERT INTO accounts VALUES (1, 'Cash'), (2, 'Bank')", [], { maxRows: 1 });
+      await seed.query('CREATE VIEW named AS SELECT name FROM accounts', [], { maxRows: 1 });
+      await seed.close();
+      const forFile = () => store.list().filter((c) => c.dialect === 'sqlite' && canonicalPath(c.filePath) === canonicalPath(dbPath));
+      try {
+        const uri = vscode.Uri.file(dbPath);
+        await vscode.commands.executeCommand('vscode.openWith', uri, 'dataStudio.sqliteFile');
+        const first = await overviewOf(dbPath, 'ready');
+        assert.deepEqual(first.objects, ['accounts', 'named']);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+        // A plain open uses the default association from the customEditors contribution.
+        await vscode.commands.executeCommand('vscode.open', uri);
+        const second = await overviewOf(dbPath, 'ready');
+        assert.equal(second.connectionId, first.connectionId);
+        const matches = forFile();
+        assert.equal(matches.length, 1, 'exactly one connection for the file');
+        assert.equal(matches[0]?.name, 'finance.db');
+        assert.equal(matches[0]?.folder, 'Opened files');
+        assert.equal(store.isUnsaved(matches[0]?.id ?? ''), false);
+        assert.ok(manager.isConnected(matches[0]?.id ?? ''), 'connected when the editor opened');
+
+        const notesPath = join(openDir, 'notes.db');
+        writeFileSync(notesPath, 'just some text, not a database');
+        await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(notesPath));
+        await overviewOf(notesPath, 'notDatabase');
+        const emptyPath = join(openDir, 'empty.sqlite');
+        writeFileSync(emptyPath, '');
+        await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(emptyPath));
+        await overviewOf(emptyPath, 'notDatabase');
+        const corruptPath = join(openDir, 'broken.db');
+        writeFileSync(corruptPath, Buffer.concat([Buffer.from('SQLite format 3\u0000', 'latin1'), Buffer.alloc(4000, 0x78)]));
+        await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(corruptPath));
+        await overviewOf(corruptPath, 'error');
+        const others = store.list().filter((c) => c.dialect === 'sqlite' && [notesPath, emptyPath, corruptPath].map(canonicalPath).includes(canonicalPath(c.filePath)));
+        assert.deepEqual(others, [], 'no connection for files that are not databases');
+      } finally {
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        for (const config of forFile()) {
+          await manager.disconnect(config.id);
+          await store.remove(config.id);
+        }
+      }
+    });
+
+    test('keeps the connection for an opened file in memory when saveOpenedFiles is off', async () => {
+      const { store, manager } = await api();
+      const settings = vscode.workspace.getConfiguration('dataStudio.sqlite');
+      await settings.update('saveOpenedFiles', false, vscode.ConfigurationTarget.Global);
+      const tempPath = join(mkdtempSync(join(tmpdir(), 'ds-e2e-unsaved-')), 'scratch.sqlite3');
+      writeFileSync(tempPath, '');
+      const seed = new SqliteAdapter({ filePath: tempPath, wasmPath: join(__dirname, '..', 'dist', 'sql-wasm.wasm') });
+      await seed.connect();
+      await seed.query('CREATE TABLE notes (id integer primary key)', [], { maxRows: 1 });
+      await seed.close();
+      try {
+        await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(tempPath));
+        const overview = await overviewOf(tempPath, 'ready');
+        assert.ok(overview.connectionId && store.isUnsaved(overview.connectionId), 'connection is not saved');
+        assert.equal(store.get(overview.connectionId)?.filePath, canonicalPath(tempPath));
+      } finally {
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await settings.update('saveOpenedFiles', undefined, vscode.ConfigurationTarget.Global);
+        for (const config of store.list().filter((c) => c.dialect === 'sqlite' && canonicalPath(c.filePath) === canonicalPath(tempPath))) {
+          await manager.disconnect(config.id);
+          await store.remove(config.id);
+        }
       }
     });
 

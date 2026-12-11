@@ -5,6 +5,13 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Open SQLite database files (`.sqlite`, `.sqlite3`, `.db`, `.db3`, `.s3db`, `.sl3`) from the Explorer in Data Studio:
+  an overview with the file's details, tables and views with row counts, and Open, New query, ER diagram and
+  Show in Connections. A connection is created once per file in an "Opened files" folder and reused afterwards.
+- Setting `dataStudio.sqlite.saveOpenedFiles` (default on): turn off to keep connections for opened files only
+  until the window closes.
+
 ## [1.0.0] - 2026-12-11
 
 First public release: a free, open-source database client for VS Code.

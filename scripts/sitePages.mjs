@@ -41,7 +41,7 @@ const FEATURE_GROUPS = [
   {
     title: 'Browse your databases',
     items: ['Connections sidebar', 'Foreign key navigation'],
-    sections: ['Explorer', 'Schema'],
+    sections: ['Explorer', 'Open SQLite files', 'Schema'],
   },
   {
     title: 'Write and run SQL',

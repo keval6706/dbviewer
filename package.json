@@ -47,6 +47,33 @@
     "onLanguage:sql"
   ],
   "contributes": {
+    "customEditors": [
+      {
+        "viewType": "dataStudio.sqliteFile",
+        "displayName": "Data Studio: SQLite database",
+        "selector": [
+          {
+            "filenamePattern": "*.sqlite"
+          },
+          {
+            "filenamePattern": "*.sqlite3"
+          },
+          {
+            "filenamePattern": "*.db"
+          },
+          {
+            "filenamePattern": "*.db3"
+          },
+          {
+            "filenamePattern": "*.s3db"
+          },
+          {
+            "filenamePattern": "*.sl3"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -1168,6 +1195,11 @@
           "minimum": 10,
           "maximum": 10000,
           "description": "How many statements the query history keeps."
+        },
+        "dataStudio.sqlite.saveOpenedFiles": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a SQLite database file is opened from the Explorer, save the connection Data Studio creates for it (in the \"Opened files\" folder). Turn off to keep such connections only until the window closes."
         },
         "dataStudio.monitor.refreshSeconds": {
           "type": "number",
