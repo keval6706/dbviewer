@@ -6,6 +6,7 @@ All notable changes to Data Studio are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Extension icon for the Marketplace and Extensions view, and a matching Data Studio icon in the activity bar.
 - **Favorite tables**: *Add to Favorites* / *Remove from Favorites* on tables and views; favorites show in a Favorites
   folder first under their connection and open like the table.
 - **Recent tables**: the last 10 tables opened per connection in a collapsed Recent folder, with *Clear Recent Tables*
