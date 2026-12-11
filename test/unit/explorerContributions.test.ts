@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { RELATION_CONTEXT_VALUES, relationContextValue } from '../../src/tree/contextValues';
+import { evaluateWhen } from './helpers/whenClause';
 
 const root = join(__dirname, '..', '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
@@ -12,6 +14,9 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
 };
 const itemMenus = pkg.contributes.menus['view/item/context'];
 const whenOf = (command: string): string[] => itemMenus.filter((m) => m.command === command).map((m) => m.when ?? '');
+/** Whether any context-menu entry of the command shows on a Connections tree item with this contextValue. */
+const shownOn = (command: string, viewItem: string): boolean =>
+  whenOf(command).some((when) => evaluateWhen(when, { view: 'dataStudio.connections', viewItem }));
 
 describe('SQL snippets', () => {
   const contribution = pkg.contributes.snippets.find((s) => s.language === 'sql');
@@ -41,14 +46,65 @@ describe('SQL snippets', () => {
 });
 
 describe('explorer menus', () => {
-  it('offer Add to Favorites only on tables that are not favorites, and Remove only on favorites', () => {
-    expect(whenOf('dataStudio.addFavorite')).toEqual(['view == dataStudio.connections && viewItem == table']);
-    expect(whenOf('dataStudio.removeFavorite')).toEqual(['view == dataStudio.connections && viewItem == table.favorite']);
+  it('offer Add to Favorites only on relations that are not favorites, and Remove only on favorites', () => {
+    for (const value of RELATION_CONTEXT_VALUES) {
+      const favorite = value.endsWith('.favorite');
+      expect(shownOn('dataStudio.addFavorite', value)).toBe(!favorite);
+      expect(shownOn('dataStudio.removeFavorite', value)).toBe(favorite);
+    }
+  });
+
+  it('give every relation kind its own contextValue', () => {
+    expect(relationContextValue('table', false)).toBe('table');
+    expect(relationContextValue('table', true)).toBe('table.favorite');
+    expect(relationContextValue('view', false)).toBe('table.view');
+    expect(relationContextValue('materializedView', true)).toBe('table.matview.favorite');
+    expect(relationContextValue('foreignTable', false)).toBe('table.foreign');
+    expect(new Set(RELATION_CONTEXT_VALUES).size).toBe(8);
+  });
+
+  const GENERIC = [
+    'dataStudio.newQuery',
+    'dataStudio.selectTop',
+    'dataStudio.openTable',
+    'dataStudio.showCreateStatement',
+    'dataStudio.editDefinition',
+    'dataStudio.compareData',
+    'dataStudio.copyName',
+    'dataStudio.renameObject',
+    'dataStudio.dropObject',
+  ];
+  const TABLE_ONLY = ['dataStudio.duplicateTable', 'dataStudio.truncateTable', 'dataStudio.addColumn', 'dataStudio.createIndex', 'dataStudio.importData'];
+
+  it.each(RELATION_CONTEXT_VALUES)('shows the right actions on %s', (value) => {
+    const isTable = /^table(\.favorite)?$/.test(value);
+    const isMatview = value.startsWith('table.matview');
+    for (const command of GENERIC) {
+      expect(shownOn(command, value), `${command} on ${value}`).toBe(true);
+    }
+    for (const command of TABLE_ONLY) {
+      expect(shownOn(command, value), `${command} on ${value}`).toBe(isTable);
+    }
+    expect(shownOn('dataStudio.refreshMaterializedView', value)).toBe(isMatview);
+  });
+
+  it('keep relation actions off other tree items', () => {
+    for (const command of [...TABLE_ONLY, 'dataStudio.refreshMaterializedView', 'dataStudio.addFavorite', 'dataStudio.openTable']) {
+      for (const value of ['tablex', 'tables', 'connection.connected', 'schema', 'folder']) {
+        expect(shownOn(command, value), `${command} on ${value}`).toBe(false);
+      }
+    }
   });
 
   it('keep every table action on favorite tables too', () => {
-    const exact = itemMenus.filter((m) => /viewItem == table(\)|\s|$)/.test(m.when ?? '') && m.command !== 'dataStudio.addFavorite');
+    const exact = itemMenus.filter((m) => /viewItem == table(\)|\s|$)/.test(m.when ?? ''));
     expect(exact).toEqual([]);
+    for (const menu of itemMenus) {
+      for (const kind of ['table', 'table.view', 'table.matview', 'table.foreign']) {
+        if (menu.command === 'dataStudio.addFavorite' || menu.command === 'dataStudio.removeFavorite') continue;
+        expect(shownOn(menu.command, kind), `${menu.command} on ${kind}`).toBe(shownOn(menu.command, `${kind}.favorite`));
+      }
+    }
   });
 
   it('offer Duplicate Connection on connections only, and Clear Recent on Recent folders', () => {

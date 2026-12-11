@@ -1,5 +1,5 @@
 /** Pure helpers that decide what the diagram shows. Unit-tested. */
-import type { ErdModel, ErdTable } from '../../../src/shared/erdProtocol';
+import { relationColumnPairs, type ErdModel, type ErdRelation, type ErdTable } from '../../../src/shared/erdProtocol';
 
 export interface ViewFilter {
   /** Schemas to show; empty means all. */
@@ -54,4 +54,26 @@ export function edgeSides(sourceCenterX: number, targetCenterX: number): { reado
 
 export function handleId(kind: 'source' | 'target', side: Side, column: string): string {
   return `${kind}:${side}:${column}`;
+}
+
+/** Label drawn on an edge: the column pairs of a composite foreign key; single-column keys need none. */
+export function relationLabel(relation: ErdRelation): string | undefined {
+  return relation.sourceColumns.length > 1 ? relationColumnPairs(relation) : undefined;
+}
+
+/** Columns to highlight, per table id, for the given relations: both ends of every column pair. */
+export function relationColumns(model: ErdModel, relationIds: ReadonlySet<string>): Map<string, ReadonlySet<string>> {
+  const result = new Map<string, Set<string>>();
+  const add = (table: string, columns: readonly string[]) => {
+    const set = result.get(table) ?? new Set<string>();
+    columns.forEach((c) => set.add(c));
+    result.set(table, set);
+  };
+  for (const r of model.relations) {
+    if (relationIds.has(r.id)) {
+      add(r.sourceTable, r.sourceColumns);
+      add(r.targetTable, r.targetColumns);
+    }
+  }
+  return result;
 }

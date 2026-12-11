@@ -46,6 +46,14 @@ All notable changes to Data Studio are listed here. The format follows
   unsaved changes reviewed before saving.
 - Typed grid display: numbers right-aligned, numbers, booleans and dates in theme colors, data types in the column
   headers, and SQL NULL as a dim badge distinct from the text `'NULL'` (`dataStudio.grid.nullText` setting).
+- **Go to Table/Object…** (`Cmd/Ctrl+Alt+P`): one fuzzy picker over the tables, views, materialized views, functions and
+  sequences of every open connection; saved connections that are not open can be connected from the list. Catalogs are
+  read once per connection and cached until the tree is refreshed or an object changes. Tables open like a tree click
+  (and join Recent); functions and sequences open their CREATE statement.
+- **Workspace Symbols** (`Cmd/Ctrl+T`) find tables, views, functions and sequences of open connections and show their
+  definition.
+- **ER diagram exports**: PNG (2×), Mermaid `erDiagram` and PlantUML (IE notation) files, and **Copy as Mermaid**. The
+  text exports mark primary and foreign keys and derive cardinality from nullability and unique keys.
 
 - **Run MySQL routines**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT` with `BEGIN … END` bodies (nested blocks, `IF`,
   `LOOP`, `WHILE`, `REPEAT`, `CASE`, labels) run as one statement, and `DELIMITER $$` / `DELIMITER //` lines switch the
@@ -60,9 +68,13 @@ All notable changes to Data Studio are listed here. The format follows
 - Development uses pnpm instead of npm.
 - **Copy Name** copies the qualified SQL name (for example `public."Order Items"`), quoted for the connection's
   database, instead of the plain `schema.table` text.
+- ER diagrams draw a composite foreign key as one edge labelled with all its column pairs; hovering an edge highlights
+  every column involved on both tables.
 
 ### Fixed
 
+- Table-only actions (Duplicate Table, Empty Table, Add Column, Create Index…, Import Data) no longer appear on views,
+  materialized views and foreign tables, and **Refresh Materialized View** appears only on materialized views.
 - MySQL: a `?` inside a string literal or comment of a statement with parameters is no longer taken as a placeholder.
 - MySQL: `CALL` of a procedure that returns rows showed no rows.
 - MySQL "Edit Definition" scripts for procedures with a `BEGIN … END` body now run in Data Studio.

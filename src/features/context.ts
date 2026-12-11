@@ -25,6 +25,8 @@ export interface FeatureContext {
   readonly shortcuts: TableShortcuts;
   /** Refreshes the Connections tree. */
   readonly refreshExplorer: () => void;
+  /** Fires when the Connections tree is refreshed: the Refresh button or an object change. */
+  readonly onDidRefreshExplorer: vscode.Event<void>;
   /** Re-reads code lenses after an editor's connection changes. */
   readonly refreshCodeLenses: () => void;
   /** Wraps a command handler so errors show a message instead of disappearing. */

@@ -509,6 +509,39 @@ function defineTests(): void {
       assert.ok(!after.some((n) => n.type === 'shortcuts'), 'empty Favorites and Recent folders are hidden');
     });
 
+    test('gives views their own contextValue and lists objects for Go to Table/Object', async () => {
+      const { explorer, manager } = await api();
+      const adapter = await manager.adapter(connectionId);
+      await adapter.query('CREATE VIEW IF NOT EXISTS people_names AS SELECT name FROM people', [], { maxRows: 1 });
+      await vscode.commands.executeCommand('dataStudio.refresh');
+
+      const scope = { connectionId };
+      const view = { type: 'table', scope, table: { schema: 'main', name: 'people_names' }, kind: 'view' } as const;
+      assert.equal(explorer.getTreeItem(view).contextValue, 'table.view');
+      assert.equal(explorer.getTreeItem({ ...view, kind: 'materializedView' }).contextValue, 'table.matview');
+      assert.equal(explorer.getTreeItem({ ...view, table: { schema: 'main', name: 'people' }, kind: 'table' }).contextValue, 'table');
+
+      const commands = await vscode.commands.getCommands(true);
+      assert.ok(commands.includes('dataStudio.goToObject'), 'Go to Table/Object is registered');
+      const items = await vscode.commands.executeCommand<{ label: string; description: string; kind: string; name: string; connectionId: string }[]>(
+        'dataStudio.listObjects',
+      );
+      const ours = items.filter((i) => i.connectionId === connectionId);
+      const people = ours.find((i) => i.name === 'people');
+      assert.ok(people, 'lists the people table');
+      assert.equal(people.label, '$(table) people');
+      assert.equal(people.description, 'table · E2E');
+      assert.equal(ours.find((i) => i.name === 'people_names')?.kind, 'view');
+
+      const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeWorkspaceSymbolProvider', 'people_nam');
+      const symbol = symbols.find((s) => s.name === 'people_names');
+      assert.ok(symbol, 'Cmd+T finds the view');
+      const definition = await vscode.workspace.openTextDocument(symbol.location.uri);
+      assert.match(definition.getText(), /CREATE VIEW/i);
+      await adapter.query('DROP VIEW people_names', [], { maxRows: 1 });
+      await vscode.commands.executeCommand('dataStudio.refresh');
+    });
+
     test('drags SQL names of tree nodes, quoted only where needed', async () => {
       const { dragAndDrop } = await api();
       const scope = { connectionId };

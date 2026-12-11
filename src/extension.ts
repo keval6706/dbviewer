@@ -244,6 +244,7 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
     history,
     shortcuts,
     refreshExplorer: () => explorer.refresh(),
+    onDidRefreshExplorer: explorer.onDidRefresh,
     refreshCodeLenses: () => codeLensChanged.fire(),
     command,
   };
