@@ -4,7 +4,7 @@
  * so keywords inside them are ignored.
  */
 import type { Dialect } from '../shared/types';
-import { isReadOnlyDuckDb } from './duckdbSafety';
+import { isReadOnlyDuckDb, namesQuotedWriteFunction } from './duckdbSafety';
 import { splitStatements } from './splitStatements';
 
 /** A dialect, or just whether the text uses MySQL's lexical rules. */
@@ -197,6 +197,7 @@ function isReadOnlyBlanked(blanked: string): boolean {
 export function isReadOnlyStatement(sql: string, syntax: SqlSyntax = false): boolean {
   const mysqlSyntax = usesMysqlSyntax(syntax);
   const isRead = syntax === 'duckdb' ? isReadOnlyDuckDb : isReadOnlyBlanked;
+  if (syntax === 'duckdb' && namesQuotedWriteFunction(sql)) return false;
   // Split like Run does (DELIMITER lines, routine bodies), then also at every semicolon left after
   // blanking: MySQL executes the body of `/*! … */` comments, which may hold more statements.
   return splitStatements(sql, mysqlSyntax).every((span) =>

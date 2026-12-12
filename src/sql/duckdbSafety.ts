@@ -8,11 +8,30 @@
 const QUERY_WORDS = new Set(['select', 'with', 'values', 'table', 'from', 'pivot', 'unpivot', 'summarize', 'show', 'describe', 'desc']);
 const SESSION_WORDS = new Set(['begin', 'start', 'commit', 'rollback', 'end', 'abort', 'use']);
 
-/** A data-modifying statement inside parentheses (a CTE body) or after the CTE list. */
-const EMBEDDED_WRITE = /(?:^|[();])\s*(?:insert|update|delete|merge|copy)\b(?!\s*\()/i;
-/** Functions that change sequences, settings, logs or files, or run SQL given as data. */
-const WRITE_FUNCTIONS =
-  /\b(?:nextval|setval|write_log|checkpoint|force_checkpoint|enable_logging|disable_logging|truncate_duckdb_logs|enable_profiling|disable_profiling|json_execute_serialized_sql|create_external_resource|deregister_external_resource|destroy_external_resource|add_grammar_extension|remove_grammar_extension)\s*\(/i;
+/** A writing statement inside parentheses (a CTE body), after the CTE list, or after DESCRIBE and the like. */
+const EMBEDDED_WRITE =
+  /(?:(?:^|[();])\s*(?:insert|update|delete|merge|copy)|^\s*(?:describe|desc|summarize|show)\s+(?:insert|update|delete|merge|copy|export|import|create|attach))\b(?!\s*\()/i;
+/**
+ * Functions that change sequences, settings, logs or files, or run SQL given as data. An integration
+ * test compares this with DuckDB's own catalog, so an upgrade that adds functions needs a review.
+ */
+export const DUCKDB_WRITE_FUNCTIONS: readonly string[] = [
+  'nextval', 'setval', 'write_log', 'checkpoint', 'force_checkpoint', 'enable_logging', 'disable_logging', 'truncate_duckdb_logs',
+  'enable_profiling', 'disable_profiling', 'json_execute_serialized_sql', 'create_external_resource', 'deregister_external_resource',
+  'destroy_external_resource', 'register_external_resource', 'register_external_resource_type', 'add_grammar_extension',
+  'remove_grammar_extension',
+];
+const WRITE_FUNCTIONS = new RegExp(`\\b(?:${DUCKDB_WRITE_FUNCTIONS.join('|')})\\s*\\(`, 'i');
+const QUOTED_WRITE_FUNCTION = new RegExp(`"(?:${DUCKDB_WRITE_FUNCTIONS.join('|')})"`, 'i');
+
+/**
+ * True when one of those functions is named in double quotes. Blanked text no longer shows quoted
+ * names, so this looks at the original SQL; a table or text with exactly that name is refused too.
+ */
+export function namesQuotedWriteFunction(sql: string): boolean {
+  return QUOTED_WRITE_FUNCTION.test(sql);
+}
+
 /** Pragmas that only report. All others may change settings or run statements. */
 const READ_PRAGMAS = new Set([
   'table_info', 'show', 'show_tables', 'show_tables_expanded', 'show_databases', 'database_list', 'database_size',

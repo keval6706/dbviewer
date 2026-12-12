@@ -42,16 +42,18 @@ function isBlank(sql: string): boolean {
   return /^[\s;]*$/.test(blankCommentsAndStrings(sql)) && !/['"$]/.test(sql);
 }
 
+function readOnlyError(): Error {
+  return new Error('This connection is read-only, so the statement was not run.');
+}
+
 /**
- * The engine's own idea of what a statement is, as a second check next to the keyword rules: a
+ * The engine's own idea of what a statement is, as a second check after the keyword rules: a
  * read-only file does not stop COPY … TO, ATTACH or INSTALL, which write elsewhere.
  */
-function assertReadOnly(ctx: StatementContext, prepared: DuckDBPreparedStatement, sql: string): void {
+function assertReadOnly(ctx: StatementContext, prepared: DuckDBPreparedStatement): void {
   const { StatementType: t } = ctx.duckdb;
   const harmless: readonly number[] = [t.SELECT, t.EXPLAIN, t.TRANSACTION, t.SET, t.VARIABLE_SET, t.PRAGMA, t.MULTI];
-  if (!harmless.includes(prepared.statementType) || !isReadOnlyStatement(sql, 'duckdb')) {
-    throw new Error('This connection is read-only, so the statement was not run.');
-  }
+  if (!harmless.includes(prepared.statementType)) throw readOnlyError();
 }
 
 /**
@@ -141,6 +143,8 @@ async function runPrepared(
  */
 export async function runSql(ctx: StatementContext, sql: string, params: readonly CellValue[], options: RunOptions): Promise<StatementOutcome> {
   if (isBlank(sql)) return NOTHING;
+  // Before the engine sees it: preparing a statement can already write (EXPORT DATABASE makes its folder).
+  if (ctx.readOnly && !isReadOnlyStatement(sql, 'duckdb')) throw readOnlyError();
   try {
     const statements = await ctx.connection.extractStatements(sql);
     let outcome = NOTHING;
@@ -148,7 +152,7 @@ export async function runSql(ctx: StatementContext, sql: string, params: readonl
     for (let i = 0; i < statements.count; i += 1) {
       const prepared = await statements.prepare(i);
       try {
-        if (ctx.readOnly) assertReadOnly(ctx, prepared, sql);
+        if (ctx.readOnly) assertReadOnly(ctx, prepared);
         if (prepared.statementType === ctx.duckdb.StatementType.ATTACH) await ctx.checkAttach(sql);
         // Values belong to the statement with placeholders; with one statement DuckDB checks the count.
         if (params.length > 0 && (statements.count === 1 || prepared.parameterCount > 0)) {
