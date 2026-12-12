@@ -22,9 +22,14 @@ export function qualifiedName(dialect: Dialect, table: TableRef): string {
   return `${quoteIdent(dialect, table.schema)}.${quoteIdent(dialect, table.name)}`;
 }
 
+/** Databases whose drivers take `$1`, `$2` …; the others take `?`. */
+function usesNumberedPlaceholders(dialect: Dialect): boolean {
+  return dialect === 'postgres' || dialect === 'duckdb';
+}
+
 /** Placeholder for the parameter at 1-based position `index`. */
 export function placeholder(dialect: Dialect, index: number): string {
-  return dialect === 'postgres' ? `$${index}` : '?';
+  return usesNumberedPlaceholders(dialect) ? `$${index}` : '?';
 }
 
 export interface PageRequest {
@@ -169,7 +174,7 @@ function literal(value: CellValue): string {
  * This text is only displayed; execution always uses the parameterized form.
  */
 export function renderForPreview(dialect: Dialect, statement: SqlStatement): string {
-  if (dialect === 'postgres') {
+  if (usesNumberedPlaceholders(dialect)) {
     return statement.sql.replace(/\$(\d+)/g, (match, n: string) => {
       const index = Number(n) - 1;
       return index < statement.params.length ? literal(statement.params[index]) : match;

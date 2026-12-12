@@ -1,4 +1,4 @@
-/** Create, rename and drop PostgreSQL schemas. */
+/** Create, rename and drop PostgreSQL and DuckDB schemas (DuckDB cannot rename them). */
 import { runPlan, writableConfig, type ObjectDeps } from './execute';
 import { askCascade, askName } from './prompts';
 import { buildCreateSchema, buildDropSchema, buildRenameSchema } from './sqlDatabase';
@@ -8,7 +8,7 @@ import type { ObjectTarget } from './target';
 export async function createSchema(deps: ObjectDeps, target: ObjectTarget): Promise<void> {
   const config = writableConfig(deps, target.scope, 'create a schema');
   if (!config) return;
-  if (config.dialect !== 'postgres') {
+  if (config.dialect !== 'postgres' && config.dialect !== 'duckdb') {
     deps.ui.info(config.dialect === 'mysql' ? 'In MySQL a schema is a database: use Create Database.' : 'SQLite has no schemas.');
     return;
   }
@@ -28,6 +28,10 @@ export async function renameSchema(deps: ObjectDeps, target: ObjectTarget): Prom
   if (target.kind !== 'schema') return;
   const config = writableConfig(deps, target.scope, 'rename a schema');
   if (!config) return;
+  if (config.dialect === 'duckdb') {
+    deps.ui.info('DuckDB cannot rename a schema. Create a new one and move the tables there.');
+    return;
+  }
   const name = target.schema;
   const newName = await askName(deps.ui, config.dialect, { title: `Rename Schema ${name}`, prompt: 'New name', value: name, current: name, use: 'schema' });
   if (!newName) return;

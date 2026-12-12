@@ -2,6 +2,7 @@
  * SQL literals for the generated sync script. The script is text the user reviews and runs,
  * so values cannot be parameters; every value is rendered so it cannot break out of its literal.
  */
+import { DIALECT_NAME } from '../../shared/dialects';
 import type { CellValue, Dialect } from '../../shared/types';
 import { canonicalDecimal, type ValueKind } from './values';
 
@@ -36,7 +37,7 @@ function mysqlString(text: string): string {
 function stringLiteral(dialect: Dialect, text: string): string {
   if (dialect === 'mysql') return mysqlString(text);
   if (text.includes('\0')) {
-    throw new Error(`${dialect === 'postgres' ? 'PostgreSQL' : 'SQLite'} text cannot hold NUL characters; a value contains one`);
+    throw new Error(`${DIALECT_NAME[dialect]} text cannot hold NUL characters; a value contains one`);
   }
   return quoted(text);
 }

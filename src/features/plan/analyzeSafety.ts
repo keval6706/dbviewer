@@ -1,9 +1,9 @@
 /**
  * Decides whether and how an EXPLAIN may run. EXPLAIN ANALYZE executes the statement, so a
- * statement that may write is either rolled back (PostgreSQL) or refused (MySQL, SQLite). Pure.
+ * statement that may write is either rolled back (PostgreSQL, DuckDB) or refused (MySQL, SQLite). Pure.
  */
 import type { Dialect } from '../../shared/types';
-import { isReadOnlyStatement } from '../../sql/statementSafety';
+import { blankCommentsAndStrings, isReadOnlyStatement } from '../../sql/statementSafety';
 
 export interface ExplainTarget {
   readonly dialect: Dialect;
@@ -23,6 +23,9 @@ export type ExplainDecision =
       readonly notes: readonly string[];
     };
 
+/** DuckDB statements whose effects stay inside the database; COPY, ATTACH, INSTALL and the like reach beyond it. */
+const UNDONE_BY_ROLLBACK = /^\s*(?:with|insert|update|delete|merge|truncate|create|alter|drop)\b/i;
+
 const PLAIN: Extract<ExplainDecision, { kind: 'run' }> = { kind: 'run', rollback: false, confirm: null, notes: [] };
 
 export function decideExplain(target: ExplainTarget, sql: string, analyze: boolean): ExplainDecision {
@@ -33,7 +36,7 @@ export function decideExplain(target: ExplainTarget, sql: string, analyze: boole
   if (target.dialect === 'sqlite') {
     return { ...PLAIN, notes: ['SQLite has no EXPLAIN ANALYZE, so this is the planned query without actual rows or times.'] };
   }
-  const writes = !isReadOnlyStatement(sql, target.dialect === 'mysql');
+  const writes = !isReadOnlyStatement(sql, target.dialect);
   const production = target.environment === 'production';
   if (writes && target.readOnly) {
     return {
@@ -47,6 +50,14 @@ export function decideExplain(target: ExplainTarget, sql: string, analyze: boole
       message:
         'EXPLAIN ANALYZE runs the statement, and this one could change data. MySQL cannot reliably undo that ' +
         '(DDL and some engines commit on their own), so Data Studio does not analyze it. Use Explain Statement to see the plan without running it.',
+    };
+  }
+  if (writes && target.dialect === 'duckdb' && !UNDONE_BY_ROLLBACK.test(blankCommentsAndStrings(sql))) {
+    return {
+      kind: 'refuse',
+      message:
+        'EXPLAIN ANALYZE runs the statement, and a transaction cannot undo what this one does (such as writing a file), ' +
+        'so Data Studio does not analyze it. Use Explain Statement to see the plan without running it.',
     };
   }
   if (writes) {

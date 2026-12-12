@@ -1,6 +1,7 @@
 /** SQL for tables, views and materialized views. Pure, unit-tested. */
 import type { TableKind } from '../../adapters/types';
 import { qualifiedName, quoteIdent } from '../../sql/dialect';
+import { assertNever, DIALECT_NAME } from '../../shared/dialects';
 import type { Dialect, TableRef } from '../../shared/types';
 import { sqlLiteral } from '../ddl/sqlText';
 import type { DropOptions } from './sqlDatabase';
@@ -25,7 +26,7 @@ function keyword(dialect: Dialect, kind: TableKind): string {
   if (dialect === 'postgres') return PG_KEYWORD[kind];
   if (kind === 'view') return 'VIEW';
   if (kind === 'table') return 'TABLE';
-  throw new UnsupportedError(`${dialect === 'mysql' ? 'MySQL' : 'SQLite'} has no ${KIND_LABEL[kind]}s.`);
+  throw new UnsupportedError(`${DIALECT_NAME[dialect]} has no ${KIND_LABEL[kind]}s.`);
 }
 
 export function buildRenameRelation(dialect: Dialect, kind: TableKind, table: TableRef, newName: string): string {
@@ -94,8 +95,22 @@ export interface DuplicateOptions {
   readonly columns?: readonly string[];
   /** PostgreSQL: identity columns, whose new sequences are moved past the copied values. */
   readonly identityColumns?: readonly string[];
-  /** SQLite: the original CREATE TABLE statement from sqlite_master. */
+  /** SQLite and DuckDB: the CREATE TABLE statement the catalog keeps. */
   readonly createSql?: string;
+}
+
+function buildCreateCopy(dialect: Dialect, source: TableRef, target: TableRef, createSql: string): string {
+  switch (dialect) {
+    case 'postgres':
+      return `CREATE TABLE ${qualifiedName(dialect, target)} (LIKE ${qualifiedName(dialect, source)} INCLUDING ALL)`;
+    case 'mysql':
+      return `CREATE TABLE ${qualifiedName(dialect, target)} LIKE ${qualifiedName(dialect, source)}`;
+    case 'sqlite':
+    case 'duckdb':
+      return renameCreateTable(createSql, qualifiedName(dialect, target));
+    default:
+      return assertNever(dialect);
+  }
 }
 
 /**
@@ -103,17 +118,12 @@ export interface DuplicateOptions {
  * - PostgreSQL: CREATE TABLE … (LIKE … INCLUDING ALL) keeps columns, defaults, identity, CHECK/NOT NULL,
  *   indexes (so primary/unique keys), comments and storage; foreign keys and triggers are not copied.
  * - MySQL: CREATE TABLE … LIKE keeps columns, indexes and CHECK constraints; foreign keys and triggers are not copied.
- * - SQLite: the original CREATE TABLE statement with the new name keeps every column and table constraint,
+ * - SQLite and DuckDB: the CREATE TABLE statement the catalog keeps with the new name keeps every column and table constraint,
  *   foreign keys included; separate indexes and triggers are not copied.
  */
 export function buildDuplicateTable(dialect: Dialect, source: TableRef, options: DuplicateOptions): readonly string[] {
   const target: TableRef = { schema: source.schema, name: options.newName };
-  const create =
-    dialect === 'postgres'
-      ? `CREATE TABLE ${qualifiedName(dialect, target)} (LIKE ${qualifiedName(dialect, source)} INCLUDING ALL)`
-      : dialect === 'mysql'
-        ? `CREATE TABLE ${qualifiedName(dialect, target)} LIKE ${qualifiedName(dialect, source)}`
-        : renameCreateTable(options.createSql ?? '', qualifiedName(dialect, target));
+  const create = buildCreateCopy(dialect, source, target, options.createSql ?? '');
   if (!options.withData) {
     return [create];
   }
@@ -136,7 +146,7 @@ export function buildPgResyncIdentity(table: TableRef, column: string): string {
 const IDENT = String.raw`(?:"(?:[^"]|"")*"|\x60(?:[^\x60]|\x60\x60)*\x60|\[[^\]]*\]|[^\s("\x60\[.]+)`;
 const CREATE_TABLE_HEAD = new RegExp(String.raw`^\s*CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}(?:\s*\.\s*${IDENT})?`, 'i');
 
-/** Replaces the table name in a SQLite CREATE TABLE statement with `quotedName`. */
+/** Replaces the table name in a SQLite or DuckDB CREATE TABLE statement with `quotedName`. */
 export function renameCreateTable(createSql: string, quotedName: string): string {
   if (!CREATE_TABLE_HEAD.test(createSql)) {
     throw new Error('Could not read the original CREATE TABLE statement of this table.');

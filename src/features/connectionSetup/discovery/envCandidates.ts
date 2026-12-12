@@ -1,12 +1,13 @@
 /** Turns environment variables (from .env files or docker-compose) into connection candidates. */
 import { parseConnectionUrl, type ConnectionUrlOptions } from '../../../shared/connectionUrl';
+import { isFileDialect } from '../../../shared/dialects';
 import type { Dialect } from '../../../shared/types';
 import { describeTarget, fromFields, fromParsedUrl, type DiscoveredConnection } from './candidate';
 
 type Vars = ReadonlyMap<string, string>;
 
 /** Keys that usually hold a whole connection URL. */
-const URL_KEY = /^(?:[A-Z0-9_]*_)?(?:DATABASE|DB|POSTGRES(?:QL)?|PG|MYSQL|MARIADB|SQLITE)(?:_[A-Z0-9_]*)?_?URL(?:_[A-Z0-9_]*)?$|^[A-Z0-9_]*DATABASE_URL[A-Z0-9_]*$/i;
+const URL_KEY = /^(?:[A-Z0-9_]*_)?(?:DATABASE|DB|POSTGRES(?:QL)?|PG|MYSQL|MARIADB|SQLITE|DUCKDB)(?:_[A-Z0-9_]*)?_?URL(?:_[A-Z0-9_]*)?$|^[A-Z0-9_]*DATABASE_URL[A-Z0-9_]*$/i;
 
 interface Group {
   readonly prefix: string;
@@ -50,6 +51,7 @@ export function dialectFromName(text: string): Dialect | undefined {
   if (/postgres|pgsql|psql|\bpg\b|postgis|timescale/.test(lower)) return 'postgres';
   if (/mysql|maria|percona|trilogy/.test(lower)) return 'mysql';
   if (/sqlite/.test(lower)) return 'sqlite';
+  if (/duckdb/.test(lower)) return 'duckdb';
   return undefined;
 }
 
@@ -90,9 +92,9 @@ function groupCandidate(group: Group, vars: Vars, options: ConnectionUrlOptions)
   const port = pick(vars, group.prefix, FIELD_KEYS.port);
   const dialect = groupDialect(group, vars, port);
   if (!dialect) return undefined;
-  if (dialect === 'sqlite') {
+  if (isFileDialect(dialect)) {
     const file = database ?? '';
-    const parsed = file ? parseConnectionUrl(`sqlite:${file.startsWith('/') ? `//${file}` : file}`, options) : undefined;
+    const parsed = file ? parseConnectionUrl(`${dialect}:${file.startsWith('/') ? `//${file}` : file}`, options) : undefined;
     return parsed?.ok ? fromFields({ dialect, filePath: parsed.value.filePath }, describeTarget(parsed.value), `${group.prefix}*`) : undefined;
   }
   const fields = { dialect, host, port, user, password: pick(vars, group.prefix, FIELD_KEYS.password) ?? defaults.password, database };

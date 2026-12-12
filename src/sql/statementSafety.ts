@@ -3,7 +3,16 @@
  * and production confirmations. Works on text with comments and string literals blanked out,
  * so keywords inside them are ignored.
  */
+import type { Dialect } from '../shared/types';
+import { isReadOnlyDuckDb } from './duckdbSafety';
 import { splitStatements } from './splitStatements';
+
+/** A dialect, or just whether the text uses MySQL's lexical rules. */
+export type SqlSyntax = Dialect | boolean;
+
+function usesMysqlSyntax(syntax: SqlSyntax): boolean {
+  return syntax === true || syntax === 'mysql';
+}
 
 /**
  * Replaces comments, string literals and quoted identifiers with spaces, keeping offsets.
@@ -185,11 +194,13 @@ function isReadOnlyBlanked(blanked: string): boolean {
  * a read-only connection errs on the side of refusing. Text holding several statements
  * reads only if every one of them does.
  */
-export function isReadOnlyStatement(sql: string, mysqlSyntax = false): boolean {
+export function isReadOnlyStatement(sql: string, syntax: SqlSyntax = false): boolean {
+  const mysqlSyntax = usesMysqlSyntax(syntax);
+  const isRead = syntax === 'duckdb' ? isReadOnlyDuckDb : isReadOnlyBlanked;
   // Split like Run does (DELIMITER lines, routine bodies), then also at every semicolon left after
   // blanking: MySQL executes the body of `/*! … */` comments, which may hold more statements.
   return splitStatements(sql, mysqlSyntax).every((span) =>
-    blankCommentsAndStrings(span.text, mysqlSyntax).split(';').every(isReadOnlyBlanked),
+    blankCommentsAndStrings(span.text, mysqlSyntax).split(';').every(isRead),
   );
 }
 
@@ -214,7 +225,8 @@ function hasTopLevelWhere(blanked: string, from: number): boolean {
 }
 
 /** Finds UPDATE or DELETE statements without a WHERE clause, which change every row. */
-export function findMissingWhere(sql: string, mysqlSyntax = false): MissingWhere | null {
+export function findMissingWhere(sql: string, syntax: SqlSyntax = false): MissingWhere | null {
+  const mysqlSyntax = usesMysqlSyntax(syntax);
   const blanked = blankCommentsAndStrings(sql, mysqlSyntax);
   // Skip a leading WITH … so "WITH x AS (…) DELETE FROM t" is still checked.
   const match = /^\s*(?:with\b[\s\S]*?\)\s*)?(update|delete\s+from|delete)\b/i.exec(blanked);
@@ -228,7 +240,7 @@ export function findMissingWhere(sql: string, mysqlSyntax = false): MissingWhere
 }
 
 /** DROP, TRUNCATE and ALTER: worth a warning on production even with a WHERE nowhere in sight. */
-export function isSchemaChange(sql: string, mysqlSyntax = false): boolean {
-  const first = words(blankCommentsAndStrings(sql, mysqlSyntax))[0];
+export function isSchemaChange(sql: string, syntax: SqlSyntax = false): boolean {
+  const first = words(blankCommentsAndStrings(sql, usesMysqlSyntax(syntax)))[0];
   return first === 'drop' || first === 'truncate' || first === 'alter';
 }

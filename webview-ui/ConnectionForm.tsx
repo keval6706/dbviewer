@@ -24,6 +24,7 @@ import { IconAlertCircle, IconCircleCheck, IconFolderOpen, IconPlugConnected } f
 import { useState } from 'react';
 import { FOLDER_MAX, NAME_MAX, validateConnectionForm } from '../src/shared/connectionRules';
 import { suggestConnectionName, type ParsedConnectionUrl } from '../src/shared/connectionUrl';
+import { isFileDialect } from '../src/shared/dialects';
 import type { ConnectionFormValues, HostMessage, SshHostSuggestion } from '../src/shared/protocol';
 import type { Dialect } from '../src/shared/types';
 import { ConnectionUrlField } from './features/connectionSetup/ConnectionUrlField';
@@ -35,7 +36,7 @@ type FormOptions = Extract<HostMessage, { type: 'connectionFormOptions' }>;
 type Banner = { readonly kind: 'error' | 'success'; readonly messages: readonly string[] } | null;
 type Action = 'test' | 'save' | null;
 
-const DEFAULT_PORT: Record<Dialect, string> = { postgres: '5432', mysql: '3306', sqlite: '' };
+const DEFAULT_PORT: Record<Dialect, string> = { postgres: '5432', mysql: '3306', sqlite: '', duckdb: '' };
 const ENVIRONMENT_OPTIONS = [
   { value: 'none', label: 'None' },
   { value: 'development', label: 'Development' },
@@ -47,6 +48,7 @@ const DIALECTS = [
   { value: 'postgres', label: 'PostgreSQL' },
   { value: 'mysql', label: 'MySQL / MariaDB' },
   { value: 'sqlite', label: 'SQLite' },
+  { value: 'duckdb', label: 'DuckDB' },
 ];
 
 /** Loads the initial values from the host, then renders the form. */
@@ -108,7 +110,8 @@ function ConnectionFormBody({ init, status, picked, folders, sshHosts }: BodyPro
     clearInputErrorOnChange: true,
   });
   const values = form.values;
-  const network = values.dialect !== 'sqlite';
+  const network = !isFileDialect(values.dialect);
+  const duckdb = values.dialect === 'duckdb';
   const keyAuth = values.sshAuth === 'privateKey';
 
   // React to a new host status (test or save finished) once.
@@ -153,7 +156,7 @@ function ConnectionFormBody({ init, status, picked, folders, sshHosts }: BodyPro
   /** Fills the form from a pasted URL. The password only goes to the password field. */
   const applyUrl = (parsed: ParsedConnectionUrl) => {
     const server =
-      parsed.dialect === 'sqlite'
+      isFileDialect(parsed.dialect)
         ? { filePath: parsed.filePath }
         : {
             host: parsed.host,
@@ -262,19 +265,27 @@ function ConnectionFormBody({ init, status, picked, folders, sshHosts }: BodyPro
               </div>
               <Switch
                 label="Read-only"
-                description="Blocks inserts, updates, deletes and schema changes, and sets the server session to read-only."
+                description={
+                  duckdb
+                    ? 'Blocks every statement that could write: changes to the database, and COPY, EXPORT, ATTACH or INSTALL.'
+                    : 'Blocks inserts, updates, deletes and schema changes, and sets the server session to read-only.'
+                }
                 {...form.getInputProps('readOnly', { type: 'checkbox' })}
               />
             </Stack>
           </Fieldset>
 
           {!network && (
-            <Fieldset legend="Database file" disabled={busy}>
+            <Fieldset legend={duckdb ? 'Database or data file' : 'Database file'} disabled={busy}>
               <TextInput
                 label="File"
                 withAsterisk
-                placeholder="/path/to/app.db"
-                description="If the file does not exist, you are asked before an empty database is created."
+                placeholder={duckdb ? '/path/to/sales.parquet' : '/path/to/app.db'}
+                description={
+                  duckdb
+                    ? 'A DuckDB database (.duckdb, .ddb, .db), or a .parquet, .csv, .tsv, .json, .jsonl or .ndjson file to query with SQL. Data files are only read.'
+                    : 'If the file does not exist, you are asked before an empty database is created.'
+                }
                 spellCheck={false}
                 rightSectionWidth={92}
                 rightSection={browse('filePath')}

@@ -36,7 +36,7 @@ export function ConnectionUrlField({ disabled, onApply }: ConnectionUrlFieldProp
       description={
         applied
           ? 'Fields filled from the URL. Check them, then test or save.'
-          : 'Optional. Paste a postgres://, mysql://, mariadb:// or sqlite:///path URL to fill the fields below.'
+          : 'Optional. Paste a postgres://, mysql://, mariadb://, sqlite:///path or duckdb:///path URL to fill the fields below.'
       }
       type="password"
       autoComplete="off"

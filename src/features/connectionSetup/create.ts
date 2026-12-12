@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { validateConnection, type ConnectionConfig } from '../../connections/model';
 import type { ConnectionStore } from '../../connections/store';
 import { NAME_MAX, normalizeHost } from '../../shared/connectionRules';
+import { isFileDialect } from '../../shared/dialects';
 import type { Dialect } from '../../shared/types';
 import type { ExplorerNode } from '../../tree/explorer';
 
@@ -33,7 +34,7 @@ export async function saveNewConnection(store: ConnectionStore, fields: NewConne
   if (!result.ok) {
     throw new Error(result.errors.join('; '));
   }
-  await store.save(result.value, { password: fields.dialect === 'sqlite' ? '' : password, sshSecret: '' });
+  await store.save(result.value, { password: isFileDialect(fields.dialect) ? '' : password, sshSecret: '' });
   return result.value;
 }
 

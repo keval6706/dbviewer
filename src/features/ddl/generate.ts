@@ -1,5 +1,7 @@
 /** Picks the right DDL reader for a target and dialect. */
 import type { DatabaseAdapter } from '../../adapters/types';
+import { assertNever } from '../../shared/dialects';
+import { buildDuckDbEditScript, duckDbIndexDdl, duckDbMacroDdl, duckDbSequenceDdl, duckDbTableDdl, duckDbTypeDdl, duckDbViewDdl } from './duckdbDdl';
 import { buildMysqlEditScript } from './mysqlBuilders';
 import { mysqlConstraintDdl, mysqlForeignKeyDdl, mysqlIndexDdl, mysqlRoutineDdl, mysqlShowCreate, mysqlTableDdl } from './mysqlDdl';
 import { buildPgEditScript } from './pgBuilders';
@@ -67,6 +69,25 @@ async function sqliteObject(adapter: DatabaseAdapter, t: ObjectTarget): Promise<
   }
 }
 
+async function duckDbObject(adapter: DatabaseAdapter, t: ObjectTarget): Promise<string> {
+  switch (t.object) {
+    case 'index':
+      return duckDbIndexDdl(adapter, t.schema, t.name);
+    case 'sequence':
+      return duckDbSequenceDdl(adapter, t.schema, t.name);
+    case 'routine':
+      return duckDbMacroDdl(adapter, t.schema, t.name);
+    case 'type':
+      return duckDbTypeDdl(adapter, t.schema, t.name);
+    case 'constraint':
+    case 'foreignKey':
+      // Like SQLite, DuckDB has constraints only inside CREATE TABLE.
+      return duckDbTableDdl(adapter, { schema: t.schema, name: t.table ?? '' });
+    default:
+      throw unsupported(t, 'DuckDB');
+  }
+}
+
 async function relationDdl(adapter: DatabaseAdapter, t: Extract<DdlTarget, { kind: 'relation' }>): Promise<string> {
   const isView = t.relation === 'view' || t.relation === 'materializedView';
   switch (adapter.dialect) {
@@ -76,6 +97,10 @@ async function relationDdl(adapter: DatabaseAdapter, t: Extract<DdlTarget, { kin
       return mysqlTableDdl(adapter, t.schema, t.name, isView);
     case 'sqlite':
       return isView ? sqliteViewDdl(adapter, t.name) : sqliteTableDdl(adapter, t.name);
+    case 'duckdb':
+      return isView ? duckDbViewDdl(adapter, t.schema, t.name) : duckDbTableDdl(adapter, t);
+    default:
+      return assertNever(adapter.dialect);
   }
 }
 
@@ -91,6 +116,10 @@ export async function generateDdl(adapter: DatabaseAdapter, target: DdlTarget): 
       return mysqlObject(adapter, target);
     case 'sqlite':
       return sqliteObject(adapter, target);
+    case 'duckdb':
+      return duckDbObject(adapter, target);
+    default:
+      return assertNever(adapter.dialect);
   }
 }
 
@@ -118,5 +147,9 @@ export async function generateEditScript(adapter: DatabaseAdapter, target: DdlTa
     case 'sqlite':
       if (isRoutine) throw unsupported(target, 'SQLite');
       return buildSqliteViewEditScript(target.name, await sqliteObjectSql(adapter, 'view', target.name));
+    case 'duckdb':
+      return buildDuckDbEditScript(isRoutine ? 'macro' : 'view', target.name, await generateDdl(adapter, target));
+    default:
+      return assertNever(adapter.dialect);
   }
 }

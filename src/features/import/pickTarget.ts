@@ -5,7 +5,7 @@ import type { ImportTarget } from './panel';
 
 /** Asks for connection, database (PostgreSQL) and table, for the command palette. Undefined when cancelled. */
 export async function pickImportTarget(ctx: FeatureContext): Promise<ImportTarget | undefined> {
-  const connections = ctx.store.list().filter((c) => !c.readOnly);
+  const connections = ctx.store.list().filter((c) => !c.readOnly && c.dialect !== 'duckdb');
   if (connections.length === 0) {
     void vscode.window.showWarningMessage('Add a database connection that is not read-only first.');
     return undefined;

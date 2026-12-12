@@ -16,16 +16,20 @@ export type EditorKind =
   | 'string'
   | 'binary';
 
+/** DuckDB's LIST, ARRAY, STRUCT, MAP and UNION (always upper case), whose values are JSON text. */
+const DUCKDB_NESTED = /^(?:STRUCT|MAP|UNION|TUPLE)\b|[A-Z)\]]\[\d*\]$/;
+
 export function editorKind(column: Pick<ColumnInfo, 'dataType' | 'enumValues' | 'multiValue'>): EditorKind {
   const type = column.dataType.trim().toLowerCase();
   if (column.enumValues?.length) return column.multiValue ? 'set' : 'enum';
   if (/bytea|blob|binary/.test(type)) return 'binary';
+  if (DUCKDB_NESTED.test(column.dataType.trim())) return 'json';
   if (/^bool/.test(type) || /^tinyint\(1\)/.test(type)) return 'boolean';
   if (/json/.test(type)) return 'json';
   if (/^(timestamp|datetime)/.test(type)) return 'datetime';
   if (/^date$/.test(type)) return 'date';
   if (/^time/.test(type)) return 'time';
-  if (/^(tiny|small|medium|big)?int|^integer|serial|^year/.test(type)) return 'integer';
+  if (/^u?(tiny|small|medium|big|huge)?int(?!erval)|^bignum|serial|^year/.test(type)) return 'integer';
   if (/^(numeric|decimal|dec|real|double|float|money)/.test(type)) return 'decimal';
   if (/^uuid/.test(type)) return 'uuid';
   if (/text|clob|^character varying$|^varchar$|^xml/.test(type)) return 'text';

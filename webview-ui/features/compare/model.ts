@@ -1,5 +1,6 @@
 /** Pure state helpers for the compare view: one side's picker state and the column defaults. */
 import type { CompareColumn, CompareConnection, TableSelection } from '../../../src/shared/compareProtocol';
+import { DIALECT_NAME } from '../../../src/shared/dialects';
 
 export interface SideState {
   readonly connectionId: string | null;
@@ -51,7 +52,7 @@ export function defaultKeys(source: readonly CompareColumn[], target: readonly C
 }
 
 export function connectionLabel(c: CompareConnection): string {
-  return `${c.name} (${c.dialect === 'postgres' ? 'PostgreSQL' : c.dialect === 'mysql' ? 'MySQL' : 'SQLite'})`;
+  return `${c.name} (${DIALECT_NAME[c.dialect]})`;
 }
 
 export function formatCount(n: number): string {

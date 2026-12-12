@@ -3,8 +3,10 @@
  * runs the SQL.
  */
 import type { Plan } from '../../shared/planProtocol';
+import { assertNever } from '../../shared/dialects';
 import type { Dialect, QueryResult } from '../../shared/types';
 import { blankCommentsAndStrings } from '../../sql/statementSafety';
+import { parseDuckDbPlan } from './duckdbPlan';
 import { computeMetrics } from './metrics';
 import { parseMysqlJsonPlan } from './mysqlJsonPlan';
 import { parseMysqlTreePlan } from './mysqlTreePlan';
@@ -12,7 +14,7 @@ import { finalize, type PlanDraft } from './planTree';
 import { parsePostgresPlan } from './postgresPlan';
 import { parseSqlitePlan } from './sqlitePlan';
 
-export type PlanFormat = 'postgresJson' | 'mysqlJson' | 'mysqlTree' | 'sqliteRows';
+export type PlanFormat = 'postgresJson' | 'mysqlJson' | 'mysqlTree' | 'sqliteRows' | 'duckdbJson';
 
 export interface ExplainVariant {
   readonly sql: string;
@@ -43,6 +45,10 @@ export function explainVariants(dialect: Dialect, sql: string, analyze: boolean)
     case 'sqlite':
       // SQLite has no EXPLAIN ANALYZE; the query plan is all it offers.
       return [{ sql: `EXPLAIN QUERY PLAN ${sql}`, format: 'sqliteRows', analyzed: false }];
+    case 'duckdb':
+      return [{ sql: `EXPLAIN (${analyze ? 'ANALYZE, ' : ''}FORMAT JSON) ${sql}`, format: 'duckdbJson', analyzed: analyze }];
+    default:
+      return assertNever(dialect);
   }
 }
 
@@ -88,6 +94,11 @@ function parse(variant: ExplainVariant, result: QueryResult): Parsed {
     case 'sqliteRows': {
       const raw = [result.columns.join('\t'), ...result.rows.map((r) => r.map((c) => String(c ?? '')).join('\t'))].join('\n');
       return { root: parseSqlitePlan(result.columns, result.rows), ...none, raw, rawFormat: 'text' };
+    }
+    case 'duckdbJson': {
+      // Two columns: which plan it is, and the plan.
+      const raw = result.rows.map((row) => String(row[1] ?? '')).join('\n');
+      return { ...parseDuckDbPlan(raw), raw, rawFormat: 'json' };
     }
   }
 }

@@ -1,4 +1,5 @@
 import { MAX_TABLE_FILTERS, type ColumnFilter, type FilterOperator, type TableQuery } from '../shared/protocol';
+import { assertNever } from '../shared/dialects';
 import type { CellValue, ColumnInfo, Dialect } from '../shared/types';
 import { isBinaryType } from '../adapters/values';
 import { placeholder, quoteIdent } from './dialect';
@@ -22,15 +23,15 @@ function asText(dialect: Dialect, column: string): string {
   return `CAST(${quoteIdent(dialect, column)} AS ${dialect === 'mysql' ? 'CHAR' : 'TEXT'})`;
 }
 
-/** "!" escapes LIKE wildcards; it needs no special quoting in any of the three dialects. */
+/** "!" escapes LIKE wildcards; it needs no special quoting in any dialect. */
 function escapeLike(value: string): string {
   return value.replace(/[!%_]/g, (c) => `!${c}`);
 }
 
 function likeClause(dialect: Dialect, column: string, ph: string, negate: boolean): string {
-  // Case-insensitive everywhere: ILIKE on PostgreSQL, LOWER() elsewhere.
+  // Case-insensitive everywhere: ILIKE on PostgreSQL and DuckDB, LOWER() elsewhere.
   const not = negate ? 'NOT ' : '';
-  return dialect === 'postgres'
+  return dialect === 'postgres' || dialect === 'duckdb'
     ? `${asText(dialect, column)} ${not}ILIKE ${ph} ESCAPE '!'`
     : `LOWER(${asText(dialect, column)}) ${not}LIKE LOWER(${ph}) ESCAPE '!'`;
 }
@@ -46,8 +47,12 @@ function hasPlaceholder(dialect: Dialect, where: string, blanked: string): boole
       return where.includes('?');
     case 'sqlite':
       return blanked.includes('?');
-    default:
+    case 'duckdb':
+      return /\?|\$\w/.test(blanked);
+    case 'postgres':
       return /\$\d/.test(blanked);
+    default:
+      return assertNever(dialect);
   }
 }
 

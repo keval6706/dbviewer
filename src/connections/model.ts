@@ -1,4 +1,6 @@
 import { folderIssue, normalizeFolder } from '../shared/connectionRules';
+import { DIALECTS, isFileDialect } from '../shared/dialects';
+import { duckDbFileIssue } from '../shared/duckdbFiles';
 import type { Dialect } from '../shared/types';
 
 export type SshAuth = 'password' | 'privateKey';
@@ -24,7 +26,7 @@ export interface ConnectionConfig {
   readonly ssl: boolean;
   /** With SSL on, check the server certificate against trusted CAs. */
   readonly sslVerify: boolean;
-  /** SQLite only. */
+  /** SQLite and DuckDB: the database file, or (DuckDB) a Parquet, CSV or JSON file. */
   readonly filePath: string;
   readonly ssh: SshConfig | null;
   /** Label shown everywhere the connection appears; production also asks before writes. */
@@ -53,11 +55,10 @@ export const DEFAULT_PORTS: Readonly<Record<Dialect, number>> = {
   postgres: 5432,
   mysql: 3306,
   sqlite: 0,
+  duckdb: 0,
 };
 
 export type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly errors: string[] };
-
-const DIALECTS: readonly Dialect[] = ['postgres', 'mysql', 'sqlite'];
 
 function str(record: Record<string, unknown>, key: string): string {
   const value = record[key];
@@ -123,9 +124,11 @@ export function validateConnection(input: unknown): ValidationResult<ConnectionC
   // Saved connections from before folders have no key at all; keep it that way for ungrouped ones.
   const grouping = folder ? { folder } : {};
 
-  if (dialect === 'sqlite') {
+  if (isFileDialect(dialect)) {
     const filePath = str(record, 'filePath');
     if (!filePath) errors.push('Database file is required');
+    const fileIssue = filePath && dialect === 'duckdb' ? duckDbFileIssue(filePath) : null;
+    if (fileIssue) errors.push(fileIssue);
     const value: ConnectionConfig = {
       id, name, dialect, host: '', port: 0, user: '', database: '', ssl: false, sslVerify: true, filePath, ssh: null,
       environment: environmentOf(record), readOnly: record.readOnly === true, ...grouping,
@@ -157,7 +160,7 @@ export function validateConnection(input: unknown): ValidationResult<ConnectionC
 }
 
 export function describeConnection(config: ConnectionConfig): string {
-  if (config.dialect === 'sqlite') {
+  if (isFileDialect(config.dialect)) {
     return config.filePath;
   }
   const via = config.ssh ? ` via ${config.ssh.host}` : '';

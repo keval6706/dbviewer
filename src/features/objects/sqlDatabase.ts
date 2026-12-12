@@ -1,5 +1,6 @@
 /** SQL for databases and schemas. Pure, unit-tested; every name is quoted with quoteIdent. */
 import { quoteIdent } from '../../sql/dialect';
+import { assertNever, DIALECT_NAME, isFileDialect } from '../../shared/dialects';
 import type { Dialect } from '../../shared/types';
 import { sqlLiteral } from '../ddl/sqlText';
 import { validateOptionWord } from './names';
@@ -28,8 +29,8 @@ function optionWord(value: string, what: string): string {
 }
 
 export function buildCreateDatabase(dialect: Dialect, options: CreateDatabaseOptions): string {
-  if (dialect === 'sqlite') {
-    throw new UnsupportedError('A SQLite database is a file. Add a new SQLite connection with a new file path to create one.');
+  if (isFileDialect(dialect)) {
+    throw new UnsupportedError(`A ${DIALECT_NAME[dialect]} database is a file. Add a new ${DIALECT_NAME[dialect]} connection with a new file path to create one.`);
   }
   const parts = [`CREATE DATABASE ${quoteIdent(dialect, options.name)}`];
   if (dialect === 'postgres') {
@@ -48,7 +49,7 @@ export function buildRenameDatabase(dialect: Dialect, name: string, newName: str
     throw new UnsupportedError(
       dialect === 'mysql'
         ? 'MySQL cannot rename a database. Create a new one and move the tables with RENAME TABLE instead.'
-        : 'A SQLite database is a file; rename the file instead.',
+        : `A ${DIALECT_NAME[dialect]} database is a file; rename the file instead.`,
     );
   }
   return `ALTER DATABASE ${quoteIdent(dialect, name)} RENAME TO ${quoteIdent(dialect, newName)}`;
@@ -61,29 +62,37 @@ export interface DropDatabaseOptions {
 }
 
 export function buildDropDatabase(dialect: Dialect, name: string, options: DropDatabaseOptions = {}): string {
-  if (dialect === 'sqlite') {
-    throw new UnsupportedError('A SQLite database is a file; delete the file instead.');
+  if (isFileDialect(dialect)) {
+    throw new UnsupportedError(`A ${DIALECT_NAME[dialect]} database is a file; delete the file instead.`);
   }
   const ifExists = options.ifExists ? ' IF EXISTS' : '';
   const force = dialect === 'postgres' && options.force ? ' WITH (FORCE)' : '';
   return `DROP DATABASE${ifExists} ${quoteIdent(dialect, name)}${force}`;
 }
 
-function requirePostgres(dialect: Dialect, what: string): void {
-  if (dialect !== 'postgres') {
-    throw new UnsupportedError(
-      dialect === 'mysql' ? `In MySQL a schema is a database; use the database commands to ${what}.` : `SQLite has no schemas to ${what}.`,
-    );
+function requireSchemas(dialect: Dialect, what: 'create' | 'rename' | 'drop'): void {
+  switch (dialect) {
+    case 'postgres':
+      return;
+    case 'duckdb':
+      if (what === 'rename') throw new UnsupportedError('DuckDB cannot rename a schema. Create a new one and move the tables there.');
+      return;
+    case 'mysql':
+      throw new UnsupportedError(`In MySQL a schema is a database; use the database commands to ${what}.`);
+    case 'sqlite':
+      throw new UnsupportedError(`SQLite has no schemas to ${what}.`);
+    default:
+      assertNever(dialect);
   }
 }
 
 export function buildCreateSchema(dialect: Dialect, name: string, owner?: string): string {
-  requirePostgres(dialect, 'create');
+  requireSchemas(dialect, 'create');
   return `CREATE SCHEMA ${quoteIdent(dialect, name)}${owner ? ` AUTHORIZATION ${quoteIdent(dialect, owner)}` : ''}`;
 }
 
 export function buildRenameSchema(dialect: Dialect, name: string, newName: string): string {
-  requirePostgres(dialect, 'rename');
+  requireSchemas(dialect, 'rename');
   return `ALTER SCHEMA ${quoteIdent(dialect, name)} RENAME TO ${quoteIdent(dialect, newName)}`;
 }
 
@@ -94,6 +103,6 @@ export interface DropOptions {
 }
 
 export function buildDropSchema(dialect: Dialect, name: string, options: DropOptions = {}): string {
-  requirePostgres(dialect, 'drop');
+  requireSchemas(dialect, 'drop');
   return `DROP SCHEMA${options.ifExists ? ' IF EXISTS' : ''} ${quoteIdent(dialect, name)}${options.cascade ? ' CASCADE' : ' RESTRICT'}`;
 }

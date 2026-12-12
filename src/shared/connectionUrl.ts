@@ -1,8 +1,11 @@
 /**
- * Parses connection URLs (postgres://, mysql://, mariadb://, sqlite:///path, file:, jdbc:…) into
+ * Parses connection URLs (postgres://, mysql://, mariadb://, sqlite:///path, duckdb:///path,
+ * file:, jdbc:…) into
  * connection-form fields. Pure and dependency-free so the webview can parse a pasted URL without
  * the password ever leaving the form.
  */
+import { DIALECT_NAME, isFileDialect, type FileDialect, type ServerDialect } from './dialects';
+import { duckDbFileIssue } from './duckdbFiles';
 import type { Dialect } from './types';
 
 export interface ParsedConnectionUrl {
@@ -15,7 +18,7 @@ export interface ParsedConnectionUrl {
   readonly database: string;
   readonly ssl: boolean;
   readonly sslVerify: boolean;
-  /** SQLite only. */
+  /** SQLite and DuckDB only. */
   readonly filePath: string;
 }
 
@@ -24,7 +27,7 @@ export type ConnectionUrlResult =
   | { readonly ok: false; readonly error: string };
 
 export interface ConnectionUrlOptions {
-  /** Turns a relative SQLite path into a full one; without it relative paths are rejected. */
+  /** Turns a relative file path into a full one; without it relative paths are rejected. */
   readonly resolveRelative?: (path: string) => string;
 }
 
@@ -40,8 +43,9 @@ const SCHEMES: Readonly<Record<string, Dialect>> = {
   sqlite: 'sqlite',
   sqlite3: 'sqlite',
   file: 'sqlite',
+  duckdb: 'duckdb',
 };
-const SUPPORTED = 'Use a postgres://, mysql://, mariadb:// or sqlite:///full/path URL.';
+const SUPPORTED = 'Use a postgres://, mysql://, mariadb://, sqlite:///full/path or duckdb:///full/path URL.';
 
 const fail = (error: string): ConnectionUrlResult => ({ ok: false, error });
 
@@ -67,10 +71,10 @@ function isAbsolutePath(path: string): boolean {
   return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\');
 }
 
-function sqlitePath(rest: string, options: ConnectionUrlOptions): string {
+function filePathFrom(dialect: FileDialect, rest: string, options: ConnectionUrlOptions): string {
   const raw = decode(rest.split(/[?#]/)[0], 'file path');
   if (raw === '' || raw === '//' || /:memory:/i.test(raw)) {
-    throw new UrlError('The URL has no database file. In-memory SQLite databases cannot be saved as connections.');
+    throw new UrlError('The URL has no database file. In-memory databases cannot be saved as connections.');
   }
   // sqlite:///abs, sqlite:////abs (SQLAlchemy), file:///abs and sqlite://localhost/abs all mean /abs;
   // sqlite:///C:/x means C:/x on Windows; file:./dev.db and sqlite://dev.db are relative.
@@ -79,7 +83,7 @@ function sqlitePath(rest: string, options: ConnectionUrlOptions): string {
   if (/^\/[A-Za-z]:[\\/]/.test(path)) path = path.slice(1);
   if (isAbsolutePath(path)) return path;
   if (options.resolveRelative) return options.resolveRelative(path);
-  throw new UrlError('The SQLite URL must contain a full file path, e.g. sqlite:///Users/me/app.db');
+  throw new UrlError(`The ${DIALECT_NAME[dialect]} URL must contain a full file path, e.g. ${dialect}:///Users/me/app.${dialect === 'duckdb' ? 'duckdb' : 'db'}`);
 }
 
 interface HostPort {
@@ -145,7 +149,7 @@ function tlsFrom(params: Map<string, string>): { ssl: boolean; sslVerify: boolea
   throw new UrlError(`Unknown ssl value "${flag}". Use ssl=true or ssl=false.`);
 }
 
-function parseNetwork(dialect: Dialect, rest: string): ParsedConnectionUrl {
+function parseNetwork(dialect: ServerDialect, rest: string): ParsedConnectionUrl {
   if (!rest.startsWith('//')) {
     throw new UrlError('The URL must start with scheme://, e.g. postgres://user@host:5432/db');
   }
@@ -187,8 +191,10 @@ export function parseConnectionUrl(input: string, options: ConnectionUrlOptions 
   const dialect = SCHEMES[parts.scheme];
   if (!dialect) return fail(`"${parts.scheme}" URLs are not supported. ${SUPPORTED}`);
   try {
-    if (dialect === 'sqlite') {
-      const filePath = sqlitePath(parts.rest, options);
+    if (isFileDialect(dialect)) {
+      const filePath = filePathFrom(dialect, parts.rest, options);
+      const issue = dialect === 'duckdb' ? duckDbFileIssue(filePath) : null;
+      if (issue) return fail(`${issue}.`);
       return { ok: true, value: { dialect, host: '', port: '', user: '', password: '', database: '', ssl: false, sslVerify: true, filePath } };
     }
     return { ok: true, value: parseNetwork(dialect, parts.rest) };
@@ -200,8 +206,8 @@ export function parseConnectionUrl(input: string, options: ConnectionUrlOptions 
 
 /** A readable default name for a parsed URL, e.g. "app on db.example.com". */
 export function suggestConnectionName(parsed: ParsedConnectionUrl): string {
-  if (parsed.dialect === 'sqlite') {
-    return parsed.filePath.split(/[\\/]/).pop() || 'SQLite';
+  if (isFileDialect(parsed.dialect)) {
+    return parsed.filePath.split(/[\\/]/).pop() || DIALECT_NAME[parsed.dialect];
   }
   return parsed.database ? `${parsed.database} on ${parsed.host}` : parsed.host;
 }

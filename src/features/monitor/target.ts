@@ -29,11 +29,19 @@ export function targetFromNode(node: unknown): AdminTarget | undefined {
   return { connectionId: id, database: str(scope?.database) };
 }
 
+/** Tells the user that DuckDB has no such feature. True when the target is a DuckDB connection. */
+export function refuseDuckDb(ctx: FeatureContext, target: AdminTarget, message: string): boolean {
+  if (ctx.manager.config(target.connectionId).dialect !== 'duckdb') return false;
+  void vscode.window.showInformationMessage(message);
+  return true;
+}
+
 /** The node's target, or a quick pick of saved connections when run from the command palette. */
 export async function resolveTarget(ctx: FeatureContext, node: unknown, placeHolder: string): Promise<AdminTarget | undefined> {
   const fromNode = targetFromNode(node);
   if (fromNode) return fromNode;
-  const connections = ctx.store.list();
+  // DuckDB has nothing to monitor and no dump tool; only SQLite's file copy and servers do.
+  const connections = ctx.store.list().filter((c) => c.dialect !== 'duckdb');
   if (connections.length === 0) {
     void vscode.window.showInformationMessage('Data Studio: add a connection first.');
     return undefined;

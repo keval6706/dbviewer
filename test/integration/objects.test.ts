@@ -10,7 +10,7 @@ import { MysqlAdapter } from '../../src/adapters/mysql';
 import { PostgresAdapter } from '../../src/adapters/postgres';
 import { SqliteAdapter } from '../../src/adapters/sqlite';
 import type { DatabaseAdapter } from '../../src/adapters/types';
-import { insertableColumns, pgIdentityColumns, pgIsDomain, pgOtherSessions, pgServerVersion, sqliteCreateSql, sqliteHasSequence } from '../../src/features/objects/catalog';
+import { insertableColumns, pgIdentityColumns, pgIsDomain, pgOtherSessions, pgServerVersion, catalogCreateSql, sqliteHasSequence } from '../../src/features/objects/catalog';
 import { buildAddColumn, buildCreateIndex, buildDropColumn, buildRenameColumn } from '../../src/features/objects/sqlColumn';
 import { buildCreateDatabase, buildCreateSchema, buildDropDatabase, buildDropSchema, buildRenameDatabase, buildRenameSchema } from '../../src/features/objects/sqlDatabase';
 import { buildDropObject, buildRenameObject } from '../../src/features/objects/sqlObject';
@@ -60,7 +60,7 @@ async function tableLifecycle(adapter: DatabaseAdapter, dialect: Dialect, schema
   expect(await tableNames(adapter, schema)).toContain('ds_obj_things');
 
   // Duplicate: structure only, then structure and data.
-  const createSql = dialect === 'sqlite' ? await sqliteCreateSql(adapter, things) : undefined;
+  const createSql = await catalogCreateSql(adapter, things);
   await exec(adapter, buildDuplicateTable(dialect, things, { newName: 'ds_obj_empty', withData: false, createSql }), true);
   expect(await scalar(adapter, `SELECT count(*) FROM ${q(dialect, schema, 'ds_obj_empty')}`)).toEqual(0);
   const columns = await insertableColumns(adapter, things);
@@ -282,7 +282,7 @@ describe('SQLite object management', () => {
     await lite.query('CREATE VIEW pv AS SELECT * FROM p', [], opts);
     await lite.query('CREATE TRIGGER p_trg AFTER INSERT ON p BEGIN SELECT 1; END', [], opts);
     const p = { schema: 'main', name: 'p' };
-    const createSql = await sqliteCreateSql(lite, p);
+    const createSql = (await catalogCreateSql(lite, p)) ?? '';
     await exec(lite, buildDuplicateTable('sqlite', p, { newName: 'p2', withData: true, columns: await insertableColumns(lite, p), createSql }), true);
     await expect(lite.query("INSERT INTO p2 (code) VALUES ('x')", [], opts)).rejects.toThrow(/CHECK/);
     await expect(lite.query("INSERT INTO p2 (code) VALUES ('aa')", [], opts)).rejects.toThrow(/UNIQUE/);

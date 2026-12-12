@@ -19,7 +19,7 @@ function compact(detail: { [K in keyof QueryErrorDetail]: QueryErrorDetail[K] | 
 
 /**
  * Everything the driver reported about a failed statement: PostgreSQL's severity, SQLSTATE, DETAIL,
- * HINT, position and object names, or MySQL's errno and sqlState. Errors that are not from the
+ * HINT, position and object names, MySQL's errno and sqlState, or DuckDB's position. Errors that are not from the
  * server (e.g. a cancel) give just the message.
  */
 export function errorDetailOf(error: unknown): QueryErrorDetail {
@@ -32,6 +32,9 @@ export function errorDetailOf(error: unknown): QueryErrorDetail {
   const isMysql = errno !== undefined && text(fields, 'sqlState') !== undefined;
   if (isMysql) {
     return compact({ message, errno, sqlState: text(fields, 'sqlState') });
+  }
+  if (fields.name === 'DuckDbError') {
+    return compact({ message, hint: text(fields, 'hint'), position: positiveInt(fields.position) });
   }
   const isPostgres = typeof fields.severity === 'string' && /^[0-9A-Z]{5}$/.test(String(fields.code ?? ''));
   if (!isPostgres) {
@@ -63,7 +66,7 @@ export function lineColumnAt(source: string, offset: number): { readonly line: n
 }
 
 /**
- * Where a PostgreSQL error position (1-based, in characters of the statement sent) falls in the
+ * Where a PostgreSQL or DuckDB error position (1-based, in characters of the statement sent) falls in the
  * document, as a 0-based offset. Undefined when the statement sent differs from the one written
  * (e.g. `:name` parameters were rewritten) or the position is outside it.
  */

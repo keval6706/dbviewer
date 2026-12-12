@@ -14,9 +14,9 @@ export type ValueKind = 'numeric' | 'boolean' | 'temporal' | 'text';
 export type KeyKind = 'numeric' | 'text';
 
 const NUMERIC_TYPE =
-  /^(?:(?:tiny|small|medium|big)?int(?:eger)?\d*|(?:small|big)?serial\d*|numeric|decimal|dec|real|double(?: precision)?|float\d*|number|year)\b/i;
+  /^(?:u?(?:tiny|small|medium|big|huge)?int(?:eger)?\d*|bignum|(?:small|big)?serial\d*|numeric|decimal|dec|real|double(?: precision)?|float\d*|number|year)\b/i;
 const BOOLEAN_TYPE = /^bool(?:ean)?\b/i;
-const TEMPORAL_TYPE = /^(?:date|time|timestamp|datetime)\b/i;
+const TEMPORAL_TYPE = /^(?:date|time(?:_ns)?|timestamp(?:_(?:s|ms|ns))?|timestamptz_ns|datetime)\b/i;
 
 export function kindOfType(dataType: string): ValueKind {
   const type = dataType.trim();

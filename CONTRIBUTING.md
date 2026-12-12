@@ -20,7 +20,7 @@ Press `F5` in VS Code ("Run Data Studio") to start an Extension Development Host
 pnpm run typecheck
 pnpm test                     # unit tests
 docker compose -f docker-compose.test.yml -p datastudio-test up -d --wait
-pnpm run test:integration     # PostgreSQL, MySQL, SQLite and SSH in Docker
+pnpm run test:integration     # PostgreSQL, MySQL and SSH in Docker; SQLite and DuckDB directly
 pnpm run test:e2e             # inside a real VS Code (downloads one on CI)
 ```
 
@@ -40,6 +40,7 @@ CI runs all of these on every pull request, plus the e2e suite on the oldest sup
 - Keep SQL parameterized and identifiers quoted (`quoteIdent` / `qualifiedName`).
 - Validate every message that comes from a webview on the host side.
 - Respect read-only connections and production confirmations for anything that writes.
+- Switch over dialects with `assertNever` in the default branch, so a new database cannot fall into another one's path.
 - Never log passwords or row data; SQL text only at trace level.
 - Add tests with every change: unit tests for pure logic, integration tests for database behaviour.
 - Commit messages follow Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `ci:`.

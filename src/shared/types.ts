@@ -3,7 +3,7 @@
  * Everything here must be plain JSON so it can cross postMessage.
  */
 
-export type Dialect = 'postgres' | 'mysql' | 'sqlite';
+export type Dialect = 'postgres' | 'mysql' | 'sqlite' | 'duckdb';
 
 /** A single cell as it travels between host and webview. */
 export type CellValue = string | number | boolean | null;
@@ -22,7 +22,7 @@ export interface ColumnInfo {
   readonly generated?: boolean;
 }
 
-/** Identifies a table. `schema` is the Postgres schema, MySQL database, or SQLite "main". */
+/** Identifies a table. `schema` is the Postgres schema, MySQL database, DuckDB schema, or SQLite "main". */
 export interface TableRef {
   readonly schema: string;
   readonly name: string;

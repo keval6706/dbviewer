@@ -1,5 +1,6 @@
 import type { DatabaseAdapter } from '../../adapters/types';
 import type { ImportSummary } from '../../shared/importProtocol';
+import { assertNever } from '../../shared/dialects';
 import type { ImportHooks, ImportJob } from './job';
 import { runServerImport } from './serverImport';
 import { runSqliteImport } from './sqliteImport';
@@ -12,5 +13,15 @@ export function runImport(adapter: DatabaseAdapter, job: ImportJob, hooks: Impor
   if (adapter.dialect !== job.dialect) {
     throw new Error('The connection type changed; reopen the import.');
   }
-  return job.dialect === 'sqlite' ? runSqliteImport(adapter, job, hooks) : runServerImport(adapter, job, hooks);
+  switch (job.dialect) {
+    case 'sqlite':
+      return runSqliteImport(adapter, job, hooks);
+    case 'postgres':
+    case 'mysql':
+      return runServerImport(adapter, job, hooks);
+    case 'duckdb':
+      throw new Error('Importing into DuckDB is not supported.');
+    default:
+      return assertNever(job.dialect);
+  }
 }

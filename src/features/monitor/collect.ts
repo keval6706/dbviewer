@@ -4,6 +4,7 @@
 import { stat, open } from 'node:fs/promises';
 import type { DatabaseAdapter } from '../../adapters/types';
 import type { LockSnapshot, ServerInfo, SessionAction, SessionInfo, SqliteFileInfo } from '../../shared/monitorProtocol';
+import { DIALECT_NAME, isFileDialect } from '../../shared/dialects';
 import { errorMessage } from '../../util/errors';
 import { buildChains, headBlockers } from './blocking';
 import {
@@ -30,8 +31,8 @@ function run(adapter: DatabaseAdapter, sql: string, params: readonly (string | n
 }
 
 function serverDialect(adapter: DatabaseAdapter): 'postgres' | 'mysql' {
-  if (adapter.dialect === 'sqlite') {
-    throw new Error('SQLite has no server sessions.');
+  if (isFileDialect(adapter.dialect)) {
+    throw new Error(`${DIALECT_NAME[adapter.dialect]} has no server sessions.`);
   }
   return adapter.dialect;
 }

@@ -1,5 +1,6 @@
 /** SQL to rename and drop indexes, constraints, foreign keys, triggers, sequences, routines and types. Pure, unit-tested. */
 import { qualifiedName, quoteIdent } from '../../sql/dialect';
+import { assertNever, DIALECT_NAME, isFileDialect } from '../../shared/dialects';
 import type { Dialect } from '../../shared/types';
 import { identityArguments, qualify } from '../ddl/sqlText';
 import type { DropOptions } from './sqlDatabase';
@@ -31,8 +32,6 @@ export const LEAF_LABEL: Readonly<Record<LeafKind, string>> = {
   type: 'type',
 };
 
-const DIALECT_NAME: Readonly<Record<Dialect, string>> = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlite: 'SQLite' };
-
 function tableOf(object: LeafObject): string {
   if (!object.table) {
     throw new Error(`The ${LEAF_LABEL[object.kind]} ${object.name} has no table.`);
@@ -57,7 +56,7 @@ function pgRoutineName(object: LeafObject): string {
 }
 
 function unsupported(dialect: Dialect, action: string, object: LeafObject): never {
-  const hint = dialect === 'sqlite' && (object.kind === 'constraint' || object.kind === 'foreignKey') ? ' SQLite can only change table constraints by recreating the table.' : '';
+  const hint = isFileDialect(dialect) && (object.kind === 'constraint' || object.kind === 'foreignKey') ? ` ${DIALECT_NAME[dialect]} can only change table constraints by recreating the table.` : '';
   throw new UnsupportedError(`${DIALECT_NAME[dialect]} cannot ${action} a ${LEAF_LABEL[object.kind]} directly.${hint}`);
 }
 
@@ -93,11 +92,23 @@ export function buildRenameObject(dialect: Dialect, object: LeafObject, newName:
   }
 }
 
+/** What DuckDB can drop by itself; functions created by the user are macros. */
+const DUCKDB_DROP_WORD: Readonly<Partial<Record<LeafKind, string>>> = { index: 'INDEX', sequence: 'SEQUENCE', type: 'TYPE', routine: 'MACRO' };
+
 /** True when buildDropObject supports this kind in this dialect. */
 export function canDropObject(dialect: Dialect, kind: LeafKind): boolean {
-  if (dialect === 'sqlite') return kind === 'index' || kind === 'trigger';
-  if (dialect === 'mysql') return kind !== 'type';
-  return true;
+  switch (dialect) {
+    case 'postgres':
+      return true;
+    case 'mysql':
+      return kind !== 'type';
+    case 'sqlite':
+      return kind === 'index' || kind === 'trigger';
+    case 'duckdb':
+      return kind in DUCKDB_DROP_WORD;
+    default:
+      return assertNever(dialect);
+  }
 }
 
 function buildPgDrop(object: LeafObject, options: DropOptions): string {
@@ -152,10 +163,14 @@ export function buildDropObject(dialect: Dialect, object: LeafObject, options: D
   if (dialect === 'postgres') return buildPgDrop(object, options);
   if (dialect === 'mysql') return buildMysqlDrop(object, options);
   const ifExists = options.ifExists ? ' IF EXISTS' : '';
-  return `DROP ${object.kind === 'index' ? 'INDEX' : 'TRIGGER'}${ifExists} ${qualify(dialect, object.schema, object.name)}`;
+  const word = dialect === 'duckdb' ? DUCKDB_DROP_WORD[object.kind] : object.kind === 'index' ? 'INDEX' : 'TRIGGER';
+  return `DROP ${word}${ifExists} ${qualify(dialect, object.schema, object.name)}`;
 }
 
-/** Whether a CASCADE choice makes sense when dropping this kind (PostgreSQL only). */
+/**
+ * Whether a CASCADE choice is offered when dropping this kind. On DuckDB only for schemas: there,
+ * CASCADE on anything else drops whole tables that merely refer to it.
+ */
 export function offersCascade(dialect: Dialect, kind: LeafKind | 'column' | 'relation' | 'schema'): boolean {
-  return dialect === 'postgres' && kind !== 'trigger';
+  return dialect === 'duckdb' ? kind === 'schema' : dialect === 'postgres' && kind !== 'trigger';
 }

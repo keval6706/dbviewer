@@ -37,7 +37,7 @@ const SKIPPED: StatementOutcome = { status: 'skipped', affectedRows: null, rowCo
 
 /** SQLite's adapter persists after each statement, so an explicit transaction is not offered there. */
 export function supportsScriptTransaction(dialect: Dialect): boolean {
-  return dialect === 'postgres' || dialect === 'mysql';
+  return dialect !== 'sqlite';
 }
 
 function beginStatement(dialect: Dialect): string {

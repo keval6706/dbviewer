@@ -1,4 +1,5 @@
 /** Add, rename and drop columns; create indexes. */
+import { hasMainSchema } from '../../shared/dialects';
 import type { Dialect, TableRef } from '../../shared/types';
 import { runPlan, writableConfig, type ObjectDeps } from './execute';
 import { suggestIndexName, validateSqlFragment } from './names';
@@ -9,7 +10,7 @@ import { tableOfTarget, type ObjectTarget } from './target';
 type Column = Extract<ObjectTarget, { kind: 'column' }>;
 
 function display(dialect: Dialect, table: TableRef): string {
-  return dialect === 'sqlite' && table.schema === 'main' ? table.name : `${table.schema}.${table.name}`;
+  return hasMainSchema(dialect) && table.schema === 'main' ? table.name : `${table.schema}.${table.name}`;
 }
 
 function requireTable(deps: ObjectDeps, target: ObjectTarget): TableRef | undefined {
@@ -49,7 +50,7 @@ export async function addColumn(deps: ObjectDeps, target: ObjectTarget): Promise
   if (nullable === undefined) return;
   const defaultValue = await deps.ui.input({
     title,
-    prompt: `Default value as a SQL expression, e.g. 0, 'text' or ${config.dialect === 'postgres' ? 'now()' : 'CURRENT_TIMESTAMP'}. Leave empty for none.`,
+    prompt: `Default value as a SQL expression, e.g. 0, 'text' or ${config.dialect === 'postgres' || config.dialect === 'duckdb' ? 'now()' : 'CURRENT_TIMESTAMP'}. Leave empty for none.`,
     validate: (value) => (value.trim() ? validateSqlFragment(config.dialect, value, 'default value') : undefined),
   });
   if (defaultValue === undefined) return;
@@ -95,6 +96,7 @@ export async function dropColumn(deps: ObjectDeps, target: Column): Promise<void
     notes: [
       'The column and its values in every row are deleted.',
       ...(config.dialect === 'sqlite' ? ['SQLite refuses to drop a column that is indexed, part of a key or used by a view or trigger.'] : []),
+      ...(config.dialect === 'duckdb' ? ['DuckDB refuses to drop a column that is indexed or part of a key.'] : []),
     ],
     success: `Dropped column ${name} from ${table.name}.`,
   });

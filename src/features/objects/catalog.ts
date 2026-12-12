@@ -1,5 +1,6 @@
 /** Small catalog lookups object commands need before they can build their SQL. */
 import type { DatabaseAdapter } from '../../adapters/types';
+import { assertNever } from '../../shared/dialects';
 import type { CellValue, TableRef } from '../../shared/types';
 
 const OPTIONS = { maxRows: 10_000 };
@@ -37,6 +38,16 @@ export async function insertableColumns(adapter: DatabaseAdapter, table: TableRe
     // hidden: 0 normal, 1 hidden (virtual tables), 2/3 generated.
     return (await column(adapter, `SELECT name FROM pragma_table_xinfo(?) WHERE hidden = 0 ORDER BY cid`, [table.name])).map(String);
   }
+  if (adapter.dialect === 'duckdb') {
+    return (
+      await column(
+        adapter,
+        `SELECT column_name FROM duckdb_columns()
+         WHERE database_name = current_database() AND schema_name = $1 AND table_name = $2 AND NOT is_generated ORDER BY column_index`,
+        [table.schema, table.name],
+      )
+    ).map(String);
+  }
   if (adapter.dialect === 'mysql') {
     return (
       await column(
@@ -59,6 +70,19 @@ export async function insertableColumns(adapter: DatabaseAdapter, table: TableRe
   ).map(String);
 }
 
+/**
+ * Why a table must not be renamed, or undefined. DuckDB (2.0) renames a table with foreign keys, but
+ * the tables they point at keep looking for the old name, and changing those then fails.
+ */
+export async function renameProblem(adapter: DatabaseAdapter, table: TableRef): Promise<string | undefined> {
+  if (adapter.dialect !== 'duckdb') return undefined;
+  const keys = await adapter.listForeignKeys(table);
+  return keys.length === 0
+    ? undefined
+    : `${table.name} has a foreign key to ${keys[0].refTable}. DuckDB would lose track of it when the table is renamed, and changes to ${keys[0].refTable} would fail. ` +
+        'Create a table with the new name and copy the rows instead.';
+}
+
 /** PostgreSQL identity columns of a table. */
 export async function pgIdentityColumns(adapter: DatabaseAdapter, table: TableRef): Promise<string[]> {
   return (
@@ -71,9 +95,28 @@ export async function pgIdentityColumns(adapter: DatabaseAdapter, table: TableRe
   ).map(String);
 }
 
-/** The CREATE TABLE statement SQLite stored for a table. */
-export async function sqliteCreateSql(adapter: DatabaseAdapter, table: TableRef): Promise<string> {
-  const [value] = await column(adapter, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, [table.name]);
+function createSqlQuery(adapter: DatabaseAdapter, table: TableRef): { sql: string; params: CellValue[] } | undefined {
+  switch (adapter.dialect) {
+    case 'postgres':
+    case 'mysql':
+      return undefined;
+    case 'sqlite':
+      return { sql: `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, params: [table.name] };
+    case 'duckdb':
+      return {
+        sql: `SELECT sql FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = $1 AND table_name = $2`,
+        params: [table.schema, table.name],
+      };
+    default:
+      return assertNever(adapter.dialect);
+  }
+}
+
+/** The CREATE TABLE statement SQLite and DuckDB keep for a table; undefined on databases that copy tables themselves. */
+export async function catalogCreateSql(adapter: DatabaseAdapter, table: TableRef): Promise<string | undefined> {
+  const query = createSqlQuery(adapter, table);
+  if (!query) return undefined;
+  const [value] = await column(adapter, query.sql, query.params);
   if (typeof value !== 'string' || !value) {
     throw new Error(`Could not read the definition of ${table.name}.`);
   }

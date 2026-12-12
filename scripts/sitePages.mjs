@@ -41,7 +41,7 @@ const FEATURE_GROUPS = [
   {
     title: 'Browse your databases',
     items: ['Connections sidebar', 'Foreign key navigation'],
-    sections: ['Explorer', 'Open SQLite files', 'Schema'],
+    sections: ['Explorer', 'Open SQLite files', 'DuckDB and data files', 'Schema'],
   },
   {
     title: 'Write and run SQL',
@@ -222,7 +222,7 @@ export const PAGES = [
   {
     path: 'features/',
     title: 'Features',
-    lede: 'Everything Data Studio can do with PostgreSQL, MySQL/MariaDB and SQLite, from the connections tree to backups.',
+    lede: 'Everything Data Studio can do with PostgreSQL, MySQL/MariaDB, SQLite, DuckDB and Parquet files, from the connections tree to backups.',
     description: 'All features of Data Studio, the free VS Code database client: query editor, table editor, ER diagrams, import, export, compare, monitoring and more.',
     sources: ['README.md'],
     toc: true,
@@ -232,7 +232,7 @@ export const PAGES = [
     path: 'docs/',
     title: 'Get started',
     lede: 'Install Data Studio, connect to your first database and run a query.',
-    description: 'Install Data Studio in VS Code, connect to PostgreSQL, MySQL/MariaDB or SQLite, run queries and configure the settings.',
+    description: 'Install Data Studio in VS Code, connect to PostgreSQL, MySQL/MariaDB, SQLite or DuckDB, run queries and configure the settings.',
     sources: ['README.md', 'package.json'],
     toc: true,
     build: renderDocs,
@@ -250,7 +250,7 @@ export const PAGES = [
     path: 'limitations/',
     title: 'Known limitations',
     lede: 'What Data Studio does not do yet, or does with caveats.',
-    description: 'Known limitations of Data Studio for SQLite, MySQL and PostgreSQL, and how to report a problem.',
+    description: 'Known limitations of Data Studio for SQLite, DuckDB, MySQL and PostgreSQL, and how to report a problem.',
     sources: ['README.md'],
     toc: false,
     build: renderLimitations,

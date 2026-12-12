@@ -1,6 +1,7 @@
 /** "Find Connections in Workspace": scan, let the user pick candidates, save them. */
 import * as vscode from 'vscode';
 import type { ConnectionStore } from '../../connections/store';
+import { DIALECT_NAME, isFileDialect } from '../../shared/dialects';
 import { errorMessage } from '../../util/errors';
 import { log } from '../../util/log';
 import { saveNewConnection, takenNames } from './create';
@@ -8,17 +9,15 @@ import { candidateKey, dedupeCandidates, type DiscoveredConnection } from './dis
 import { scanWorkspace } from './scan';
 import { uniqueName } from './transfer';
 
-const DIALECT_LABEL = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlite: 'SQLite' } as const;
-
 type Item = vscode.QuickPickItem & { readonly candidate: DiscoveredConnection };
 
 /** What the pick list shows: never the password, only whether one was found. */
 function toItem(c: DiscoveredConnection): Item {
-  const target = c.dialect === 'sqlite' ? c.filePath : `${c.user}@${c.host}:${c.port}${c.database ? `/${c.database}` : ''}`;
+  const target = isFileDialect(c.dialect) ? c.filePath : `${c.user}@${c.host}:${c.port}${c.database ? `/${c.database}` : ''}`;
   return {
     label: c.name,
-    description: `${DIALECT_LABEL[c.dialect]} · ${target}`,
-    detail: `${c.source} · ${c.origin}${c.dialect !== 'sqlite' ? (c.password ? ' · password found' : ' · no password') : ''}`,
+    description: `${DIALECT_NAME[c.dialect]} · ${target}`,
+    detail: `${c.source} · ${c.origin}${!isFileDialect(c.dialect) ? (c.password ? ' · password found' : ' · no password') : ''}`,
     picked: true,
     candidate: c,
   };

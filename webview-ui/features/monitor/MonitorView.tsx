@@ -1,6 +1,7 @@
 import { ActionIcon, Alert, Badge, Box, Group, Loader, NumberInput, Stack, Tabs, Text, Tooltip } from '@mantine/core';
 import { IconAlertCircle, IconPlayerPause, IconPlayerPlay, IconRefresh } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
+import { isFileDialect } from '../../../src/shared/dialects';
 import type { MonitorHostMessage, MonitorTab, MonitorWebviewMessage, SessionAction } from '../../../src/shared/monitorProtocol';
 import { postMessage, useMessages } from '../../vscode';
 import { timeOf } from './format';
@@ -186,7 +187,7 @@ export function MonitorView() {
             <SessionsTab dialect={init.dialect} sessions={state.sessions.sessions} readOnly={init.readOnly} onAction={onAction} />
           )}
           {tab === 'locks' && state.locks && <LocksTab locks={state.locks.locks} sessions={state.sessions?.sessions ?? []} />}
-          {tab === 'server' && state.server && init.dialect !== 'sqlite' && <ServerTab info={state.server.info} dialect={init.dialect} />}
+          {tab === 'server' && state.server && !isFileDialect(init.dialect) && <ServerTab info={state.server.info} dialect={init.dialect} />}
           {tab === 'file' && state.file && (
             <SqliteTab
               info={state.file.info}
