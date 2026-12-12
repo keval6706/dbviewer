@@ -12,11 +12,11 @@ import { TableView } from './TableView';
 import { BackupView } from './features/backup/BackupView';
 import { CompareView } from './features/compare/CompareView';
 import { ErdView } from './features/erd/ErdView';
+import { FileOverviewView } from './features/fileOverview/FileOverviewView';
 import { ImportView } from './features/import/ImportView';
 import { MonitorView } from './features/monitor/MonitorView';
 import { PlanView } from './features/plan/PlanView';
 import { ScriptsView } from './features/scripts/ScriptsView';
-import { SqliteFileView } from './features/sqliteFile/SqliteFileView';
 import { AppProvider } from './theme';
 
 // Mantine's scroll lock (used by Modal and Drawer) injects a <style> tag; it must carry the CSP nonce.
@@ -34,7 +34,7 @@ const views: Record<WebviewKind, () => React.JSX.Element> = {
   monitor: MonitorView,
   backup: BackupView,
   scripts: ScriptsView,
-  sqliteFile: SqliteFileView,
+  fileOverview: FileOverviewView,
 };
 const View = views[kind] ?? ResultsView;
 

@@ -21,6 +21,7 @@ pnpm run typecheck
 pnpm test                     # unit tests
 docker compose -f docker-compose.test.yml -p datastudio-test up -d --wait
 pnpm run test:integration     # PostgreSQL, MySQL and SSH in Docker; SQLite and DuckDB directly
+pnpm run test:duckdb          # only the DuckDB and Parquet tests, without Docker
 pnpm run test:e2e             # inside a real VS Code (downloads one on CI)
 ```
 

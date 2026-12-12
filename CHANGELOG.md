@@ -6,6 +6,13 @@ All notable changes to Data Studio are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Parquet files open from the Explorer**: click a `.parquet` file to see its rows, row groups, compression, schema and first
+  rows, read from the file's metadata so that files of several gigabytes open at once, with **New query**, **Open data** and
+  **Export…**. `.duckdb` and `.ddb` files open with their tables and views, and a `.db` file that is a DuckDB database offers
+  **Open with DuckDB**. If the DuckDB engine is missing, the page has a button to download it; nothing is downloaded by a click on a file.
+- **Query with DuckDB** in the Explorer's context menu for Parquet, CSV, TSV and JSON files.
+- **Run Query to File…** writes Parquet (zstd) on DuckDB connections, read-only ones included. It never replaces a file that
+  the query reads.
 - **DuckDB connections**: open DuckDB databases (`.duckdb`, `.ddb`, `.db`), or query Parquet, CSV, TSV and JSON files with
   SQL. A data file appears as a view you can browse, filter, sort, search, compare and export; other files in the same
   folder can be joined by name. Browsing, row editing, manual transactions, execution plans, ER diagrams, Show CREATE and
@@ -15,6 +22,9 @@ All notable changes to Data Studio are listed here. The format follows
 - The DuckDB engine, needed for these connections, is downloaded from the npm registry the first time it is used: only
   after you agree, and checked against a built-in SHA-512 checksum. **Install from File…** works without internet access, and
   **Install DuckDB Engine** and **Remove DuckDB Engine** manage it from the Command Palette.
+
+### Changed
+- In a narrow editor, the connection form lists database types and environments below each other instead of cutting off the last ones.
 
 ## [1.2.0] - 2026-12-11
 

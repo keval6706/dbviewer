@@ -248,4 +248,4 @@ export type WebviewKind =
   | 'monitor'
   | 'backup'
   | 'scripts'
-  | 'sqliteFile';
+  | 'fileOverview';

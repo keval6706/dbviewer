@@ -11,11 +11,13 @@ const KIND_SUFFIX: Readonly<Record<TableKind, string>> = {
 
 /**
  * `table`, `table.view`, `table.matview` or `table.foreign`, with `.favorite` appended for favorites.
- * Every value starts with `table`, so menus meant for all relations can match `/^table/`,
- * while table-only actions match `/^table(\.favorite)?$/`.
+ * Tables of DuckDB are `table.duckdb`: Import Data does not work there, and its menu matches plain
+ * `table` only. Every value starts with `table`, so menus meant for all relations can match `/^table/`,
+ * while table-only actions match `/^table(\.duckdb)?(\.favorite)?$/`.
  */
-export function relationContextValue(kind: TableKind, favorite: boolean): string {
-  return `table${KIND_SUFFIX[kind]}${favorite ? '.favorite' : ''}`;
+export function relationContextValue(kind: TableKind, favorite: boolean, dialect?: Dialect): string {
+  const suffix = kind === 'table' && dialect === 'duckdb' ? '.duckdb' : KIND_SUFFIX[kind];
+  return `table${suffix}${favorite ? '.favorite' : ''}`;
 }
 
 /**
@@ -32,7 +34,7 @@ export function schemaContextValue(dialect: Dialect | undefined): string {
 }
 
 /** Every relation contextValue, for tests and documentation. */
-export const RELATION_CONTEXT_VALUES: readonly string[] = (Object.keys(KIND_SUFFIX) as TableKind[]).flatMap((kind) => [
-  relationContextValue(kind, false),
-  relationContextValue(kind, true),
-]);
+export const RELATION_CONTEXT_VALUES: readonly string[] = [
+  ...(Object.keys(KIND_SUFFIX) as TableKind[]).map((kind) => [kind, undefined] as const),
+  ['table', 'duckdb'] as const,
+].flatMap(([kind, dialect]) => [relationContextValue(kind, false, dialect), relationContextValue(kind, true, dialect)]);

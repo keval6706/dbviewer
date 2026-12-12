@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createViewSql, duckDbPathLiteral, viewNameFor } from '../../src/adapters/duckdb/dataFile';
 import { attachedPaths } from '../../src/adapters/duckdb/fileKeys';
@@ -41,8 +41,8 @@ describe('data file views', () => {
   });
 
   it('finds the files ATTACH names', () => {
-    expect(attachedPaths("SELECT 1; ATTACH DATABASE IF NOT EXISTS '/d/it''s.duckdb' AS a (READ_ONLY)", '/x')).toEqual(["/d/it's.duckdb"]);
-    expect(attachedPaths("attach 'b.db'", '/x')).toContain('/x/b.db');
+    expect(attachedPaths("SELECT 1; ATTACH DATABASE IF NOT EXISTS '/d/it''s.duckdb' AS a (READ_ONLY)", '/x')).toEqual([resolve("/d/it's.duckdb")]);
+    expect(attachedPaths("attach 'b.db'", '/x')).toContain(resolve('/x/b.db'));
   });
 
   it('knows data files from databases', () => {

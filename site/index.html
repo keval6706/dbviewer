@@ -4,27 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Data Studio: a free database client for VS Code</title>
-  <meta name="description" content="Data Studio is a free, open-source database client for VS Code. Browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite without leaving the editor. No account, no telemetry.">
+  <meta name="description" content="Data Studio is a free, open-source database client for VS Code. Browse, query and edit PostgreSQL, MySQL/MariaDB, SQLite and DuckDB, and run SQL on Parquet and CSV files, without leaving the editor. No account, no telemetry.">
   <link rel="canonical" href="https://keval6706.github.io/dbviewer/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Data Studio">
   <meta property="og:url" content="https://keval6706.github.io/dbviewer/">
   <meta property="og:title" content="Data Studio: a free database client for VS Code">
-  <meta property="og:description" content="Browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite without leaving VS Code. Free and open source.">
+  <meta property="og:description" content="Browse, query and edit PostgreSQL, MySQL/MariaDB, SQLite and DuckDB, and run SQL on Parquet files, without leaving VS Code. Free and open source.">
   <meta property="og:image" content="https://keval6706.github.io/dbviewer/assets/social.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Data Studio: your databases, inside VS Code. PostgreSQL, MySQL/MariaDB and SQLite. Free and open source.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Data Studio: a free database client for VS Code">
-  <meta name="twitter:description" content="Browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite without leaving VS Code. Free and open source.">
+  <meta name="twitter:description" content="Browse, query and edit PostgreSQL, MySQL/MariaDB, SQLite and DuckDB, and run SQL on Parquet files, without leaving VS Code. Free and open source.">
   <meta name="twitter:image" content="https://keval6706.github.io/dbviewer/assets/social.png">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Data Studio",
-    "description": "A free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite.",
+    "description": "A free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB, SQLite and DuckDB, and run SQL on Parquet, CSV and JSON files.",
     "url": "https://keval6706.github.io/dbviewer/",
     "downloadUrl": "https://marketplace.visualstudio.com/items?itemName=KevalGangani.data-studio",
     "installUrl": "https://marketplace.visualstudio.com/items?itemName=KevalGangani.data-studio",
@@ -39,7 +39,7 @@
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "Keval Gangani", "url": "https://github.com/keval6706" },
     "codeRepository": "https://github.com/keval6706/dbviewer",
-    "keywords": "VS Code extension, database client, SQL editor, PostgreSQL, MySQL, MariaDB, SQLite, database GUI"
+    "keywords": "VS Code extension, database client, SQL editor, PostgreSQL, MySQL, MariaDB, SQLite, DuckDB, Parquet viewer, database GUI"
   }
   </script>
   <meta name="theme-color" content="#0F2E4F">
@@ -57,7 +57,7 @@
 
     <div class="hero-copy">
       <h1>Your databases, inside VS&nbsp;Code.</h1>
-      <p class="lede">Browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite next to your code. Free and open source, with no account to create and no telemetry.</p>
+      <p class="lede">Browse, query and edit PostgreSQL, MySQL/MariaDB, SQLite and DuckDB next to your code, and run SQL on Parquet, CSV and JSON files. Free and open source, with no account to create and no telemetry.</p>
       <div class="actions">
         <a class="button primary" href="https://marketplace.visualstudio.com/items?itemName=KevalGangani.data-studio">Install from the Marketplace</a>
         <a class="button ghost" href="https://github.com/keval6706/dbviewer">Read the source on GitHub</a>
@@ -81,6 +81,7 @@
             <li class="lvl3 table">products</li>
             <li class="conn"><img src="assets/mysql.svg" alt="">analytics <em>MySQL</em></li>
             <li class="conn"><img src="assets/sqlite.svg" alt="">local.db <em>SQLite</em></li>
+            <li class="conn"><img src="assets/duckdb.svg" alt="">sales.parquet <em>DuckDB</em></li>
           </ul>
         </aside>
         <div class="editor" aria-hidden="true">
@@ -111,11 +112,12 @@
     <!-- site:release -->
 
     <section class="engines" aria-labelledby="engines-title">
-      <h2 id="engines-title">One extension for three databases</h2>
+      <h2 id="engines-title">One extension for four databases</h2>
       <ul>
         <li><img src="assets/postgres.svg" alt="" width="28" height="28"><div><strong>PostgreSQL</strong><span>Every database on the server, schemas, enums, functions, materialized views, notices.</span></div></li>
         <li><img src="assets/mysql.svg" alt="" width="28" height="28"><div><strong>MySQL and MariaDB</strong><span>Routines with <code>BEGIN … END</code> and <code>DELIMITER</code>, warnings, triggers and checks.</span></div></li>
         <li><img src="assets/sqlite.svg" alt="" width="28" height="28"><div><strong>SQLite</strong><span>Open a file and go. Nothing to install: it runs inside the extension.</span></div></li>
+        <li><img src="assets/duckdb.svg" alt="" width="28" height="28"><div><strong>DuckDB and Parquet</strong><span>Click a <code>.parquet</code> or <code>.duckdb</code> file to open it, and query Parquet, CSV and JSON files with SQL. The engine (about 20 to 30&nbsp;MB) is downloaded once, after you agree.</span></div></li>
       </ul>
     </section>
 
@@ -150,7 +152,7 @@
           <h3>Manage the database</h3>
           <ul>
             <li>Create, rename and drop databases, schemas, tables, columns and indexes.</li>
-            <li>Import CSV, JSON or Excel; export results or stream a whole query to a file.</li>
+            <li>Import CSV, JSON or Excel; export results or stream a whole query to a file, with DuckDB to Parquet too.</li>
             <li>Compare data between tables, watch sessions and locks, back up and restore.</li>
           </ul>
         </article>
@@ -166,7 +168,7 @@
           <li><strong>Production connections</strong> ask before every write, and an <code>UPDATE</code> or <code>DELETE</code> without <code>WHERE</code> always asks first.</li>
           <li><strong>Drops and truncates</strong> show the exact SQL and make you type the object's name.</li>
           <li><strong>Passwords</strong> live in your operating system's keychain, never in settings files.</li>
-          <li><strong>Nothing phones home.</strong> Data Studio talks only to the databases you connect to. It downloads one thing, the DuckDB engine for Parquet files, and only after asking you.</li>
+          <li><strong>Nothing phones home.</strong> Data Studio talks only to the databases you connect to. It downloads one thing, the DuckDB engine for DuckDB databases and Parquet, CSV and JSON files, and only after asking you.</li>
         </ul>
       </div>
     </section>

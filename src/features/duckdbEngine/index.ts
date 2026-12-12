@@ -68,15 +68,16 @@ export function register(ctx: FeatureContext): vscode.Disposable[] {
     },
   });
 
-  const testEngine = testEnginePath(context.extensionMode === vscode.ExtensionMode.Test, process.env);
-  if (testEngine) {
-    setEngineLocator(async () => testEngine);
-  } else {
-    setEngineLocator(installer.locate, (error) => {
+  // Read on every use, so a test can also see what happens without an engine.
+  const testEngine = (): string | undefined => testEnginePath(context.extensionMode === vscode.ExtensionMode.Test, process.env);
+  setEngineLocator(
+    async () => testEngine() ?? installer.locate(),
+    (error) => {
       log.error('DuckDB could not be loaded', error);
       return installer.reinstall(error.reason);
-    });
-  }
+    },
+    async () => testEngine() ?? installer.installed(),
+  );
   // Does nothing unless an earlier removal had to leave files behind.
   void installer.finishCleanup().catch((error: unknown) => log.warn(`Could not remove old DuckDB files: ${errorMessage(error)}`));
 

@@ -1,5 +1,5 @@
 /** The features that read or change a DuckDB database: catalog, DDL, object actions, plans, scripts and exports. */
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DuckDbAdapter } from '../../src/adapters/duckdb/adapter';
@@ -20,6 +20,7 @@ import { runScript } from '../../src/features/scripts/scriptRunner';
 import type { TableRef } from '../../src/shared/types';
 import { splitStatements } from '../../src/sql/splitStatements';
 import { duckDbSandbox, newDatabase, rows, run } from '../helpers/duckdbFiles';
+import { removeFolder } from '../helpers/files';
 
 const dir = duckDbSandbox();
 let db: DuckDbAdapter;
@@ -46,7 +47,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await db.close();
-  rmSync(dir, { recursive: true, force: true });
+  removeFolder(dir);
 });
 
 describe('DuckDB catalog', () => {

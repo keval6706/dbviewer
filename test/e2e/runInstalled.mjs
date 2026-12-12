@@ -45,6 +45,6 @@ await runTests({
   extensionTestsPath: join(root, 'dist-test/suite.js'),
   // Outside VS Code's test mode the installed extension ignores this variable and would ask to download
   // DuckDB, so the DuckDB tests must see it unset and skip themselves.
-  extensionTestsEnv: { DATASTUDIO_DUCKDB_ENGINE: undefined },
+  extensionTestsEnv: { DATASTUDIO_DUCKDB_ENGINE: undefined, DATASTUDIO_E2E_USER_DATA: join(sandbox, 'user') },
   launchArgs: ['--extensions-dir', extensionsDir, '--user-data-dir', join(sandbox, 'user'), '--new-window', ...platformLaunchArgs()],
 });

@@ -43,17 +43,26 @@ export function setExtensionDirectory(path: string): void {
 const SQLITE_MAGIC = 'SQLite format 3\0';
 
 /** Checks the path up front, for clearer messages than DuckDB's own. */
-async function checkFile(filePath: string, isDataFile: boolean): Promise<void> {
+async function checkFile(filePath: string): Promise<void> {
   const info = await stat(filePath).catch((error: NodeJS.ErrnoException) => {
     throw new Error(error.code === 'ENOENT' ? `File not found: ${filePath}` : `Could not read ${filePath}: ${error.message}`);
   });
   if (!info.isFile()) {
     throw new Error(`Not a file: ${filePath}`);
   }
-  if (isDataFile) return;
-  const handle = await open(filePath, 'r').catch((error: Error) => {
+}
+
+/**
+ * Explains a SQLite file chosen by mistake. Not for a file that is open here: on Windows nobody else,
+ * not even this process, can read a database that DuckDB has open for writing.
+ */
+async function checkHeader(filePath: string): Promise<void> {
+  const handle = await open(filePath, 'r').catch((error: NodeJS.ErrnoException) => {
+    // Open in another program; DuckDB's own error names it.
+    if (error.code === 'EBUSY') return undefined;
     throw new Error(`Could not read ${filePath}: ${error.message}`);
   });
+  if (!handle) return;
   try {
     const { buffer, bytesRead } = await handle.read(Buffer.alloc(SQLITE_MAGIC.length), 0, SQLITE_MAGIC.length, 0);
     if (buffer.subarray(0, bytesRead).toString('latin1') === SQLITE_MAGIC) {
@@ -165,12 +174,15 @@ function joinOrOpen(key: string, readOnly: boolean, filePath: string, create: ()
 /** Opens `filePath` (a database or a data file), or joins the instance that already has it open. */
 export async function openDuckDb(filePath: string, readOnly: boolean): Promise<DuckDbLease> {
   const isDataFile = dataFileFormat(filePath) !== undefined;
-  await checkFile(filePath, isDataFile);
+  await checkFile(filePath);
   const duckdb = await getDuckDB();
   // A data file is not locked and may be replaced while open, so its path identifies it.
   const key = isDataFile ? `data:${readOnly}:${await realpath(filePath)}` : await fileKey(filePath);
-  if (!isDataFile && !shared.has(key) && (await isAttached(key))) {
-    throw new Error(`${filePath} is attached to another DuckDB connection in this window. Run DETACH there, or disconnect it, first.`);
+  if (!isDataFile && !shared.has(key)) {
+    if (await isAttached(key)) {
+      throw new Error(`${filePath} is attached to another DuckDB connection in this window. Run DETACH there, or disconnect it, first.`);
+    }
+    await checkHeader(filePath);
   }
   const entry = joinOrOpen(key, readOnly, filePath, () => (isDataFile ? openDataFile(duckdb, filePath) : openDatabaseFile(duckdb, filePath, readOnly)));
   let instance: DuckDBInstance | undefined;

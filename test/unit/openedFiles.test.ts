@@ -1,16 +1,17 @@
-import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { DatabaseAdapter } from '../../src/adapters/types';
 import type { ConnectionConfig } from '../../src/connections/model';
-import { countRows } from '../../src/features/sqliteFiles/counts';
+import { countRows } from '../../src/features/openedFiles/counts';
 import { describeOpenError } from '../../src/features/sqliteFiles/errors';
 import { classifyFile, notDatabaseMessage } from '../../src/features/sqliteFiles/fileCheck';
-import { findFileConnection, newFileConnection, OPENED_FILES_FOLDER } from '../../src/features/sqliteFiles/match';
-import { uniqueFileConnectionName } from '../../src/features/sqliteFiles/naming';
-import { canonicalPath, samePath } from '../../src/features/sqliteFiles/paths';
-import type { RowCount } from '../../src/shared/sqliteFileProtocol';
+import { findFileConnection, newFileConnection, OPENED_FILES_FOLDER } from '../../src/features/openedFiles/match';
+import { uniqueFileConnectionName } from '../../src/features/openedFiles/naming';
+import { canonicalPath, samePath } from '../../src/features/openedFiles/paths';
+import type { RowCount } from '../../src/shared/fileOverviewProtocol';
+import { trySymlink } from '../helpers/files';
 
 const MAGIC = new TextEncoder().encode('SQLite format 3\u0000');
 
@@ -59,8 +60,7 @@ describe('path matching', () => {
     const file = join(dir, 'real.db');
     writeFileSync(file, '');
     const link = join(dir, 'link.db');
-    symlinkSync(file, link);
-    expect(canonicalPath(link)).toBe(canonicalPath(file));
+    if (trySymlink(file, link)) expect(canonicalPath(link)).toBe(canonicalPath(file));
     expect(canonicalPath(join(dir, 'sub', '..', 'real.db'))).toBe(canonicalPath(file));
   });
 
@@ -68,11 +68,13 @@ describe('path matching', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ds-unit-match-'));
     const file = join(dir, 'shop.db');
     writeFileSync(file, '');
-    const config = newFileConnection(canonicalPath(file), ['shop.db']);
+    const config = newFileConnection('sqlite', canonicalPath(file), ['shop.db']);
     expect(config).toMatchObject({ dialect: 'sqlite', name: `shop.db (${dir.split(/[\\/]/).pop()})`, environment: 'none', readOnly: false, folder: OPENED_FILES_FOLDER });
+    expect(findFileConnection([config], 'duckdb', canonicalPath(file), 'linux')).toBeUndefined();
+    expect(newFileConnection('duckdb', canonicalPath(file), [], true)).toMatchObject({ dialect: 'duckdb', name: 'shop.db', readOnly: true });
     const other: ConnectionConfig = { ...config, id: 'pg', dialect: 'postgres', filePath: '' };
-    expect(findFileConnection([other, config], canonicalPath(file), 'linux')?.id).toBe(config.id);
-    expect(findFileConnection([other, config], canonicalPath(join(dir, 'other.db')), 'linux')).toBeUndefined();
+    expect(findFileConnection([other, config], 'sqlite', canonicalPath(file), 'linux')?.id).toBe(config.id);
+    expect(findFileConnection([other, config], 'sqlite', canonicalPath(join(dir, 'other.db')), 'linux')).toBeUndefined();
   });
 });
 
@@ -88,12 +90,13 @@ describe('describeOpenError', () => {
 
 describe('countRows', () => {
   const objects = [
-    { name: 'a', kind: 'table' as const },
-    { name: 'b', kind: 'table' as const },
-    { name: 'c', kind: 'view' as const },
+    { id: 'a', schema: 'main', name: 'a', kind: 'table' as const },
+    { id: 'b', schema: 'main', name: 'b', kind: 'table' as const },
+    { id: 'c', schema: 'main', name: 'c', kind: 'view' as const },
   ];
   const adapter = (fail: string): DatabaseAdapter =>
     ({
+      dialect: 'sqlite',
       query: async (sql: string) => {
         if (sql.includes(`"${fail}"`) || sql.endsWith(` ${fail}`)) throw new Error('no such table');
         return { rows: [[7]] };

@@ -1,4 +1,3 @@
-import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DuckDbAdapter } from '../../src/adapters/duckdb/adapter';
@@ -10,9 +9,10 @@ import type { CellValue } from '../../src/shared/types';
 import { buildEditStatements } from '../../src/sql/dialect';
 import { duckDbSandbox, newDatabase, openAdapter, rows, run } from '../helpers/duckdbFiles';
 import { runAdapterContract } from './contract';
+import { removeFolder } from '../helpers/files';
 
 const dir = duckDbSandbox();
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => removeFolder(dir));
 
 /** About 10^12 row combinations: never finishes by itself. */
 const ENDLESS = 'SELECT count(*) FROM range(1000000000) a(x), range(1000) b(y) WHERE x * y % 7 = 3';

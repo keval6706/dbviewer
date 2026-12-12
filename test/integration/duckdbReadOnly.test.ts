@@ -6,6 +6,7 @@ import { DuckDbAdapter } from '../../src/adapters/duckdb/adapter';
 import { getDuckDB } from '../../src/duckdb/engine';
 import { DUCKDB_WRITE_FUNCTIONS } from '../../src/sql/duckdbSafety';
 import { isReadOnlyStatement } from '../../src/sql/statementSafety';
+import { removeFolder } from '../helpers/files';
 import { useDevEngine } from '../helpers/duckdbEngine';
 
 /**
@@ -56,7 +57,7 @@ describe('DuckDB read-only connections', () => {
     connection.closeSync();
     instance.closeSync();
   });
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => removeFolder(dir));
 
   it.each(['shop.duckdb', 't.parquet'])('write nothing anywhere: %s', async (name) => {
     const adapter = new DuckDbAdapter({ filePath: join(dir, name), readOnly: true });

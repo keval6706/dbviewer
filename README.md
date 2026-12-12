@@ -49,11 +49,36 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 ### Open SQLite files
 - **Click a database file in the Explorer** (`.sqlite`, `.sqlite3`, `.db`, `.db3`, `.s3db`, `.sl3`) and it opens in Data Studio instead of VS Code's binary-file notice: file name, path, size and SQLite version, then its tables and views with row counts (counted in the background; very slow counts are skipped). Each row has **Open** and **New query**; the page has **New query**, **ER diagram**, **Show in Connections** and **Refresh** (which re-reads the file if it changed on disk).
 - The first time a file is opened, Data Studio adds a connection for it, named after the file, in an **Opened files** folder; opening it again (even through a symbolic link) reuses that connection, or any SQLite connection you already had for the same file. Turn off `dataStudio.sqlite.saveOpenedFiles` to keep these connections only until the window closes.
+- A `.db` file can also be a DuckDB database; the page then offers **Open with DuckDB**.
 - Files that aren't SQLite databases (or are empty), and files that can't be opened (damaged, locked, no permission), show a short message with **Open with the text editor**. *Reopen Editor With…* also switches between Data Studio and other editors.
 
 ### DuckDB and data files
-- **Query a file with SQL**: add a connection of type **DuckDB** and choose a `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson` file. It appears as one view named after the file (`city sales.parquet` becomes `city_sales`), which you can browse, filter, sort, search, query, compare and export like a table. Results arrive a page at a time, and from Parquet only the columns a query uses are read, so files of many millions of rows open quickly.
-- **Join files**: other files in the same folder can be used by name, as in `SELECT * FROM sales JOIN 'customers.csv' c ON c.id = sales.customer_id`. Any other file works with its full path.
+- **Click a Parquet file in the Explorer** (`.parquet`) and it opens in Data Studio: path and size, number of rows and row groups, compression, the program that wrote it, the first rows, and the schema with each column's type, nulls and compressed size. All but the first rows comes from the file's metadata, so a file of several gigabytes opens as fast as a small one. **New query** opens a SQL editor with a query on the file, **Open data** the table grid with sorting, filters and paging, and **Export…** writes it in another format. `.duckdb` and `.ddb` files open with their tables and views.
+- **Query with DuckDB** (Explorer context menu) on a `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson` file opens a SQL editor with a query on it. Text files keep opening in the text editor when you click them.
+- Opened files get a connection in the **Opened files** folder, as SQLite files do, and `dataStudio.sqlite.saveOpenedFiles` applies to them too. If the DuckDB engine is not installed, the page says so and has a **Download DuckDB** button; clicking a file never downloads anything by itself.
+- **Query a file with SQL**: or add a connection of type **DuckDB** yourself and choose a `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson` file. It appears as one view named after the file (`city sales.parquet` becomes `city_sales`), which you can browse, filter, sort, search, query, compare and export like a table. Results arrive a page at a time, and from Parquet only the columns a query uses are read, so files of many millions of rows open quickly.
+- **Join files**: other files in the same folder can be used by name, as in `SELECT * FROM sales JOIN 'customers.csv' c ON c.id = sales.customer_id`. Any other file works with its full path. With `orders.parquet` open, and `customers.parquet` and `regions.csv` beside it:
+
+  ```sql
+  -- two Parquet files
+  SELECT c.name, sum(o.amount) AS total
+  FROM orders o
+  JOIN 'customers.parquet' c ON c.id = o.customer_id
+  GROUP BY c.name
+  ORDER BY total DESC;
+
+  -- Parquet and CSV together
+  SELECT r.region, count(*) AS orders
+  FROM orders o
+  JOIN 'customers.parquet' c ON c.id = o.customer_id
+  JOIN 'regions.csv' r ON r.country = c.country
+  GROUP BY r.region;
+
+  -- every Parquet file in a folder
+  SELECT count(*) FROM '2026/*.parquet';
+  ```
+
+- **Export to Parquet**: **Run Query to File…** on a DuckDB connection can write Parquet (zstd), also when the connection is read-only.
 - **DuckDB databases** (`.duckdb`, `.ddb`, `.db`): edit rows of tables with a primary key, use manual transactions, plans, ER diagrams, Show CREATE and the object actions below. A missing database can be created from the connection form.
 - **Types**: big integers and decimals keep every digit, timestamps keep their precision and time zone, and lists, structs, maps and unions are shown as JSON, in the JSON viewer too.
 - **Your files stay as they are**: opening a data file never writes to it. Tables you create on such a connection are kept in memory and are gone when you disconnect; `COPY … TO 'result.parquet'` saves them.
@@ -86,7 +111,7 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 - **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL. SQL pasted from ORMs and logs works too: `$1`, `$2` … on PostgreSQL and DuckDB (which also takes `$name`), and `?` on MySQL, SQLite and DuckDB (asked for in order, remembered by position). A type written next to a parameter (`$1::int`, `CAST(? AS DATE)`) is shown in the prompt. Parameters inside strings, comments and quoted names are left alone, and on PostgreSQL `?`, `?|` and `?&` stay jsonb operators.
 - **Routines and triggers**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT … BEGIN … END` bodies (MySQL, including `IF`, `LOOP`, `WHILE`, `REPEAT`, `CASE` and labels), PostgreSQL `BEGIN ATOMIC … END` and dollar-quoted bodies, and SQLite `CREATE TRIGGER … BEGIN … END` run as one statement. MySQL scripts can also use `DELIMITER $$` / `DELIMITER //` lines as in the mysql client.
 - **Run SQL scripts**: *Run SQL Script…* on a `.sql` file (editor title, tab or Explorer menu) or *Run SQL Scripts in Folder…* runs every statement with a live progress list, Stop, an option to continue after errors and an option to run everything in one transaction (PostgreSQL, MySQL and DuckDB).
-- **Run Query to File…** (editor context menu or Command Palette): runs the statement at the cursor (or the selected one) and streams every row, ignoring `dataStudio.maxQueryRows`, to CSV, TSV, JSON, JSON Lines or an Excel workbook. Memory stays flat however big the result is; a progress notification counts the rows and can cancel (the partial file is then removed). The read-only and production checks apply as for a normal run.
+- **Run Query to File…** (editor context menu or Command Palette): runs the statement at the cursor (or the selected one) and streams every row, ignoring `dataStudio.maxQueryRows`, to CSV, TSV, JSON, JSON Lines or an Excel workbook, and on DuckDB connections to Parquet. Memory stays flat however big the result is; a progress notification counts the rows and can cancel (the partial file is then removed). A Parquet file replaces an older one only when it is complete, and on DuckDB connections a file that the query reads is never replaced. The read-only and production checks apply as for a normal run.
 - **Error detail**: a failed statement shows the server's full error: PostgreSQL severity, SQLSTATE, DETAIL, HINT, the line and column of the error (also underlined in the editor until you edit or run again) and the schema, table, column or constraint involved; MySQL error number and SQLSTATE; DuckDB the line and column.
 - **Execution plans**: *Explain Statement* and *Explain Analyze Statement* (editor title or context menu) show the plan as a tree with estimated and actual rows, cost and time, the most expensive step highlighted and big misestimates flagged, plus the raw plan. Analyze on a statement that changes data runs inside a transaction that is rolled back (PostgreSQL, and DuckDB except for statements that write files) or is refused (MySQL).
 
@@ -175,13 +200,13 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | `dataStudio.compare.maxRows` | 200000 | Rows read per table by Compare Data |
 | `dataStudio.erd.maxTables` | 300 | Tables drawn in an ER diagram |
 | `dataStudio.explorer.showRecentTables` | true | Show (and record) the last 10 tables opened per connection in a Recent folder |
-| `dataStudio.sqlite.saveOpenedFiles` | true | Save the connection created when a SQLite file is opened from the Explorer; when off, it is kept only until the window closes |
+| `dataStudio.sqlite.saveOpenedFiles` | true | Save the connection created when a SQLite, DuckDB or Parquet file is opened from the Explorer; when off, it is kept only until the window closes |
 | `dataStudio.monitor.refreshSeconds` | 5 | Monitor refresh interval |
 | `dataStudio.backup.*Path` | tool name | Paths to `pg_dump`, `pg_restore`, `psql`, `mysqldump`, `mysql` (machine setting) |
 
 ## The DuckDB engine
 
-DuckDB databases and Parquet, CSV and JSON files need [DuckDB](https://duckdb.org), which is too large to ship in the extension. The first time you need it, Data Studio asks whether to download it (19 to 28 MB, 58 to 101 MB on disk) from `registry.npmjs.org`. Nothing is downloaded unless you agree, and the file is used only if its SHA-512 checksum matches the one built into Data Studio. It is stored in VS Code's storage folder for this extension. A Data Studio update that comes with a newer DuckDB asks again.
+DuckDB databases and Parquet, CSV and JSON files need [DuckDB](https://duckdb.org), which is too large to ship in the extension. The first time you need it, Data Studio asks whether to download it (19 to 28 MB, 58 to 101 MB on disk) from `registry.npmjs.org`. If you only clicked a file in the Explorer, it asks when you press **Download DuckDB** on the page. Nothing is downloaded unless you agree, and the file is used only if its SHA-512 checksum matches the one built into Data Studio. It is stored in VS Code's storage folder for this extension. A Data Studio update that comes with a newer DuckDB asks again.
 
 - **Without internet access**: choose **Install from File…** in that question. It names the `.tgz` file to get on another computer, for example with `npm pack @duckdb/node-bindings-win32-x64@2.0.1-r.1` (use your platform and the version in the file name), and the same checksum is required.
 - **Data Studio: Install DuckDB Engine** installs it ahead of time, and **Data Studio: Remove DuckDB Engine** frees the disk space (extensions you installed with `INSTALL` stay).
@@ -202,6 +227,8 @@ DuckDB databases and Parquet, CSV and JSON files need [DuckDB](https://duckdb.or
 - Manual transactions are not available for SQLite.
 - DuckDB lets one program write to a database file, or several only read it, so a file that is open in another program or VS Code window cannot be opened. Within one window all tabs share it; two connections to the same file must have the same Read-only setting, and a file open in one connection cannot be attached (`ATTACH`) in another.
 - A **Read-only** DuckDB connection opens the database file read-only, which DuckDB enforces. DuckDB has no such mode for what lies outside that file, so Data Studio itself refuses statements such as `COPY … TO`, `EXPORT`, `ATTACH`, `INSTALL`, `LOAD` and `CALL`, judging by the kind of statement DuckDB reports and by its keywords. Reading is not limited: a query can read any file your user account can read. On connections to data files only that check protects your files.
+- The Parquet page shows null counts only for columns that are not nested, and only when the file records them; its preview shows the first 100 columns. Encrypted Parquet files and encrypted DuckDB databases cannot be opened. Only files on this computer open this way, not files of a virtual workspace.
+- Run Query to File recognises a file the query reads by the names in the query, its parameters and your views; a name put together inside the query (`'a' || '.csv'`) is not recognised.
 - On DuckDB, Import Data is not available (`INSERT INTO t SELECT * FROM 'file.csv'` does it), schemas, indexes, sequences and types cannot be renamed, and neither can tables that have indexes or foreign keys, or that foreign keys point at. Show CREATE cannot tell default values of macro parameters or the fields of struct types.
 - DuckDB: a schema with the same name as its file (`sales` in `sales.duckdb`) cannot be addressed as `sales.table`; write `sales.sales.table`, or rename the file. Files next to the opened one cannot be found by name when the folder's name contains a comma; use the full path.
 - In DuckDB SQL a `:name` right after a list's opening bracket (`list[:n]`) is a slice, not a parameter; use `$n` there. Parameters in arithmetic may need a type (`id + $1::INT`).
@@ -229,7 +256,7 @@ docker compose -f docker-compose.test.yml -p datastudio-test up -d
 pnpm run test:integration
 ```
 
-The DuckDB tests (`vitest run --dir test/integration duckdb`) need no Docker: they use the engine installed as a development dependency and never download one.
+The DuckDB tests (`pnpm run test:duckdb`) need no Docker: they use the engine installed as a development dependency and never download one. CI runs them on macOS, Windows and Linux, and there also checks the real download; to do that yourself, set `DATASTUDIO_TEST_DUCKDB_DOWNLOAD=1` and run `vitest run --dir test/integration duckdbDownload`.
 
 End-to-end tests run inside a real VS Code window: your local VS Code on macOS, otherwise a downloaded one (`VSCODE_VERSION` picks the version, `VSCODE_PATH` a specific binary):
 

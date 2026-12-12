@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DUCKDB_DATA_EXTENSIONS } from '../../src/shared/duckdbFiles';
 import { RELATION_CONTEXT_VALUES, relationContextValue } from '../../src/tree/contextValues';
 import { evaluateWhen } from './helpers/whenClause';
 
@@ -8,6 +9,7 @@ const root = join(__dirname, '..', '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
   contributes: {
     snippets: { language: string; path: string }[];
+    customEditors: { viewType: string; selector: { filenamePattern: string }[] }[];
     menus: Record<string, { command: string; when?: string }[]>;
     configuration: { properties: Record<string, { default: unknown }> };
   };
@@ -45,6 +47,27 @@ describe('SQL snippets', () => {
   });
 });
 
+describe('files in the Explorer', () => {
+  const editors = pkg.contributes.customEditors;
+  const patterns = (viewType: string) => editors.find((e) => e.viewType === viewType)?.selector.map((s) => s.filenamePattern);
+
+  it('open Parquet and DuckDB files in their own editor, and leave text formats alone', () => {
+    expect(patterns('dataStudio.duckdbFile')).toEqual(['*.parquet', '*.duckdb', '*.ddb']);
+    expect(patterns('dataStudio.sqliteFile')).toContain('*.db');
+    const all = editors.flatMap((e) => e.selector.map((s) => s.filenamePattern));
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.filter((p) => /csv|tsv|json/.test(p))).toEqual([]);
+  });
+
+  it('offer Query with DuckDB on local data files only', () => {
+    const when = pkg.contributes.menus['explorer/context'].find((m) => m.command === 'dataStudio.queryWithDuckDB')?.when ?? '';
+    const shown = (resourceExtname: string, resourceScheme = 'file'): boolean => evaluateWhen(when, { resourceScheme, resourceExtname });
+    for (const extension of DUCKDB_DATA_EXTENSIONS) expect(shown(`.${extension}`), extension).toBe(true);
+    expect(shown('.PARQUET')).toBe(true);
+    expect([shown('.sql'), shown('.db'), shown('.duckdb'), shown('.parquet', 'git')]).toEqual([false, false, false, false]);
+  });
+});
+
 describe('explorer menus', () => {
   it('offer Add to Favorites only on relations that are not favorites, and Remove only on favorites', () => {
     for (const value of RELATION_CONTEXT_VALUES) {
@@ -60,7 +83,9 @@ describe('explorer menus', () => {
     expect(relationContextValue('view', false)).toBe('table.view');
     expect(relationContextValue('materializedView', true)).toBe('table.matview.favorite');
     expect(relationContextValue('foreignTable', false)).toBe('table.foreign');
-    expect(new Set(RELATION_CONTEXT_VALUES).size).toBe(8);
+    expect(new Set(RELATION_CONTEXT_VALUES).size).toBe(10);
+    expect(relationContextValue('table', true, 'duckdb')).toBe('table.duckdb.favorite');
+    expect(relationContextValue('view', false, 'duckdb')).toBe('table.view');
   });
 
   const GENERIC = [
@@ -73,10 +98,10 @@ describe('explorer menus', () => {
     'dataStudio.renameObject',
     'dataStudio.dropObject',
   ];
-  const TABLE_ONLY = ['dataStudio.duplicateTable', 'dataStudio.truncateTable', 'dataStudio.addColumn', 'dataStudio.createIndex', 'dataStudio.importData'];
+  const TABLE_ONLY = ['dataStudio.duplicateTable', 'dataStudio.truncateTable', 'dataStudio.addColumn', 'dataStudio.createIndex'];
 
   it.each(RELATION_CONTEXT_VALUES)('shows the right actions on %s', (value) => {
-    const isTable = /^table(\.favorite)?$/.test(value);
+    const isTable = /^table(\.duckdb)?(\.favorite)?$/.test(value);
     const isMatview = value.startsWith('table.matview');
     for (const command of GENERIC) {
       expect(shownOn(command, value), `${command} on ${value}`).toBe(true);
@@ -84,6 +109,8 @@ describe('explorer menus', () => {
     for (const command of TABLE_ONLY) {
       expect(shownOn(command, value), `${command} on ${value}`).toBe(isTable);
     }
+    // DuckDB reads files itself; Import Data is not available there.
+    expect(shownOn('dataStudio.importData', value), `Import Data on ${value}`).toBe(/^table(\.favorite)?$/.test(value));
     expect(shownOn('dataStudio.refreshMaterializedView', value)).toBe(isMatview);
     // Edit Definition rewrites views and routines; tables and foreign tables have no such script.
     const isViewLike = /^table\.(view|matview)(\.favorite)?$/.test(value);
@@ -99,7 +126,7 @@ describe('explorer menus', () => {
   });
 
   it('keep relation actions off other tree items', () => {
-    for (const command of [...TABLE_ONLY, 'dataStudio.refreshMaterializedView', 'dataStudio.addFavorite', 'dataStudio.openTable']) {
+    for (const command of [...TABLE_ONLY, 'dataStudio.importData', 'dataStudio.refreshMaterializedView', 'dataStudio.addFavorite', 'dataStudio.openTable']) {
       for (const value of ['tablex', 'tables', 'connection.connected', 'schema', 'folder']) {
         expect(shownOn(command, value), `${command} on ${value}`).toBe(false);
       }
@@ -110,7 +137,7 @@ describe('explorer menus', () => {
     const exact = itemMenus.filter((m) => /viewItem == table(\)|\s|$)/.test(m.when ?? ''));
     expect(exact).toEqual([]);
     for (const menu of itemMenus) {
-      for (const kind of ['table', 'table.view', 'table.matview', 'table.foreign']) {
+      for (const kind of ['table', 'table.view', 'table.matview', 'table.foreign', 'table.duckdb']) {
         if (menu.command === 'dataStudio.addFavorite' || menu.command === 'dataStudio.removeFavorite') continue;
         expect(shownOn(menu.command, kind), `${menu.command} on ${kind}`).toBe(shownOn(menu.command, `${kind}.favorite`));
       }

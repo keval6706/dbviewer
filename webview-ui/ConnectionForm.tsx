@@ -27,6 +27,7 @@ import { suggestConnectionName, type ParsedConnectionUrl } from '../src/shared/c
 import { isFileDialect } from '../src/shared/dialects';
 import type { ConnectionFormValues, HostMessage, SshHostSuggestion } from '../src/shared/protocol';
 import type { Dialect } from '../src/shared/types';
+import { ChoiceField } from './features/connectionSetup/ChoiceField';
 import { ConnectionUrlField } from './features/connectionSetup/ConnectionUrlField';
 import { SshHostField } from './features/connectionSetup/SshHostField';
 import { post, useHostMessages } from './vscode';
@@ -236,23 +237,15 @@ function ConnectionFormBody({ init, status, picked, folders, sshHosts }: BodyPro
                 {...form.getInputProps('folder')}
               />
               <ConnectionUrlField disabled={busy} onApply={applyUrl} />
-              <div>
-                <Text size="sm" fw={500} mb={4}>
-                  Database type
-                </Text>
-                <SegmentedControl fullWidth data={DIALECTS} value={values.dialect} onChange={changeDialect} disabled={busy} />
-              </div>
+              <ChoiceField label="Database type" data={DIALECTS} value={values.dialect} onChange={changeDialect} disabled={busy} />
             </Stack>
           </Fieldset>
 
           <Fieldset legend="Safety" disabled={busy}>
             <Stack gap="sm">
               <div>
-                <Text size="sm" fw={500} mb={4}>
-                  Environment
-                </Text>
-                <SegmentedControl
-                  fullWidth
+                <ChoiceField
+                  label="Environment"
                   disabled={busy}
                   data={ENVIRONMENT_OPTIONS}
                   value={values.environment}
