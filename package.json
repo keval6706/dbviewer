@@ -1,7 +1,7 @@
 {
   "name": "data-studio",
   "displayName": "Data Studio",
-  "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
+  "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB, SQLite and DuckDB, run SQL on Parquet, CSV and JSON files, with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
   "version": "1.2.0",
   "publisher": "KevalGangani",
   "icon": "media/icon.png",
@@ -22,6 +22,8 @@
     "mysql",
     "mariadb",
     "sqlite",
+    "duckdb",
+    "parquet",
     "sql client",
     "database client",
     "query",
@@ -654,12 +656,12 @@
         },
         {
           "command": "dataStudio.connect",
-          "when": "view == dataStudio.connections && viewItem == connection.disconnected",
+          "when": "view == dataStudio.connections && (viewItem == connection.disconnected || viewItem == connection.duckdb.disconnected)",
           "group": "2_conn"
         },
         {
           "command": "dataStudio.disconnect",
-          "when": "view == dataStudio.connections && viewItem == connection.connected",
+          "when": "view == dataStudio.connections && (viewItem == connection.connected || viewItem == connection.duckdb.connected)",
           "group": "2_conn"
         },
         {
@@ -739,7 +741,7 @@
         },
         {
           "command": "dataStudio.openMonitor",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection\\./",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
           "group": "6_admin@1"
         },
         {
@@ -749,12 +751,12 @@
         },
         {
           "command": "dataStudio.backupDatabase",
-          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database$)/",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem == database)",
           "group": "6_admin@2"
         },
         {
           "command": "dataStudio.restoreDatabase",
-          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database$)/",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem == database)",
           "group": "6_admin@3"
         },
         {
@@ -764,7 +766,7 @@
         },
         {
           "command": "dataStudio.moveToFolder",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem =~ /^connection\\.duckdb\\./)",
           "group": "7_folder@1"
         },
         {
@@ -814,17 +816,17 @@
         },
         {
           "command": "dataStudio.duplicateConnection",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem =~ /^connection\\.duckdb\\./)",
           "group": "3_manage@2"
         },
         {
           "command": "dataStudio.createDatabase",
-          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\./ || viewItem == database || viewItem == schema.mysql)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem == database || viewItem == schema.mysql)",
           "group": "5_create@1"
         },
         {
           "command": "dataStudio.createSchema",
-          "when": "view == dataStudio.connections && (viewItem == database || viewItem == schema)",
+          "when": "view == dataStudio.connections && (viewItem == database || viewItem == schema || viewItem == schema.duckdb)",
           "group": "5_create@2"
         },
         {
@@ -879,7 +881,7 @@
         },
         {
           "command": "dataStudio.dropSchema",
-          "when": "view == dataStudio.connections && (viewItem == schema)",
+          "when": "view == dataStudio.connections && (viewItem == schema || viewItem == schema.duckdb)",
           "group": "5_remove@2"
         },
         {
@@ -1192,7 +1194,7 @@
           "default": 300,
           "minimum": 0,
           "maximum": 86400,
-          "description": "Cancel a PostgreSQL or MySQL statement that runs longer than this. 0 turns the limit off. SQLite statements cannot be cancelled."
+          "description": "Cancel a PostgreSQL, MySQL or DuckDB statement that runs longer than this. 0 turns the limit off. SQLite statements cannot be cancelled."
         },
         "dataStudio.history.enabled": {
           "type": "boolean",

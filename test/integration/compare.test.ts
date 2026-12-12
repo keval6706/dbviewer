@@ -3,10 +3,12 @@
  * and compare again to zero differences. Start the containers first:
  *   docker compose -f docker-compose.test.yml -p datastudio-test up -d
  */
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DuckDbAdapter } from '../../src/adapters/duckdb/adapter';
+import { createDuckDbFile } from '../../src/adapters/duckdb/instances';
 import { MysqlAdapter } from '../../src/adapters/mysql';
 import { PostgresAdapter } from '../../src/adapters/postgres';
 import { SqliteAdapter } from '../../src/adapters/sqlite';
@@ -16,6 +18,7 @@ import { runCompare, type CompareOutcome } from '../../src/features/compare/run'
 import { buildSyncScript } from '../../src/features/compare/syncScript';
 import type { Dialect, TableRef } from '../../src/shared/types';
 import { splitStatements } from '../../src/sql/splitStatements';
+import { duckDbSandbox } from '../helpers/duckdbFiles';
 import { MY, PG } from './targets';
 
 const opts = { maxRows: 1000 };
@@ -28,6 +31,11 @@ function sqliteFile(): string {
   writeFileSync(file, '');
   return file;
 }
+
+const duckDbDir = duckDbSandbox();
+const duckDbFile = join(duckDbDir, 'compare.duckdb');
+await createDuckDbFile(duckDbFile);
+afterAll(() => rmSync(duckDbDir, { recursive: true, force: true }));
 
 interface Case {
   readonly name: string;
@@ -43,6 +51,7 @@ const cases: Case[] = [
   { name: 'PostgreSQL', create: () => new PostgresAdapter(PG), schema: 'public', ddl: ddl('BOOLEAN', 'NUMERIC(10,2)') },
   { name: 'MySQL', create: () => new MysqlAdapter(MY), schema: 'ds_test', ddl: ddl('BOOLEAN', 'DECIMAL(10,2)') },
   { name: 'SQLite', create: () => new SqliteAdapter({ filePath: sqliteFile(), wasmPath }), schema: 'main', ddl: ddl('BOOLEAN', 'NUMERIC') },
+  { name: 'DuckDB', create: () => new DuckDbAdapter({ filePath: duckDbFile }), schema: 'main', ddl: ddl('BOOLEAN', 'DECIMAL(10,2)') },
 ];
 
 /** Keys chosen so locale order and code point order disagree ("B" < "a" < "é"). */

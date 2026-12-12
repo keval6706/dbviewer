@@ -71,7 +71,7 @@ function footerHtml(base) {
       <a href="${REPO_URL}/issues">Report a problem</a>
       <a href="${REPO_URL}/releases">Releases</a>
     </nav>
-    <p class="fine">PostgreSQL, MySQL and SQLite names and logos are trademarks of their owners.</p>
+    <p class="fine">PostgreSQL, MySQL, SQLite and DuckDB names and logos are trademarks of their owners.</p>
   </footer>`;
 }
 

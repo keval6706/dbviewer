@@ -15,7 +15,7 @@ const shape = z.object({
   name: z.string(),
   // Optional so forms from before connection folders still validate.
   folder: z.string().max(1024).optional(),
-  dialect: z.enum(['postgres', 'mysql', 'sqlite']),
+  dialect: z.enum(['postgres', 'mysql', 'sqlite', 'duckdb']),
   host: z.string(),
   port: z.string(),
   user: z.string(),

@@ -6,7 +6,13 @@ All notable changes to Data Studio are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- The DuckDB engine, needed to query Parquet files, is downloaded from the npm registry the first time it is used: only
+- **DuckDB connections**: open DuckDB databases (`.duckdb`, `.ddb`, `.db`), or query Parquet, CSV, TSV and JSON files with
+  SQL. A data file appears as a view you can browse, filter, sort, search, compare and export; other files in the same
+  folder can be joined by name. Browsing, row editing, manual transactions, execution plans, ER diagrams, Show CREATE and
+  most object actions work as for the other databases; import, monitor and backup do not apply. Results are streamed and
+  can be cancelled. DuckDB's automatic extension downloads are off; `INSTALL` works when you run it yourself.
+- `duckdb:///path` connection URLs.
+- The DuckDB engine, needed for these connections, is downloaded from the npm registry the first time it is used: only
   after you agree, and checked against a built-in SHA-512 checksum. **Install from File…** works without internet access, and
   **Install DuckDB Engine** and **Remove DuckDB Engine** manage it from the Command Palette.
 

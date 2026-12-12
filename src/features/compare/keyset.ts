@@ -3,6 +3,7 @@
  * Text keys are ordered by their text in a binary collation so every database orders them the
  * same way as compareCodePoints; numeric keys keep the column's own order (and its index).
  */
+import { assertNever } from '../../shared/dialects';
 import type { CellValue, Dialect, TableRef } from '../../shared/types';
 import { placeholder, qualifiedName, quoteIdent } from '../../sql/dialect';
 import type { KeyKind } from './values';
@@ -36,6 +37,11 @@ export function keyExpression(dialect: Dialect, key: KeyColumn): string {
       return `CAST(${column} AS BINARY)`;
     case 'sqlite':
       return `CAST(${column} AS TEXT) COLLATE BINARY`;
+    case 'duckdb':
+      // DuckDB compares text byte by byte unless a collation is set.
+      return `CAST(${column} AS VARCHAR)`;
+    default:
+      return assertNever(dialect);
   }
 }
 

@@ -2,20 +2,20 @@
 
 # Data Studio
 
-Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** databases without leaving VS Code.
+Browse, query and edit **PostgreSQL**, **MySQL/MariaDB**, **SQLite** and **DuckDB** databases, and run SQL on **Parquet, CSV and JSON files**, without leaving VS Code.
 
 Free and open source under the [MIT license](LICENSE). Website: <https://keval6706.github.io/dbviewer/>. No account, no telemetry: Data Studio connects straight from
 your machine to your databases and keeps passwords in your operating system's keychain.
-The only thing it downloads is the DuckDB engine, used to query Parquet files: from the npm registry, the first time you need it, and only after you agree.
+The only thing it downloads is the DuckDB engine, used for DuckDB databases and Parquet, CSV and JSON files: from the npm registry, the first time you need it, and only after you agree. DuckDB extensions are downloaded only if you run `INSTALL` yourself.
 
 ## Features
 
-- **Connections sidebar**: every database on a PostgreSQL server (each opens on demand), then schemas, then folders with counts: Tables, Views, Materialized Views, Foreign Tables, Functions, Sequences and Types (enums with their values, domains, composite and range types). Each table expands into Columns (type, PK, FK target, NOT NULL, default), Indexes, Foreign Keys, Constraints and Triggers; right-click an index, constraint or trigger and choose **Show Definition** to see its SQL. MySQL lists its databases, routines, indexes, foreign keys, CHECK constraints and triggers; SQLite its tables, views, indexes, foreign keys and triggers.
+- **Connections sidebar**: every database on a PostgreSQL server (each opens on demand), then schemas, then folders with counts: Tables, Views, Materialized Views, Foreign Tables, Functions, Sequences and Types (enums with their values, domains, composite and range types). Each table expands into Columns (type, PK, FK target, NOT NULL, default), Indexes, Foreign Keys, Constraints and Triggers; right-click an index, constraint or trigger and choose **Show Definition** to see its SQL. MySQL lists its databases, routines, indexes, foreign keys, CHECK constraints and triggers; SQLite its tables, views, indexes, foreign keys and triggers; DuckDB its schemas, tables, views, indexes, constraints, macros, sequences and types.
 - **Query editor**: **New Query** (the file icon in the Connections title bar, the icon on any connection, database, schema or table, the **Query** button in a table tab, or `Cmd/Ctrl+Alt+N`) opens a SQL editor bound to that connection and database. On a table it starts with `SELECT * … LIMIT 100`; **Select Top 100 Rows** runs it straight away. The status bar shows, and switches, the connection and database of the current editor.
 - **SQL editor**: a **Run** link above every statement, `Cmd/Ctrl+Enter` to run the selection or the statement under the cursor, and a Run button in the editor title bar for the whole file. Each SQL file remembers its connection, shown in the status bar (click it to switch).
 - **JSON**: JSON values are syntax-colored in the grid. Double-click one (or its `{ }` button) to open Mantine's JSON viewer, which is collapsible, with types, sizes, line numbers and copy. Editable tables add an Edit tab that checks the JSON.
 - **Results grid**: virtualized, so large results stay fast. Multi-statement scripts get one tab per statement. A running query shows its elapsed time and a **Cancel** button.
-- **Large results and slow queries**: PostgreSQL and MySQL rows are streamed. Once `maxQueryRows` rows have arrived, the statement is stopped on the server, so a huge `SELECT` cannot exhaust memory. Statements running longer than `queryTimeoutSeconds` are cancelled on the server, and the connection stays usable.
+- **Large results and slow queries**: PostgreSQL, MySQL and DuckDB rows are streamed. Once `maxQueryRows` rows have arrived, the statement is stopped on the server, so a huge `SELECT` cannot exhaust memory. Statements running longer than `queryTimeoutSeconds` are cancelled on the server, and the connection stays usable.
 - **Table editor**: paging, sorting by column, cell edits with an input that fits the column (a select for enums and MySQL SETs, date, date-time and time pickers, number inputs, a true/false toggle, a JSON editor that checks syntax, a UUID generator), and a side drawer to add a row or edit a whole row with every column typed, required fields marked and checked. Deletes too. Every change is shown as SQL for review, then applied **in one transaction**: if one statement fails, nothing is saved. If someone else changed a value you edited, or deleted a row you edited or deleted, after you loaded it, the save is rolled back and you can reload. Editing needs a primary key; views and keyless tables are read-only. Clearing a number, date or boolean cell sets it to NULL.
 - **Grid columns**: right-click a column header (or whole selected columns) to **Hide**, **Pin** (freeze on the left while scrolling sideways), **Move left / right** (`Alt+Shift+Left/Right` on the selected column), **Autofit width** (or double-click the resize handle), **Show all columns** and **Reset view**. Drag a header to move the column; dropping it among pinned columns pins it. In the table editor the **Columns** button lists every column with its type, searchable, to show or hide them, says how many are hidden, and resets the view. Hidden columns are only hidden from view: edits, pending changes and saving are unaffected, and Copy / Copy As copy only the visible selected columns. The table editor remembers the layout (order, hidden, pinned, widths) per table; when the table changes, new columns appear at the end and dropped ones are forgotten. Query results keep their layout until the tab is closed.
 - **Row actions** (right-click a selection in the table editor): **Duplicate row(s)** (`Ctrl/Cmd+D`) adds new rows with the same values, leaving keys, identity, auto-increment and generated columns to the database; **Set NULL** (`Shift+Delete` / `Shift+Backspace`) and **Set DEFAULT** for every selected cell (non-nullable, generated or default-less columns are skipped with a notice; SQLite cannot set existing rows to DEFAULT); **Fill down** copies the top cell of each selected column into the cells below; **Delete row(s)** (`Ctrl/Cmd+Delete` / `Ctrl/Cmd+Backspace`) marks the selected rows for deletion. They are ordinary unsaved changes: reviewed as SQL, saved together, or thrown away with **Discard**. Not offered on read-only tables and connections.
@@ -31,8 +31,8 @@ The only thing it downloads is the DuckDB engine, used to query Parquet files: f
 - **Table filters**: a search box that matches all columns, column filters (`=`, `≠`, contains, does not contain, starts with, ends with, `>`, `≥`, `<`, `≤`, in list, is NULL, is not NULL; the text operators ignore case), and a free-form WHERE condition. Filters can be saved per table, and **Clear** removes them all. Exports and row counts follow the active filters.
 - **Foreign key navigation**: foreign key cells are underlined. The **→** button opens the referenced table, filtered to that row.
 - **Query history and saved queries**: the **Saved Queries** and **Query History** views sit under the Data Studio sidebar. Run again, open in an editor, save, rename or delete. *Data Studio: Search Saved Queries and History…* searches both. History stays on this machine and can contain values from your queries; see the settings below to turn it off or limit it.
-- **Production safety**: each connection has an environment (None, Development, Staging or Production), shown in the Connections tree, the status bar (red for Production, yellow for Staging) and the table editor header. On Production, Data Studio asks before a SQL editor runs statements that change data, and before table edits are applied. An `UPDATE` or `DELETE` without a WHERE clause always asks first. A **Read-only** connection blocks writes in the SQL editor and the table editor. For PostgreSQL and MySQL it also sets the server session to read-only.
-- **Manual transactions**: the status bar shows **Auto-commit**, **Manual commit** or **Transaction open · N** for a SQL editor. Click it to switch mode, commit or roll back. While a transaction is open, **Commit** and **Roll Back** also appear in the editor title bar. Each manual-commit editor uses its own session. Closing the editor, or losing the connection, rolls the transaction back. PostgreSQL and MySQL only.
+- **Production safety**: each connection has an environment (None, Development, Staging or Production), shown in the Connections tree, the status bar (red for Production, yellow for Staging) and the table editor header. On Production, Data Studio asks before a SQL editor runs statements that change data, and before table edits are applied. An `UPDATE` or `DELETE` without a WHERE clause always asks first. A **Read-only** connection blocks writes in the SQL editor and the table editor. For PostgreSQL and MySQL it also sets the server session to read-only, and DuckDB databases are opened read-only.
+- **Manual transactions**: the status bar shows **Auto-commit**, **Manual commit** or **Transaction open · N** for a SQL editor. Click it to switch mode, commit or roll back. While a transaction is open, **Commit** and **Roll Back** also appear in the editor title bar. Each manual-commit editor uses its own session. Closing the editor, or losing the connection, rolls the transaction back. PostgreSQL, MySQL and DuckDB only.
 
 Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStorage (the OS keychain), never in settings files.
 
@@ -43,7 +43,7 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 - **Favorites**: right-click a table or view and choose **Add to Favorites**. A **Favorites** folder appears first under its connection (for PostgreSQL it covers every database of the server and shows each table's database and schema). Click a favorite to open it, or expand it like the table itself; **Remove from Favorites** takes it out again.
 - **Recent tables**: the last 10 tables you opened on a connection are listed, newest first, in a collapsed **Recent** folder under it. Clear them with the button on the folder, or *Data Studio: Clear Recent Tables* for every connection. Turn the folder (and the recording) off with `dataStudio.explorer.showRecentTables`.
 - **Duplicate Connection** (connection context menu): a copy named "*name* (copy)" in the same folder, with the same settings and saved password and SSH secret.
-- **Drag into the editor**: drag a table, view, column, schema, function, sequence or type from the tree into a SQL editor to insert its name. Tables, views, functions, sequences and types are written as `schema.name` (SQLite leaves out `main`); columns, indexes and the like by name. Names are quoted only when needed: double quotes for PostgreSQL and SQLite (including any upper-case name in PostgreSQL), backticks for MySQL, and always for reserved words. Drag several items to insert a comma-separated list.
+- **Drag into the editor**: drag a table, view, column, schema, function, sequence or type from the tree into a SQL editor to insert its name. Tables, views, functions, sequences and types are written as `schema.name` (SQLite and DuckDB leave out `main`); columns, indexes and the like by name. Names are quoted only when needed: double quotes for PostgreSQL, SQLite and DuckDB (including any upper-case name in PostgreSQL), backticks for MySQL, and always for reserved words. Drag several items to insert a comma-separated list.
 - **Copy Name** (context menu) copies the same name to the clipboard; on a database it copies the database name, on a connection its display name.
 
 ### Open SQLite files
@@ -51,8 +51,16 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 - The first time a file is opened, Data Studio adds a connection for it, named after the file, in an **Opened files** folder; opening it again (even through a symbolic link) reuses that connection, or any SQLite connection you already had for the same file. Turn off `dataStudio.sqlite.saveOpenedFiles` to keep these connections only until the window closes.
 - Files that aren't SQLite databases (or are empty), and files that can't be opened (damaged, locked, no permission), show a short message with **Open with the text editor**. *Reopen Editor With…* also switches between Data Studio and other editors.
 
+### DuckDB and data files
+- **Query a file with SQL**: add a connection of type **DuckDB** and choose a `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson` file. It appears as one view named after the file (`city sales.parquet` becomes `city_sales`), which you can browse, filter, sort, search, query, compare and export like a table. Results arrive a page at a time, and from Parquet only the columns a query uses are read, so files of many millions of rows open quickly.
+- **Join files**: other files in the same folder can be used by name, as in `SELECT * FROM sales JOIN 'customers.csv' c ON c.id = sales.customer_id`. Any other file works with its full path.
+- **DuckDB databases** (`.duckdb`, `.ddb`, `.db`): edit rows of tables with a primary key, use manual transactions, plans, ER diagrams, Show CREATE and the object actions below. A missing database can be created from the connection form.
+- **Types**: big integers and decimals keep every digit, timestamps keep their precision and time zone, and lists, structs, maps and unions are shown as JSON, in the JSON viewer too.
+- **Your files stay as they are**: opening a data file never writes to it. Tables you create on such a connection are kept in memory and are gone when you disconnect; `COPY … TO 'result.parquet'` saves them.
+- **No surprise downloads**: DuckDB's own automatic downloading of extensions is off. Reading `https://` or `s3://` addresses, for example, needs the `httpfs` extension: run `INSTALL httpfs; LOAD httpfs;` if you want DuckDB to fetch it from its servers. Extensions are kept in VS Code's storage folder for Data Studio, not in your home folder.
+
 ### SQL snippets
-Type a prefix in a SQL editor and press Tab to move between the placeholders. The snippets use plain SQL that works in all three databases (except `exp`: `EXPLAIN ANALYZE` needs PostgreSQL or MySQL 8.0.18+, and it runs the statement).
+Type a prefix in a SQL editor and press Tab to move between the placeholders. The snippets use plain SQL that works in every database (except `exp`: `EXPLAIN ANALYZE` needs PostgreSQL, DuckDB or MySQL 8.0.18+, and it runs the statement).
 
 | Prefix | Inserts |
 |---|---|
@@ -75,12 +83,12 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 - **Expand `*`**: with the caret right after `*` (or `t.*`) in a SELECT list, *Expand \* into columns* in the suggestions (Ctrl+Space) or the lightbulb replaces it with the column list, qualified by alias when the query has several tables or an alias, and quoted only where needed.
 - **Joins from foreign keys**: after `JOIN ` the suggestions start with tables related by a foreign key to the tables already in the query, inserted as `table alias ON …`; after `JOIN table alias ON ` they start with the join conditions, in either direction, with multi-column keys joined by `AND`.
 - **Format SQL** (Format Document, or *Data Studio: Format SQL*) in the dialect of the editor's connection; keyword case and indent are settings.
-- **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL. SQL pasted from ORMs and logs works too: `$1`, `$2` … on PostgreSQL and `?` on MySQL and SQLite (asked for in order, remembered by position). A type written next to a parameter (`$1::int`, `CAST(? AS DATE)`) is shown in the prompt. Parameters inside strings, comments and quoted names are left alone, and on PostgreSQL `?`, `?|` and `?&` stay jsonb operators.
+- **Query parameters**: write `:name` in a statement and Data Studio asks for the value when you run it (and remembers the last value per name). Type `NULL` for SQL NULL. SQL pasted from ORMs and logs works too: `$1`, `$2` … on PostgreSQL and DuckDB (which also takes `$name`), and `?` on MySQL, SQLite and DuckDB (asked for in order, remembered by position). A type written next to a parameter (`$1::int`, `CAST(? AS DATE)`) is shown in the prompt. Parameters inside strings, comments and quoted names are left alone, and on PostgreSQL `?`, `?|` and `?&` stay jsonb operators.
 - **Routines and triggers**: `CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT … BEGIN … END` bodies (MySQL, including `IF`, `LOOP`, `WHILE`, `REPEAT`, `CASE` and labels), PostgreSQL `BEGIN ATOMIC … END` and dollar-quoted bodies, and SQLite `CREATE TRIGGER … BEGIN … END` run as one statement. MySQL scripts can also use `DELIMITER $$` / `DELIMITER //` lines as in the mysql client.
-- **Run SQL scripts**: *Run SQL Script…* on a `.sql` file (editor title, tab or Explorer menu) or *Run SQL Scripts in Folder…* runs every statement with a live progress list, Stop, an option to continue after errors and an option to run everything in one transaction (PostgreSQL/MySQL).
+- **Run SQL scripts**: *Run SQL Script…* on a `.sql` file (editor title, tab or Explorer menu) or *Run SQL Scripts in Folder…* runs every statement with a live progress list, Stop, an option to continue after errors and an option to run everything in one transaction (PostgreSQL, MySQL and DuckDB).
 - **Run Query to File…** (editor context menu or Command Palette): runs the statement at the cursor (or the selected one) and streams every row, ignoring `dataStudio.maxQueryRows`, to CSV, TSV, JSON, JSON Lines or an Excel workbook. Memory stays flat however big the result is; a progress notification counts the rows and can cancel (the partial file is then removed). The read-only and production checks apply as for a normal run.
-- **Error detail**: a failed statement shows the server's full error: PostgreSQL severity, SQLSTATE, DETAIL, HINT, the line and column of the error (also underlined in the editor until you edit or run again) and the schema, table, column or constraint involved; MySQL error number and SQLSTATE.
-- **Execution plans**: *Explain Statement* and *Explain Analyze Statement* (editor title or context menu) show the plan as a tree with estimated and actual rows, cost and time, the most expensive step highlighted and big misestimates flagged, plus the raw plan. Analyze on a statement that changes data runs inside a transaction that is rolled back (PostgreSQL) or is refused (MySQL).
+- **Error detail**: a failed statement shows the server's full error: PostgreSQL severity, SQLSTATE, DETAIL, HINT, the line and column of the error (also underlined in the editor until you edit or run again) and the schema, table, column or constraint involved; MySQL error number and SQLSTATE; DuckDB the line and column.
+- **Execution plans**: *Explain Statement* and *Explain Analyze Statement* (editor title or context menu) show the plan as a tree with estimated and actual rows, cost and time, the most expensive step highlighted and big misestimates flagged, plus the raw plan. Analyze on a statement that changes data runs inside a transaction that is rolled back (PostgreSQL, and DuckDB except for statements that write files) or is refused (MySQL).
 
 ### Results and tables
 - **Cell selection** like a spreadsheet: click a cell, Shift+click or drag for a range, click a row number for the row,
@@ -95,7 +103,7 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 - **Charts**: switch a result from Grid to Chart (bar, line, area, pie, scatter) and pick the X and Y columns.
 - **Auto-refresh** for query results (read-only queries only) and for table tabs, every 5–60 seconds; it pauses while you edit.
 - **Row inspector**: *Inspect* (or Space/Enter) shows the selected row as a form with JSON values expanded, copy as JSON or INSERT, and **Referenced by**: tables whose foreign keys point at this row, with counts and a link that opens them filtered. **Transpose** shows the page with rows as columns.
-- **Import Data…** (table context menu): CSV, TSV, JSON and Excel files with a preview, column mapping and type warnings; runs in a transaction with stop or skip on errors, and Cancel. **Export to Excel** from tables and results.
+- **Import Data…** (table context menu, not on DuckDB): CSV, TSV, JSON and Excel files with a preview, column mapping and type warnings; runs in a transaction with stop or skip on errors, and Cancel. **Export to Excel** from tables and results.
 - **Compare Data…** (table context menu): compares two tables (on any connections) by key and lists added, changed and removed rows; **Generate Sync Script** opens the statements that make the target match the source in an editor for review. Nothing runs automatically.
 
 ### Schema
@@ -105,20 +113,20 @@ Type a prefix in a SQL editor and press Tab to move between the placeholders. Th
 ### Managing objects
 Right-click items in the Connections view to create, rename and drop them. Native input boxes and pickers collect the details.
 
-| Action | PostgreSQL | MySQL/MariaDB | SQLite |
-|---|---|---|---|
-| Create / drop database | yes (drop offers `WITH (FORCE)` on 13+ when other sessions are connected) | yes (charset/collation optional) | no: a database is a file |
-| Rename database | yes | no (MySQL cannot rename databases) | no |
-| Create / rename / drop schema | yes (drop: only if empty, or CASCADE) | a schema is a database | no |
-| New Table | opens a `CREATE TABLE` template (identity id, `created_at`, `updated_at`) in an editor bound to the connection | same, with `AUTO_INCREMENT` | same, with `INTEGER PRIMARY KEY` |
-| Rename / drop table, view, materialized view | yes (drop with optional CASCADE) | yes | tables; views can only be dropped |
-| Empty Table (Truncate) | `TRUNCATE` with optional `RESTART IDENTITY` and `CASCADE` | `TRUNCATE` | `DELETE FROM`, optionally resetting the `AUTOINCREMENT` counter |
-| Duplicate Table (structure, or structure and data) | `LIKE … INCLUDING ALL` + `INSERT … SELECT` | `CREATE TABLE … LIKE` + `INSERT … SELECT` | original `CREATE TABLE` with the new name + `INSERT … SELECT` |
-| Refresh Materialized View | yes, optionally `CONCURRENTLY` | – | – |
-| Add / rename / drop column | yes | yes (rename needs MySQL 8.0 / MariaDB 10.5.2) | yes |
-| Create index (pick columns, unique or not) | yes | yes | yes |
-| Rename indexes, constraints, foreign keys, triggers, sequences, functions, types | yes | indexes only | no |
-| Drop indexes, constraints, foreign keys, triggers, sequences, functions, types | yes | all but types | indexes and triggers |
+| Action | PostgreSQL | MySQL/MariaDB | SQLite | DuckDB |
+|---|---|---|---|---|
+| Create / drop database | yes (drop offers `WITH (FORCE)` on 13+ when other sessions are connected) | yes (charset/collation optional) | no: a database is a file | no: a database is a file |
+| Rename database | yes | no (MySQL cannot rename databases) | no | no |
+| Create / rename / drop schema | yes (drop: only if empty, or CASCADE) | a schema is a database | no | create and drop |
+| New Table | opens a `CREATE TABLE` template (identity id, `created_at`, `updated_at`) in an editor bound to the connection | same, with `AUTO_INCREMENT` | same, with `INTEGER PRIMARY KEY` | same, with a `UUID` key |
+| Rename / drop table, view, materialized view | yes (drop with optional CASCADE) | yes | tables; views can only be dropped | yes |
+| Empty Table (Truncate) | `TRUNCATE` with optional `RESTART IDENTITY` and `CASCADE` | `TRUNCATE` | `DELETE FROM`, optionally resetting the `AUTOINCREMENT` counter | `TRUNCATE` |
+| Duplicate Table (structure, or structure and data) | `LIKE … INCLUDING ALL` + `INSERT … SELECT` | `CREATE TABLE … LIKE` + `INSERT … SELECT` | original `CREATE TABLE` with the new name + `INSERT … SELECT` | as SQLite |
+| Refresh Materialized View | yes, optionally `CONCURRENTLY` | – | – | – |
+| Add / rename / drop column | yes | yes (rename needs MySQL 8.0 / MariaDB 10.5.2) | yes | yes |
+| Create index (pick columns, unique or not) | yes | yes | yes | yes |
+| Rename indexes, constraints, foreign keys, triggers, sequences, functions, types | yes | indexes only | no | no |
+| Drop indexes, constraints, foreign keys, triggers, sequences, functions, types | yes | all but types | indexes and triggers | indexes, sequences, macros and types |
 
 Safety:
 - The exact SQL is shown in a confirmation dialog before anything runs, along with the connection's name. On a production connection the dialog says **PRODUCTION**.
@@ -128,14 +136,14 @@ Safety:
 - Statements run on a separate session, never inside an editor's open transaction. PostgreSQL `CREATE`/`DROP DATABASE` run outside a transaction on the connection's own database. You cannot rename or drop the database the connection opens.
 - After a change, the tree refreshes, open tabs of dropped or renamed tables close, and the statements are added to Query History.
 
-Limits: duplicating a table copies neither foreign keys nor triggers on PostgreSQL and MySQL. On SQLite it does not copy separate indexes or triggers. PostgreSQL `serial` columns in the copy keep using the original sequence, while identity columns get their own sequence, moved past the copied values. MySQL commits DDL immediately, so a failed copy can leave behind an empty new table. Views and materialized views use the same menu as tables, so actions that only apply to tables tell you when they don't apply.
+Limits: duplicating a table copies neither foreign keys nor triggers on PostgreSQL and MySQL. On SQLite and DuckDB it does not copy separate indexes or triggers. PostgreSQL `serial` columns in the copy keep using the original sequence, while identity columns get their own sequence, moved past the copied values. MySQL commits DDL immediately, so a failed copy can leave behind an empty new table. Views and materialized views use the same menu as tables, so actions that only apply to tables tell you when they don't apply.
 
 ### Administration
-- **Open Monitor** on a connection: sessions and running queries, locks and blocking chains, and server details; cancel a query or end a session (asks first, refused on read-only connections).
-- **Backup Database…** and **Restore Database…** run `pg_dump`/`pg_restore`/`psql` or `mysqldump`/`mysql` with their common options, or copy a SQLite file. Passwords go through environment variables or a temporary option file, never the command line. Tool paths are machine settings. Restore is refused on read-only connections and asks you to type the name on production.
+- **Open Monitor** on a connection: sessions and running queries, locks and blocking chains, and server details; cancel a query or end a session (asks first, refused on read-only connections). Not for DuckDB, which has no server.
+- **Backup Database…** and **Restore Database…** run `pg_dump`/`pg_restore`/`psql` or `mysqldump`/`mysql` with their common options, or copy a SQLite file. Not for DuckDB: copy its file while it is not open, or run `EXPORT DATABASE`. Passwords go through environment variables or a temporary option file, never the command line. Tool paths are machine settings. Restore is refused on read-only connections and asks you to type the name on production.
 
 ### Connections
-- **Connection URL**: paste `postgres://…`, `mysql://…` or a `sqlite:` path into the form, or use *Add Connection from URL…*.
+- **Connection URL**: paste `postgres://…`, `mysql://…`, a `sqlite:` or a `duckdb:` path (`duckdb:///data/sales.parquet`) into the form, or use *Add Connection from URL…*.
 - **Find Connections in Workspace** reads `.env` files, docker-compose, Rails `database.yml` and Spring `application.properties`/`yml` and offers what it finds (passwords are never shown).
 - **SSH hosts** from `~/.ssh/config` are suggested in the form.
 - **Folders** group connections in the tree (*Move to Folder…*, *Rename Folder…*).
@@ -158,8 +166,8 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 |---|---|---|
 | `dataStudio.pageSize` | 200 | Rows per page in the table editor |
 | `dataStudio.grid.nullText` | NULL | Text of the badge shown for SQL NULL in grids (tabs opened after a change) |
-| `dataStudio.maxQueryRows` | 10000 | Rows kept from one query result or table export; PostgreSQL and MySQL stop the query on the server after this many |
-| `dataStudio.queryTimeoutSeconds` | 300 | Cancel PostgreSQL and MySQL statements that run longer than this; `0` turns it off |
+| `dataStudio.maxQueryRows` | 10000 | Rows kept from one query result or table export; PostgreSQL, MySQL and DuckDB stop the query after this many |
+| `dataStudio.queryTimeoutSeconds` | 300 | Cancel PostgreSQL, MySQL and DuckDB statements that run longer than this; `0` turns it off |
 | `dataStudio.history.enabled` | true | Keep a history of statements run from SQL editors, on this machine only |
 | `dataStudio.history.maxEntries` | 1000 | How many statements the query history keeps (10–10000) |
 | `dataStudio.format.keywordCase` | upper | Keyword case when formatting SQL (upper, lower, preserve) |
@@ -173,10 +181,10 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 
 ## The DuckDB engine
 
-Querying Parquet files needs [DuckDB](https://duckdb.org), which is too large to ship in the extension. The first time you need it, Data Studio asks whether to download it (19 to 28 MB, 58 to 101 MB on disk) from `registry.npmjs.org`. Nothing is downloaded unless you agree, and the file is used only if its SHA-512 checksum matches the one built into Data Studio. It is stored in VS Code's storage folder for this extension. A Data Studio update that comes with a newer DuckDB asks again.
+DuckDB databases and Parquet, CSV and JSON files need [DuckDB](https://duckdb.org), which is too large to ship in the extension. The first time you need it, Data Studio asks whether to download it (19 to 28 MB, 58 to 101 MB on disk) from `registry.npmjs.org`. Nothing is downloaded unless you agree, and the file is used only if its SHA-512 checksum matches the one built into Data Studio. It is stored in VS Code's storage folder for this extension. A Data Studio update that comes with a newer DuckDB asks again.
 
 - **Without internet access**: choose **Install from File…** in that question. It names the `.tgz` file to get on another computer, for example with `npm pack @duckdb/node-bindings-win32-x64@2.0.1-r.1` (use your platform and the version in the file name), and the same checksum is required.
-- **Data Studio: Install DuckDB Engine** installs it ahead of time, and **Data Studio: Remove DuckDB Engine** frees the disk space.
+- **Data Studio: Install DuckDB Engine** installs it ahead of time, and **Data Studio: Remove DuckDB Engine** frees the disk space (extensions you installed with `INSTALL` stay).
 - It is available for macOS, Windows and Linux (glibc and musl) on x64 and arm64.
 
 ## Known limits
@@ -192,6 +200,11 @@ Querying Parquet files needs [DuckDB](https://duckdb.org), which is too large to
 - MySQL reports the warning count of a `SELECT` only through `SHOW WARNINGS`, so after each row-returning statement in the results tab Data Studio asks for them (one extra round trip). The error line and column are shown for PostgreSQL only, and not when `:name` parameters were rewritten in the statement.
 - The read-only and missing-WHERE checks classify statements by their keywords, and comments and strings are ignored. Unusual SQL can be misclassified. For PostgreSQL and MySQL, the server-side read-only session is the real guarantee, not the keyword check.
 - Manual transactions are not available for SQLite.
+- DuckDB lets one program write to a database file, or several only read it, so a file that is open in another program or VS Code window cannot be opened. Within one window all tabs share it; two connections to the same file must have the same Read-only setting, and a file open in one connection cannot be attached (`ATTACH`) in another.
+- A **Read-only** DuckDB connection opens the database file read-only, which DuckDB enforces. DuckDB has no such mode for what lies outside that file, so Data Studio itself refuses statements such as `COPY … TO`, `EXPORT`, `ATTACH`, `INSTALL`, `LOAD` and `CALL`, judging by the kind of statement DuckDB reports and by its keywords. Reading is not limited: a query can read any file your user account can read. On connections to data files only that check protects your files.
+- On DuckDB, Import Data is not available (`INSERT INTO t SELECT * FROM 'file.csv'` does it), schemas, indexes, sequences and types cannot be renamed, and neither can tables that have indexes or foreign keys, or that foreign keys point at. Show CREATE cannot tell default values of macro parameters or the fields of struct types.
+- DuckDB: a schema with the same name as its file (`sales` in `sales.duckdb`) cannot be addressed as `sales.table`; write `sales.sales.table`, or rename the file. Files next to the opened one cannot be found by name when the folder's name contains a comma; use the full path.
+- In DuckDB SQL a `:name` right after a list's opening bracket (`list[:n]`) is a slice, not a parameter; use `$n` there. Parameters in arithmetic may need a type (`id + $1::INT`).
 - Go to Table/Object and Workspace Symbols list PostgreSQL objects of each connection's default database only.
 - Routine bodies are recognised by their keywords. A MySQL routine whose body starts with `IF`, `LOOP`, `WHILE` or `REPEAT` without a `BEGIN` (other than a trigger's) is split on its semicolons; wrap the body in `BEGIN … END` or use `DELIMITER`.
 - Compare Data can't compare binary columns, and sync INSERTs into `GENERATED ALWAYS` identity columns fail.
@@ -215,6 +228,8 @@ Integration tests run against throwaway databases in Docker:
 docker compose -f docker-compose.test.yml -p datastudio-test up -d
 pnpm run test:integration
 ```
+
+The DuckDB tests (`vitest run --dir test/integration duckdb`) need no Docker: they use the engine installed as a development dependency and never download one.
 
 End-to-end tests run inside a real VS Code window: your local VS Code on macOS, otherwise a downloaded one (`VSCODE_VERSION` picks the version, `VSCODE_PATH` a specific binary):
 
@@ -250,4 +265,4 @@ Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 
 [MIT](LICENSE)
 
-The PostgreSQL, MySQL and SQLite logos in `media/db/` come from [Simple Icons](https://simpleicons.org) (CC0). They are trademarks of their owners and are used only to show which database a connection uses.
+The PostgreSQL, MySQL, SQLite and DuckDB logos in `media/db/` come from [Simple Icons](https://simpleicons.org) (CC0). They are trademarks of their owners and are used only to show which database a connection uses.

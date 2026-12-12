@@ -196,7 +196,7 @@ export class TransactionManager implements vscode.Disposable {
     if (manual) {
       const dialect = this.manager.config(connectionId).dialect;
       if (dialect === 'sqlite') {
-        void vscode.window.showInformationMessage('Manual transactions are available for PostgreSQL and MySQL connections.');
+        void vscode.window.showInformationMessage('Manual transactions are available for PostgreSQL, MySQL and DuckDB connections.');
         return;
       }
       this.nextChannel += 1;
@@ -285,7 +285,7 @@ export class TransactionManager implements vscode.Disposable {
     }
     const dialect = this.manager.config(connectionId).dialect;
     if (dialect === 'sqlite') {
-      throw new Error('Manual transactions are available for PostgreSQL and MySQL connections. Switch this editor to auto-commit to run on this connection.');
+      throw new Error('Manual transactions are available for PostgreSQL, MySQL and DuckDB connections. Switch this editor to auto-commit to run on this connection.');
     }
     const previous = { connectionId: state.connectionId, database: state.database };
     state.connectionId = connectionId;

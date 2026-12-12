@@ -1,5 +1,5 @@
 /**
- * Binds query parameters (`:name`, PostgreSQL `$n`, MySQL/SQLite `?`; see scanParameters.ts) by
+ * Binds query parameters (`:name`, PostgreSQL/DuckDB `$n`, MySQL/SQLite/DuckDB `?`; see scanParameters.ts) by
  * rewriting them to driver placeholders. Pure (no vscode import) so it can be unit tested.
  */
 import type { CellValue, Dialect } from '../../shared/types';
@@ -88,7 +88,7 @@ function bindOccurrences(sql: string, dialect: Dialect, values: Readonly<Record<
 
 /**
  * Rewrites parameters to the dialect's placeholders and lists the values in placeholder order.
- * Every occurrence gets its own placeholder, even on PostgreSQL: the server infers each
+ * Every occurrence gets its own placeholder, even on PostgreSQL and DuckDB: the server infers each
  * placeholder's type from where it is used, so `id = :v OR name = :v` works with one text value.
  * Throws when a parameter has no value, so a statement never runs with a missing parameter.
  */

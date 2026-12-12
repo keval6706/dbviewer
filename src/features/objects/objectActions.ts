@@ -1,4 +1,5 @@
 /** Rename and drop indexes, constraints, foreign keys, triggers, sequences, routines and types. */
+import { DIALECT_NAME, isFileDialect } from '../../shared/dialects';
 import { pgIsDomain } from './catalog';
 import { runPlan, writableConfig, type ObjectDeps } from './execute';
 import { askCascade, askName } from './prompts';
@@ -6,8 +7,6 @@ import { buildDropObject, buildRenameObject, canDropObject, canRenameObject, LEA
 import type { ObjectTarget } from './target';
 
 type Leaf = Extract<ObjectTarget, { kind: 'leaf' }>;
-
-const DIALECT_NAME = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlite: 'SQLite' } as const;
 
 function describe(object: LeafObject): string {
   const where = object.table ? ` on ${object.table}` : '';
@@ -45,7 +44,7 @@ export async function dropLeaf(deps: ObjectDeps, target: Leaf): Promise<void> {
   const config = writableConfig(deps, target.scope, `drop a ${LEAF_LABEL[target.object.kind]}`);
   if (!config) return;
   if (!canDropObject(config.dialect, target.object.kind)) {
-    const hint = config.dialect === 'sqlite' ? ' SQLite can only change table constraints by recreating the table.' : '';
+    const hint = isFileDialect(config.dialect) ? ` ${DIALECT_NAME[config.dialect]} can only change table constraints by recreating the table.` : '';
     deps.ui.info(`${DIALECT_NAME[config.dialect]} cannot drop a ${LEAF_LABEL[target.object.kind]} directly.${hint}`);
     return;
   }

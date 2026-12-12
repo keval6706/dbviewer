@@ -1,17 +1,16 @@
 /** "Add Connection from URL…": parse a pasted URL, ask for a name, save (password as a secret). */
 import * as vscode from 'vscode';
+import { DEFAULT_PORTS } from '../../connections/model';
 import type { ConnectionStore } from '../../connections/store';
 import { NAME_MAX } from '../../shared/connectionRules';
 import { parseConnectionUrl, suggestConnectionName } from '../../shared/connectionUrl';
 import { offerNextStep, saveNewConnection, takenNames } from './create';
 import { uniqueName } from './transfer';
 
-const DEFAULT_PORT = { postgres: 5432, mysql: 3306, sqlite: 0 } as const;
-
 export async function addConnectionFromUrl(store: ConnectionStore, refresh: () => void): Promise<void> {
   const url = await vscode.window.showInputBox({
     title: 'Add Connection from URL',
-    prompt: 'postgres://user:password@host:5432/db?sslmode=require, mysql://…, mariadb://… or sqlite:///full/path/app.db. Hidden because it may contain a password.',
+    prompt: 'postgres://user:password@host:5432/db?sslmode=require, mysql://…, mariadb://…, sqlite:///full/path/app.db or duckdb:///full/path/sales.parquet. Hidden because it may contain a password.',
     placeHolder: 'postgres://user:password@localhost:5432/app',
     password: true,
     ignoreFocusOut: true,
@@ -42,7 +41,7 @@ export async function addConnectionFromUrl(store: ConnectionStore, refresh: () =
   });
   if (!name?.trim()) return;
   const { password, port, ...fields } = parsed.value;
-  const config = await saveNewConnection(store, { ...fields, name: name.trim(), port: port || DEFAULT_PORT[fields.dialect] }, password);
+  const config = await saveNewConnection(store, { ...fields, name: name.trim(), port: port || DEFAULT_PORTS[fields.dialect] }, password);
   refresh();
   await offerNextStep(config, `Added connection "${config.name}".`);
 }

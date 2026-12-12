@@ -29,7 +29,7 @@ export function buildAddColumn(dialect: Dialect, table: TableRef, column: NewCol
   return `ALTER TABLE ${qualifiedName(dialect, table)} ADD COLUMN ${quoteIdent(dialect, column.name)} ${type}${defaultValue}${notNull}`;
 }
 
-/** RENAME COLUMN: PostgreSQL, MySQL 8.0+, MariaDB 10.5.2+ and SQLite 3.25+. */
+/** RENAME COLUMN: PostgreSQL, MySQL 8.0+, MariaDB 10.5.2+, SQLite 3.25+ and DuckDB. */
 export function buildRenameColumn(dialect: Dialect, table: TableRef, column: string, newName: string): string {
   return `ALTER TABLE ${qualifiedName(dialect, table)} RENAME COLUMN ${quoteIdent(dialect, column)} TO ${quoteIdent(dialect, newName)}`;
 }
@@ -64,4 +64,5 @@ export const COMMON_TYPES: Readonly<Record<Dialect, readonly string[]>> = {
   postgres: ['text', 'varchar(255)', 'integer', 'bigint', 'numeric(12,2)', 'boolean', 'timestamptz', 'date', 'uuid', 'jsonb', 'bytea', 'double precision'],
   mysql: ['VARCHAR(255)', 'TEXT', 'INT', 'BIGINT', 'DECIMAL(12,2)', 'TINYINT(1)', 'DATETIME', 'TIMESTAMP', 'DATE', 'JSON', 'BLOB', 'DOUBLE'],
   sqlite: ['TEXT', 'INTEGER', 'REAL', 'NUMERIC', 'BLOB'],
+  duckdb: ['VARCHAR', 'INTEGER', 'BIGINT', 'DOUBLE', 'DECIMAL(12,2)', 'BOOLEAN', 'TIMESTAMP', 'TIMESTAMPTZ', 'DATE', 'UUID', 'JSON', 'BLOB', 'VARCHAR[]'],
 };

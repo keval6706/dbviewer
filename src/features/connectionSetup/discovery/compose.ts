@@ -1,4 +1,5 @@
 /** Finds PostgreSQL and MySQL/MariaDB services with a published port in docker-compose files. */
+import { isFileDialect } from '../../../shared/dialects';
 import type { Dialect } from '../../../shared/types';
 import { DEFAULT_PORT, fromFields, type DiscoveredConnection } from './candidate';
 import { interpolate } from './dotenv';
@@ -45,7 +46,7 @@ function publishedPort(entry: YamlValue, target: number, dotEnv: Vars): Publishe
 function dialectOfService(name: string, service: YamlValue): Dialect | undefined {
   const image = yamlText(yamlGet(service, 'image'));
   const dialect = dialectFromName(image || name);
-  return dialect === 'sqlite' ? undefined : dialect;
+  return !dialect || isFileDialect(dialect) ? undefined : dialect;
 }
 
 function credentials(dialect: Dialect, env: Map<string, string>): { user: string; password: string; database: string } {

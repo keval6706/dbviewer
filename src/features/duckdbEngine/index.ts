@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { setExtensionDirectory } from '../../adapters/duckdb/instances';
 import { isDuckDBLoaded, setEngineLocator } from '../../duckdb/engine';
 import { EngineDeclinedError } from '../../duckdb/install/errors';
 import { createInstaller, type EngineInstaller } from '../../duckdb/install/installer';
@@ -51,6 +52,8 @@ async function remove(installer: EngineInstaller): Promise<void> {
 /** Downloads DuckDB's engine the first time it is needed, with the user's consent; see src/duckdb/install. */
 export function register(ctx: FeatureContext): vscode.Disposable[] {
   const { context } = ctx;
+  // Extensions the user installs with INSTALL go here, not to ~/.duckdb. Beside the engine's folder, whose cleanup they must survive.
+  setExtensionDirectory(vscode.Uri.joinPath(context.globalStorageUri, 'duckdb-extensions').fsPath);
   const installer = createInstaller({
     root: vscode.Uri.joinPath(context.globalStorageUri, 'duckdb').fsPath,
     release: engineRelease,

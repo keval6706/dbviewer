@@ -3,16 +3,18 @@
  *
  * Styles:
  * - `:name` on every database;
- * - `$1`, `$2` … on PostgreSQL (one value per number);
- * - `?` on MySQL and SQLite (one value per mark, numbered in order), and SQLite's `?NNN`.
+ * - `$1`, `$2` … on PostgreSQL and DuckDB (one value per number), and DuckDB's `$name`;
+ * - `?` on MySQL, SQLite and DuckDB (one value per mark, numbered in order), and `?NNN` on the last two.
  *
  * Never parameters: anything inside comments, string literals, quoted identifiers or dollar-quoted
- * bodies; `::type` casts and `:=`; a colon glued to a word (array slices like `a[lo:hi]`); `?`, `?|`
+ * bodies; `::type` casts and `:=`; a colon glued to a word (array slices like `a[lo:hi]`) or that separates
+ * struct keys or slice bounds in DuckDB; `?`, `?|`
  * and `?&` on PostgreSQL (jsonb operators); `$n` inside CREATE FUNCTION / PROCEDURE and PREPARE,
  * where it names an argument.
  */
 import type { Dialect } from '../../shared/types';
 import { blankCommentsAndStrings } from '../../sql/statementSafety';
+import { separatorColons } from './duckdbColons';
 
 export interface ParameterOccurrence {
   /** `name` for `:name`, `$1` for `$1`, `?1` for the first `?`. */
@@ -85,6 +87,15 @@ function dollarAt(scan: string, i: number, last: number): Found | undefined {
   return NAME_CHAR.test(scan[end] ?? '') ? undefined : { name: scan.slice(i, end), end, lastPositional: last };
 }
 
+/** DuckDB's own named parameters, `$name`. */
+function dollarNameAt(scan: string, i: number, last: number): Found | undefined {
+  if (!NAME_START.test(scan[i + 1] ?? '') || (i > 0 && IDENT_BEFORE.test(scan[i - 1]))) {
+    return undefined;
+  }
+  const end = runEnd(scan, i + 2, NAME_CHAR);
+  return { name: scan.slice(i, end), end, lastPositional: last };
+}
+
 function questionAt(scan: string, i: number, last: number, numbered: boolean): Found {
   const end = numbered ? runEnd(scan, i + 1, DIGIT) : i + 1;
   const number = end > i + 1 ? Number(scan.slice(i + 1, end)) : last + 1;
@@ -94,20 +105,21 @@ function questionAt(scan: string, i: number, last: number, numbered: boolean): F
 function parameterAt(scan: string, i: number, dialect: Dialect, last: number, dollars: boolean): Found | undefined {
   const ch = scan[i];
   if (ch === ':') return namedAt(scan, i, last);
-  if (ch === '$' && dollars) return dollarAt(scan, i, last);
-  if (ch === '?' && dialect !== 'postgres') return questionAt(scan, i, last, dialect === 'sqlite');
+  if (ch === '$' && dollars) return dollarAt(scan, i, last) ?? (dialect === 'duckdb' ? dollarNameAt(scan, i, last) : undefined);
+  if (ch === '?' && dialect !== 'postgres') return questionAt(scan, i, last, dialect === 'sqlite' || dialect === 'duckdb');
   return undefined;
 }
 
 /** Every parameter in order of appearance. `lastPositional` is the highest `?` number of earlier statements. */
 export function scanParameters(sql: string, dialect: Dialect, lastPositional = 0): ParameterScan {
   const scan = blankCommentsAndStrings(sql, dialect === 'mysql');
-  const dollars = dialect === 'postgres' && !ARGUMENT_CONTEXT.test(scan);
+  const dollars = (dialect === 'postgres' || dialect === 'duckdb') && !ARGUMENT_CONTEXT.test(scan);
+  const separators = dialect === 'duckdb' ? separatorColons(sql, scan) : undefined;
   const occurrences: ParameterOccurrence[] = [];
   let last = lastPositional;
   let i = 0;
   while (i < scan.length) {
-    const found = parameterAt(scan, i, dialect, last, dollars);
+    const found = separators?.has(i) ? undefined : parameterAt(scan, i, dialect, last, dollars);
     if (!found) {
       i += 1;
       continue;

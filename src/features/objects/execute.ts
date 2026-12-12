@@ -78,7 +78,7 @@ async function record(deps: ObjectDeps, scope: ObjectScope, database: string | u
 
 /**
  * Asks for confirmation, then runs the plan. Returns true when it ran successfully.
- * PostgreSQL and MySQL use a dedicated session that is closed afterwards; SQLite uses the
+ * PostgreSQL, MySQL and DuckDB use a dedicated session that is closed afterwards; SQLite uses the
  * connection's own session, because a second session would hold a separate copy of the file.
  */
 export async function runPlan(deps: ObjectDeps, scope: ObjectScope, plan: ObjectPlan, affected?: AffectedObjects): Promise<boolean> {

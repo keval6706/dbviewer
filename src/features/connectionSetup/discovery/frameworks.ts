@@ -1,5 +1,6 @@
 /** Rails config/database.yml and Spring application.properties / application.yml. */
 import { parseConnectionUrl, type ConnectionUrlOptions } from '../../../shared/connectionUrl';
+import { isFileDialect } from '../../../shared/dialects';
 import { describeTarget, fromFields, fromParsedUrl, type DiscoveredConnection } from './candidate';
 import { dialectFromName } from './envCandidates';
 import { isYamlMap, parseYamlDocuments, yamlText, type YamlMap, type YamlValue } from './miniYaml';
@@ -33,8 +34,8 @@ function railsEntry(envName: string, config: YamlMap, options: FrameworkOptions)
   const dialect = dialectFromName(get('adapter'));
   if (!dialect) return undefined;
   const name = (target: string) => `${target} (Rails ${envName})`;
-  if (dialect === 'sqlite') {
-    const parsed = get('database') ? parseConnectionUrl(`sqlite:${get('database').startsWith('/') ? '//' : ''}${get('database')}`, options) : undefined;
+  if (isFileDialect(dialect)) {
+    const parsed = get('database') ? parseConnectionUrl(`${dialect}:${get('database').startsWith('/') ? '//' : ''}${get('database')}`, options) : undefined;
     return parsed?.ok ? fromFields({ dialect, filePath: parsed.value.filePath }, name(describeTarget(parsed.value)), origin) : undefined;
   }
   const host = get('host') || 'localhost';

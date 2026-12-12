@@ -2,6 +2,7 @@
  * SQL formatting with sql-formatter. Pure (no vscode import) so it can be unit tested.
  */
 import { format, type FormatOptionsWithLanguage, type ParamTypes, type SqlLanguage } from 'sql-formatter';
+import { assertNever } from '../../shared/dialects';
 import type { Dialect } from '../../shared/types';
 
 export type KeywordCase = 'upper' | 'lower' | 'preserve';
@@ -24,8 +25,12 @@ export function formatterLanguage(dialect: Dialect | undefined): SqlLanguage {
       return 'mysql';
     case 'sqlite':
       return 'sqlite';
-    default:
+    case 'duckdb':
+      return 'duckdb';
+    case undefined:
       return 'sql';
+    default:
+      return assertNever(dialect);
   }
 }
 

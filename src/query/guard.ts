@@ -17,8 +17,8 @@ function shorten(sql: string): string {
  * `error` is shown in the results tab; null means the user chose not to run.
  */
 export async function guardStatements(config: ConnectionConfig, statements: readonly string[]): Promise<GuardResult> {
-  const mysql = config.dialect === 'mysql';
-  const writes = statements.filter((s) => !isReadOnlyStatement(s, mysql));
+  const { dialect } = config;
+  const writes = statements.filter((s) => !isReadOnlyStatement(s, dialect));
 
   if (config.readOnly && writes.length) {
     return {
@@ -33,14 +33,14 @@ export async function guardStatements(config: ConnectionConfig, statements: read
 
   const reasons: string[] = [];
   for (const sql of statements) {
-    const missing = findMissingWhere(sql, mysql);
+    const missing = findMissingWhere(sql, dialect);
     if (missing) {
       reasons.push(`${missing.kind} on ${missing.table} has no WHERE clause, so it affects every row.`);
     }
   }
   const production = config.environment === 'production';
   if (production && writes.length) {
-    const schema = writes.filter((s) => isSchemaChange(s, mysql)).length;
+    const schema = writes.filter((s) => isSchemaChange(s, dialect)).length;
     reasons.push(
       `${writes.length} statement(s) will change data on the PRODUCTION connection "${config.name}"` +
         (schema ? `, including ${schema} DROP/TRUNCATE/ALTER.` : '.'),

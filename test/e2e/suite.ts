@@ -15,6 +15,7 @@ import { OBJECT_COMMANDS, runObjectCommand } from '../../src/features/objects/in
 import type { ObjectUi } from '../../src/features/objects/ui';
 import { canonicalPath } from '../../src/features/sqliteFiles/paths';
 import type { SqliteOverviewStatus } from '../../src/features/sqliteFiles/overview';
+import { defineDuckDbTests } from './duckdb';
 
 const EXTENSION_ID = 'KevalGangani.data-studio';
 
@@ -730,6 +731,7 @@ export function run(): Promise<void> {
   const mocha = new Mocha({ ui: 'tdd', color: true });
   mocha.suite.emit('pre-require', globalThis, 'suite.js', mocha);
   defineTests();
+  defineDuckDbTests(api);
   return new Promise((resolve, reject) => {
     mocha.run((failures) => (failures > 0 ? reject(new Error(`${failures} e2e test(s) failed`)) : resolve()));
   });

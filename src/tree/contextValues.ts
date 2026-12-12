@@ -1,5 +1,6 @@
 /** Tree contextValues of relation nodes. Pure, unit-tested; package.json menus match on them. */
 import type { TableKind } from '../adapters/types';
+import type { Dialect } from '../shared/types';
 
 const KIND_SUFFIX: Readonly<Record<TableKind, string>> = {
   table: '',
@@ -15,6 +16,19 @@ const KIND_SUFFIX: Readonly<Record<TableKind, string>> = {
  */
 export function relationContextValue(kind: TableKind, favorite: boolean): string {
   return `table${KIND_SUFFIX[kind]}${favorite ? '.favorite' : ''}`;
+}
+
+/**
+ * `connection.connected` or `connection.disconnected`, with `duckdb.` in the middle for DuckDB, which
+ * has no monitor, backup or CREATE DATABASE: their menus match the plain values only.
+ */
+export function connectionContextValue(dialect: Dialect, connected: boolean): string {
+  return `connection.${dialect === 'duckdb' ? 'duckdb.' : ''}${connected ? 'connected' : 'disconnected'}`;
+}
+
+/** MySQL schemas are databases, so they offer database actions; DuckDB cannot rename a schema. */
+export function schemaContextValue(dialect: Dialect | undefined): string {
+  return dialect === 'mysql' || dialect === 'duckdb' ? `schema.${dialect}` : 'schema';
 }
 
 /** Every relation contextValue, for tests and documentation. */

@@ -22,6 +22,7 @@ import { sqliteFileOverviews } from './features/sqliteFiles';
 import type { SqliteOverviewStatus } from './features/sqliteFiles/overview';
 import { showRecentTables } from './features/favorites';
 import { TableShortcuts } from './features/favorites/store';
+import { isEngineDeclined } from './util/errors';
 import { copyNodeName } from './tree/copyName';
 import { ExplorerDragController } from './tree/dragAndDrop';
 import { shortcutOf } from './tree/shortcutNodes';
@@ -56,6 +57,7 @@ function safe<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) =>
     try {
       await fn(...args);
     } catch (error) {
+      if (isEngineDeclined(error)) return;
       showError('Command failed', error);
     }
   };

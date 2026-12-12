@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { DatabaseAdapter } from '../adapters/types';
 import type { HostKeyVerifier } from '../ssh/tunnel';
+import { isEngineDeclined } from '../util/errors';
 import { log } from '../util/log';
 import { describeConnection, type ConnectionConfig } from './model';
 import { openSession, type Session } from './session';
@@ -155,7 +156,8 @@ export class ConnectionManager implements vscode.Disposable {
         () => openSession(config, secrets, { wasmPath: this.wasmPath, verifyHost: this.verifyHost }),
       ),
     ).catch((error: unknown) => {
-      log.error(`Connecting to "${config.name}" failed`, error);
+      if (isEngineDeclined(error)) log.info(`Not connected to "${config.name}": DuckDB is not installed`);
+      else log.error(`Connecting to "${config.name}" failed`, error);
       throw error;
     });
     log.info(`Connected to "${config.name}"${database ? ` / ${database}` : ''} in ${Date.now() - started} ms`);

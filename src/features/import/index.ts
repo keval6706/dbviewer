@@ -1,7 +1,11 @@
-import type * as vscode from 'vscode';
+import * as vscode from 'vscode';
 import type { FeatureContext } from '../context';
 import { ImportPanel, type ImportTarget } from './panel';
 import { pickImportTarget } from './pickTarget';
+
+/** DuckDB has no savepoints, which the import needs to skip bad rows, and reads these files itself. */
+const NO_DUCKDB_IMPORT =
+  "Import Data is not available for DuckDB, which reads files directly: run INSERT INTO your_table SELECT * FROM 'file.csv' (or a .parquet or .json file) in a SQL editor.";
 
 interface TableNodeArg {
   readonly type?: unknown;
@@ -26,7 +30,12 @@ export function register(ctx: FeatureContext): vscode.Disposable[] {
   return [
     ctx.command('dataStudio.importData', async (node?: unknown) => {
       const target = targetFromNode(node) ?? (await pickImportTarget(ctx));
-      if (target) ImportPanel.show(ctx, target);
+      if (!target) return;
+      if (ctx.manager.config(target.connectionId).dialect === 'duckdb') {
+        void vscode.window.showInformationMessage(NO_DUCKDB_IMPORT);
+        return;
+      }
+      ImportPanel.show(ctx, target);
     }),
   ];
 }

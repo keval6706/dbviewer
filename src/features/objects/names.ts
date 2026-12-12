@@ -5,7 +5,7 @@ import type { Dialect } from '../../shared/types';
 export const PG_MAX_IDENTIFIER_BYTES = 63;
 /** MySQL/MariaDB limit for database, table, column, index and constraint names. */
 export const MYSQL_MAX_IDENTIFIER_CHARS = 64;
-/** SQLite has no limit; this only stops accidental pastes. */
+/** SQLite and DuckDB have no limit; this only stops accidental pastes. */
 export const SQLITE_MAX_IDENTIFIER_CHARS = 1024;
 
 /** What a name is for; MySQL database and table names are also directory/file names and have extra rules. */

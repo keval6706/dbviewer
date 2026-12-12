@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { stat, writeFile } from 'node:fs/promises';
 import * as vscode from 'vscode';
+import { createDuckDbFile } from '../adapters/duckdb/instances';
 import type { DatabaseAdapter } from '../adapters/types';
 import type { ConnectionManager } from '../connections/manager';
 import { DEFAULT_PORTS, validateConnection, type ConnectionConfig, type ConnectionSecrets } from '../connections/model';
@@ -9,8 +10,10 @@ import { listFolders } from '../features/connectionSetup/folders';
 import { readSshHosts } from '../features/connectionSetup/sshConfigReader';
 import { normalizeHost } from '../shared/connectionRules';
 import { parseConnectionForm } from '../shared/connectionSchema';
+import { DIALECT_NAME, isFileDialect, type FileDialect } from '../shared/dialects';
+import { dataFileFormat, DUCKDB_DATA_EXTENSIONS, DUCKDB_DATABASE_EXTENSIONS } from '../shared/duckdbFiles';
 import type { ConnectionFormValues, WebviewMessage } from '../shared/protocol';
-import { errorMessage } from '../util/errors';
+import { errorMessage, isEngineDeclined } from '../util/errors';
 import { expandHome } from '../util/paths';
 import { bindPanel, renderHtml, webviewOptions } from './html';
 
@@ -67,6 +70,15 @@ const VERSION_SQL: Readonly<Record<ConnectionConfig['dialect'], string>> = {
   postgres: 'SELECT version()',
   mysql: 'SELECT VERSION()',
   sqlite: "SELECT 'SQLite ' || sqlite_version()",
+  duckdb: "SELECT 'DuckDB ' || ltrim(version(), 'v')",
+};
+
+const FILE_FILTERS: Readonly<Record<FileDialect, Record<string, string[]>>> = {
+  sqlite: { SQLite: ['db', 'sqlite', 'sqlite3', 'db3'], 'All files': ['*'] },
+  duckdb: {
+    'DuckDB, Parquet, CSV and JSON': [...DUCKDB_DATABASE_EXTENSIONS, ...DUCKDB_DATA_EXTENSIONS],
+    'All files': ['*'],
+  },
 };
 
 /** The server's version string, shortened for display; empty when it cannot be read. */
@@ -172,28 +184,35 @@ export class ConnectionPanel {
     const pick = (entered: unknown, clear: unknown, keep: string) =>
       clear === true ? '' : typeof entered === 'string' && entered !== '' ? entered : keep;
     return {
-      password: config.dialect === 'sqlite' ? '' : pick(values.password, values.clearPassword, saved.password),
+      password: isFileDialect(config.dialect) ? '' : pick(values.password, values.clearPassword, saved.password),
       // A connection without SSH keeps no SSH secret.
       sshSecret: config.ssh ? pick(values.sshSecret, values.clearSshSecret, saved.sshSecret) : '',
     };
   }
 
-  /** For SQLite, offers to create the file when it does not exist. Returns false if the user declines. */
-  private async ensureSqliteFile(config: ConnectionConfig): Promise<boolean> {
-    if (config.dialect !== 'sqlite' || (await stat(config.filePath).catch(() => undefined))) {
+  /** Offers to create a missing SQLite or DuckDB database. Returns false if the user declines or a data file is missing. */
+  private async ensureDatabaseFile(config: ConnectionConfig): Promise<boolean> {
+    const { dialect } = config;
+    if (!isFileDialect(dialect) || (await stat(config.filePath).catch(() => undefined))) {
       return true;
     }
+    const name = DIALECT_NAME[dialect];
+    if (dialect === 'duckdb' && dataFileFormat(config.filePath)) {
+      this.post({ type: 'formStatus', kind: 'error', messages: [], fieldErrors: { filePath: 'This file does not exist' } });
+      return false;
+    }
     const answer = await vscode.window.showWarningMessage(
-      `${config.filePath} does not exist. Create a new, empty SQLite database there?`,
+      `${config.filePath} does not exist. Create a new, empty ${name} database there?`,
       { modal: true },
       'Create Database',
     );
     if (answer !== 'Create Database') {
-      this.post({ type: 'formStatus', kind: 'error', messages: ['SQLite file not found.'] });
+      this.post({ type: 'formStatus', kind: 'error', messages: [`${name} file not found.`] });
       return false;
     }
+    if (dialect === 'duckdb') await createDuckDbFile(config.filePath);
     // "wx" fails instead of overwriting if the file appeared in the meantime.
-    await writeFile(config.filePath, '', { flag: 'wx' });
+    else await writeFile(config.filePath, '', { flag: 'wx' });
     return true;
   }
 
@@ -204,7 +223,7 @@ export class ConnectionPanel {
     }
     const { config, values } = parsed;
     try {
-      if (!(await this.ensureSqliteFile(config))) {
+      if (!(await this.ensureDatabaseFile(config))) {
         return;
       }
       this.post({ type: 'formStatus', kind: 'info', messages: ['Connecting…'] });
@@ -219,7 +238,8 @@ export class ConnectionPanel {
         messages: [`Connected in ${elapsed} ms${version ? ` to ${version}` : ''}.`],
       });
     } catch (error) {
-      this.post({ type: 'formStatus', kind: 'error', messages: [errorMessage(error)] });
+      // No messages: the form just becomes usable again after the user declined the DuckDB download.
+      this.post({ type: 'formStatus', kind: 'error', messages: isEngineDeclined(error) ? [] : [errorMessage(error)] });
     }
   }
 
@@ -230,13 +250,13 @@ export class ConnectionPanel {
     }
     const { config, values } = parsed;
     try {
-      if (!(await this.ensureSqliteFile(config))) {
+      if (!(await this.ensureDatabaseFile(config))) {
         return;
       }
       await this.manager.disconnect(config.id);
       await this.manager.store.save(config, await this.secrets(values, config));
     } catch (error) {
-      this.post({ type: 'formStatus', kind: 'error', messages: [`Could not save: ${errorMessage(error)}`] });
+      this.post({ type: 'formStatus', kind: 'error', messages: isEngineDeclined(error) ? [] : [`Could not save: ${errorMessage(error)}`] });
       return;
     }
     await vscode.commands.executeCommand('dataStudio.refresh');
@@ -248,8 +268,8 @@ export class ConnectionPanel {
     const forDb = field === 'filePath';
     const picked = await vscode.window.showOpenDialog({
       canSelectMany: false,
-      openLabel: forDb ? 'Use Database File' : 'Use Private Key',
-      filters: forDb && dialect === 'sqlite' ? { SQLite: ['db', 'sqlite', 'sqlite3', 'db3'], 'All files': ['*'] } : undefined,
+      openLabel: forDb ? (dialect === 'duckdb' ? 'Use File' : 'Use Database File') : 'Use Private Key',
+      filters: forDb ? FILE_FILTERS[dialect === 'duckdb' ? 'duckdb' : 'sqlite'] : undefined,
     });
     if (picked?.[0]) {
       this.post({ type: 'pickedPath', field, path: picked[0].fsPath });

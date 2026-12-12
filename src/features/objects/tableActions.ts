@@ -1,17 +1,19 @@
 /** New, rename, drop, empty, duplicate and refresh for tables, views and materialized views. */
 import type { DatabaseAdapter } from '../../adapters/types';
+import { hasMainSchema } from '../../shared/dialects';
 import type { Dialect, TableRef } from '../../shared/types';
-import { insertableColumns, pgIdentityColumns, sqliteCreateSql, sqliteHasSequence } from './catalog';
+import { catalogCreateSql, insertableColumns, pgIdentityColumns, renameProblem, sqliteHasSequence } from './catalog';
 import { runPlan, writableConfig, type ObjectDeps } from './execute';
 import { askCascade, askName, askYesNo } from './prompts';
 import { buildDropRelation, buildDuplicateTable, buildRefreshMaterializedView, buildRenameRelation, buildTruncate, KIND_LABEL, type TruncateOptions } from './sqlRelation';
+import { offersCascade } from './sqlObject';
 import type { ObjectScope, ObjectTarget } from './target';
 import { newTableTemplate } from './template';
 
 type Relation = Extract<ObjectTarget, { kind: 'relation' }>;
 
 function display(dialect: Dialect, table: TableRef): string {
-  return dialect === 'sqlite' && table.schema === 'main' ? table.name : `${table.schema}.${table.name}`;
+  return hasMainSchema(dialect) && table.schema === 'main' ? table.name : `${table.schema}.${table.name}`;
 }
 
 async function adapterFor(deps: ObjectDeps, scope: ObjectScope): Promise<DatabaseAdapter> {
@@ -25,7 +27,8 @@ async function schemaFor(deps: ObjectDeps, target: ObjectTarget, dialect: Dialec
   const scope = target.kind === 'database' ? { ...target.scope, database: target.name } : target.scope;
   if (dialect === 'sqlite') return { scope, schema: 'main' };
   const schemas = await (await adapterFor(deps, scope)).listSchemas();
-  const preferred = dialect === 'postgres' ? 'public' : deps.manager.config(scope.connectionId).database;
+  if (dialect === 'duckdb' && schemas.length === 1) return { scope, schema: schemas[0] };
+  const preferred = dialect === 'postgres' ? 'public' : dialect === 'duckdb' ? 'main' : deps.manager.config(scope.connectionId).database;
   const items = [...schemas].sort((a, b) => Number(b === preferred) - Number(a === preferred)).map((label) => ({ label }));
   const picked = await deps.ui.pick(items, { title: 'New Table', placeHolder: dialect === 'mysql' ? 'Create the table in which database?' : 'Create the table in which schema?' });
   return picked ? { scope, schema: picked.label } : undefined;
@@ -47,6 +50,11 @@ export async function renameRelation(deps: ObjectDeps, target: Relation): Promis
   if (!config) return;
   const { table } = target;
   const label = KIND_LABEL[target.relation];
+  const problem = await renameProblem(await adapterFor(deps, target.scope), table);
+  if (problem) {
+    deps.ui.info(problem);
+    return;
+  }
   const newName = await askName(deps.ui, config.dialect, { title: `Rename ${label} ${table.name}`, prompt: 'New name', value: table.name, current: table.name, use: 'table' });
   if (!newName) return;
   await runPlan(
@@ -69,7 +77,7 @@ export async function dropRelation(deps: ObjectDeps, target: Relation): Promise<
   if (!config) return;
   const { table } = target;
   const label = KIND_LABEL[target.relation];
-  const cascade = config.dialect === 'postgres' ? await askCascade(deps.ui, `Drop ${label} ${table.name}`, label) : false;
+  const cascade = offersCascade(config.dialect, 'relation') ? await askCascade(deps.ui, `Drop ${label} ${table.name}`, label) : false;
   if (cascade === undefined) return;
   await runPlan(
     deps,
@@ -131,6 +139,7 @@ const DUPLICATE_NOTES: Readonly<Record<Dialect, string>> = {
   postgres: 'Copies columns, defaults, identity, CHECK and NOT NULL constraints, indexes and comments (LIKE … INCLUDING ALL). Foreign keys and triggers are not copied; serial columns keep using the original sequence.',
   mysql: 'Copies columns, indexes and CHECK constraints (CREATE TABLE … LIKE). Foreign keys and triggers are not copied.',
   sqlite: 'Copies the original CREATE TABLE statement, so columns and table constraints (foreign keys included) are kept. Separate indexes and triggers are not copied.',
+  duckdb: 'Copies the CREATE TABLE statement, so columns and table constraints (foreign keys included) are kept. Separate indexes and comments are not copied, and defaults that use a sequence keep using the same one.',
 };
 
 export async function duplicateTable(deps: ObjectDeps, target: Relation): Promise<void> {
@@ -151,7 +160,7 @@ export async function duplicateTable(deps: ObjectDeps, target: Relation): Promis
     withData,
     columns: withData ? await insertableColumns(adapter, table) : undefined,
     identityColumns: withData && config.dialect === 'postgres' ? await pgIdentityColumns(adapter, table) : undefined,
-    createSql: config.dialect === 'sqlite' ? await sqliteCreateSql(adapter, table) : undefined,
+    createSql: await catalogCreateSql(adapter, table),
   });
   await runPlan(deps, target.scope, {
     title: `Copy ${display(config.dialect, table)} to ${newName}${withData ? ' with its rows' : ''}`,

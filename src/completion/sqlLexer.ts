@@ -42,6 +42,11 @@ const QUOTES: Readonly<Record<Dialect, readonly QuoteRule[]>> = {
     { open: '"', close: '"', kind: 'string' },
     { open: '`', close: '`', kind: 'quoted' },
   ],
+  duckdb: [
+    { open: "'", close: "'", kind: 'string' },
+    { open: '"', close: '"', kind: 'quoted' },
+    { open: '`', close: '`', kind: 'quoted' },
+  ],
   sqlite: [
     { open: "'", close: "'", kind: 'string' },
     { open: '"', close: '"', kind: 'quoted' },
@@ -74,7 +79,7 @@ function skipQuoted(sql: string, i: number, rule: QuoteRule, backslash: boolean)
   return { end: sql.length, closed: false };
 }
 
-/** Index just past a block comment opened at `i`. PostgreSQL nests block comments. */
+/** Index just past a block comment opened at `i`. PostgreSQL and DuckDB nest block comments. */
 function skipBlockComment(sql: string, i: number, nested: boolean): Span {
   let depth = 0;
   let j = i;
@@ -105,7 +110,7 @@ function commentAt(sql: string, i: number, dialect: Dialect): Skipped | null {
     return { start: i, end, closed: end < sql.length };
   }
   if (sql.startsWith('/*', i)) {
-    return { start: i, ...skipBlockComment(sql, i, dialect === 'postgres') };
+    return { start: i, ...skipBlockComment(sql, i, dialect === 'postgres' || dialect === 'duckdb') };
   }
   return null;
 }
@@ -140,14 +145,16 @@ function tokenAt(sql: string, i: number, dialect: Dialect): Scanned {
     const text = sql.slice(i, span.end);
     return make(rule.kind, span.end, rule.kind === 'quoted' ? unquoteValue(text, rule) : undefined, span.closed);
   }
-  if (ch === '$' && dialect === 'postgres') {
+  if (ch === '$' && (dialect === 'postgres' || dialect === 'duckdb')) {
     const tag = DOLLAR_TAG.exec(sql.slice(i, i + 64));
     if (tag) {
       const close = sql.indexOf(tag[0], i + tag[0].length);
       return close === -1 ? make('string', sql.length, undefined, false) : make('string', close + tag[0].length);
     }
   }
-  if ((ch === '$' || ch === ':' || ch === '@') && i + 1 < sql.length && WORD_PART.test(sql[i + 1]) && sql[i - 1] !== ':') {
+  // DuckDB: the colon in {'a':b}, [1:n] and `alias:expression` separates; it does not name a parameter.
+  const separator = ch === ':' && dialect === 'duckdb' && /['"\w\][]/.test(sql[i - 1] ?? '');
+  if (!separator && (ch === '$' || ch === ':' || ch === '@') && i + 1 < sql.length && WORD_PART.test(sql[i + 1]) && sql[i - 1] !== ':') {
     return make('param', readWord(sql, i));
   }
   if (ch === '?') return make('param', i + 1);
