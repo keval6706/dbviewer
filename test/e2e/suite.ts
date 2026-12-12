@@ -105,6 +105,8 @@ function defineTests(): void {
         'dataStudio.duplicateConnection',
         'dataStudio.copyName',
         'dataStudio.runQueryToFile',
+        'dataStudio.installDuckDB',
+        'dataStudio.removeDuckDB',
       ]) {
         assert.ok(commands.includes(id), `${id} is registered`);
       }

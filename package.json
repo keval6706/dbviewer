@@ -443,6 +443,16 @@
         "icon": "$(clear-all)"
       },
       {
+        "command": "dataStudio.installDuckDB",
+        "title": "Install DuckDB Engine",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.removeDuckDB",
+        "title": "Remove DuckDB Engine",
+        "category": "Data Studio"
+      },
+      {
         "command": "dataStudio.duplicateConnection",
         "title": "Duplicate Connection",
         "category": "Data Studio",

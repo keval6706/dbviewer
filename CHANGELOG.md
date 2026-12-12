@@ -5,6 +5,11 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The DuckDB engine, needed to query Parquet files, is downloaded from the npm registry the first time it is used: only
+  after you agree, and checked against a built-in SHA-512 checksum. **Install from File…** works without internet access, and
+  **Install DuckDB Engine** and **Remove DuckDB Engine** manage it from the Command Palette.
+
 ## [1.2.0] - 2026-12-11
 
 ### Changed
