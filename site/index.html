@@ -166,7 +166,7 @@
           <li><strong>Production connections</strong> ask before every write, and an <code>UPDATE</code> or <code>DELETE</code> without <code>WHERE</code> always asks first.</li>
           <li><strong>Drops and truncates</strong> show the exact SQL and make you type the object's name.</li>
           <li><strong>Passwords</strong> live in your operating system's keychain, never in settings files.</li>
-          <li><strong>Nothing phones home.</strong> Data Studio talks only to the databases you connect to.</li>
+          <li><strong>Nothing phones home.</strong> Data Studio talks only to the databases you connect to. It downloads one thing, the DuckDB engine for Parquet files, and only after asking you.</li>
         </ul>
       </div>
     </section>

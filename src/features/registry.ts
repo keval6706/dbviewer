@@ -3,6 +3,7 @@ import { register as registerCompare } from './compare';
 import { register as registerConnectionSetup } from './connectionSetup';
 import type { FeatureContext } from './context';
 import { register as registerDdl } from './ddl';
+import { register as registerDuckDBEngine } from './duckdbEngine';
 import { register as registerErd } from './erd';
 import { register as registerFavorites } from './favorites';
 import { register as registerBackup } from './backup';
@@ -31,4 +32,5 @@ export const FEATURES: readonly ((ctx: FeatureContext) => vscode.Disposable[])[]
   registerRunToFile,
   registerQuickOpen,
   registerSqliteFiles,
+  registerDuckDBEngine,
 ];

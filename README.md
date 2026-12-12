@@ -6,6 +6,7 @@ Browse, query and edit **PostgreSQL**, **MySQL/MariaDB** and **SQLite** database
 
 Free and open source under the [MIT license](LICENSE). Website: <https://keval6706.github.io/dbviewer/>. No account, no telemetry: Data Studio connects straight from
 your machine to your databases and keeps passwords in your operating system's keychain.
+The only thing it downloads is the DuckDB engine, used to query Parquet files: from the npm registry, the first time you need it, and only after you agree.
 
 ## Features
 
@@ -169,6 +170,14 @@ Then open the **Data Studio** icon in the activity bar and choose **Add Connecti
 | `dataStudio.sqlite.saveOpenedFiles` | true | Save the connection created when a SQLite file is opened from the Explorer; when off, it is kept only until the window closes |
 | `dataStudio.monitor.refreshSeconds` | 5 | Monitor refresh interval |
 | `dataStudio.backup.*Path` | tool name | Paths to `pg_dump`, `pg_restore`, `psql`, `mysqldump`, `mysql` (machine setting) |
+
+## The DuckDB engine
+
+Querying Parquet files needs [DuckDB](https://duckdb.org), which is too large to ship in the extension. The first time you need it, Data Studio asks whether to download it (19 to 28 MB, 58 to 101 MB on disk) from `registry.npmjs.org`. Nothing is downloaded unless you agree, and the file is used only if its SHA-512 checksum matches the one built into Data Studio. It is stored in VS Code's storage folder for this extension. A Data Studio update that comes with a newer DuckDB asks again.
+
+- **Without internet access**: choose **Install from File…** in that question. It names the `.tgz` file to get on another computer, for example with `npm pack @duckdb/node-bindings-win32-x64@2.0.1-r.1` (use your platform and the version in the file name), and the same checksum is required.
+- **Data Studio: Install DuckDB Engine** installs it ahead of time, and **Data Studio: Remove DuckDB Engine** frees the disk space.
+- It is available for macOS, Windows and Linux (glibc and musl) on x64 and arm64.
 
 ## Known limits
 

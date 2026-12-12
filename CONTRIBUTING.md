@@ -43,6 +43,7 @@ CI runs all of these on every pull request, plus the e2e suite on the oldest sup
 - Never log passwords or row data; SQL text only at trace level.
 - Add tests with every change: unit tests for pure logic, integration tests for database behaviour.
 - Commit messages follow Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `ci:`.
+- After changing the `@duckdb/node-api` version, run `node scripts/update-duckdb-manifest.mjs` to update the checksums of the DuckDB engine that the extension downloads.
 - Add a line to `CHANGELOG.md` under **Unreleased** for user-visible changes.
 
 ## Reporting bugs and ideas
