@@ -25,11 +25,12 @@ const require = createRequire(import.meta.url);
 const bindings = createRequire(require.resolve('@duckdb/node-api')).resolve('@duckdb/node-bindings');
 const engine = createRequire(bindings).resolve(`@duckdb/node-bindings-${process.platform}-${process.arch}/duckdb.node`);
 
+const userData = mkdtempSync(join(tmpdir(), 'ds-e2e-'));
 const vscodeExecutablePath = await vscodeExecutable();
 await runTests({
   vscodeExecutablePath,
   extensionDevelopmentPath: root,
   extensionTestsPath: join(root, 'dist-test/suite.js'),
-  extensionTestsEnv: { DATASTUDIO_DUCKDB_ENGINE: engine },
-  launchArgs: ['--disable-extensions', '--user-data-dir', mkdtempSync(join(tmpdir(), 'ds-e2e-')), '--new-window', ...platformLaunchArgs()],
+  extensionTestsEnv: { DATASTUDIO_DUCKDB_ENGINE: engine, DATASTUDIO_E2E_USER_DATA: userData },
+  launchArgs: ['--disable-extensions', '--user-data-dir', userData, '--new-window', ...platformLaunchArgs()],
 });

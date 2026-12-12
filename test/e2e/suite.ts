@@ -13,9 +13,10 @@ import type { DataStudioApi } from '../../src/extension';
 import type { ObjectDeps } from '../../src/features/objects/execute';
 import { OBJECT_COMMANDS, runObjectCommand } from '../../src/features/objects/index';
 import type { ObjectUi } from '../../src/features/objects/ui';
-import { canonicalPath } from '../../src/features/sqliteFiles/paths';
-import type { SqliteOverviewStatus } from '../../src/features/sqliteFiles/overview';
+import { canonicalPath } from '../../src/features/openedFiles/paths';
+import type { FileOverviewStatus } from '../../src/features/openedFiles/fileOverview';
 import { defineDuckDbTests } from './duckdb';
+import { defineParquetTests } from './parquetFiles';
 
 const EXTENSION_ID = 'KevalGangani.data-studio';
 
@@ -73,7 +74,7 @@ async function waitFor<T>(what: string, find: () => T | undefined, ms = 20_000):
 }
 
 /** The overview of the file once it reached `phase` (and, when ready, finished counting rows). */
-async function overviewOf(path: string, phase: SqliteOverviewStatus['phase']): Promise<SqliteOverviewStatus> {
+async function overviewOf(path: string, phase: FileOverviewStatus['phase']): Promise<FileOverviewStatus> {
   const { sqliteFiles } = await api();
   const target = canonicalPath(path);
   return waitFor(`the ${phase} overview of ${path}`, () =>
@@ -108,6 +109,7 @@ function defineTests(): void {
         'dataStudio.runQueryToFile',
         'dataStudio.installDuckDB',
         'dataStudio.removeDuckDB',
+        'dataStudio.queryWithDuckDB',
       ]) {
         assert.ok(commands.includes(id), `${id} is registered`);
       }
@@ -731,6 +733,8 @@ export function run(): Promise<void> {
   const mocha = new Mocha({ ui: 'tdd', color: true });
   mocha.suite.emit('pre-require', globalThis, 'suite.js', mocha);
   defineTests();
+  // First: it needs a window that has not loaded DuckDB yet.
+  defineParquetTests(api);
   defineDuckDbTests(api);
   return new Promise((resolve, reject) => {
     mocha.run((failures) => (failures > 0 ? reject(new Error(`${failures} e2e test(s) failed`)) : resolve()));

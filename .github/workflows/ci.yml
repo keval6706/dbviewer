@@ -79,6 +79,30 @@ jobs:
         if: always()
         run: docker compose -f docker-compose.test.yml -p datastudio-test down -v
 
+  duckdb:
+    # The engine is native code, so it is tested on every system that people use it on.
+    name: DuckDB (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Unit and integration tests with the engine from node_modules
+        run: pnpm run test:duckdb
+      - name: Download, verify, install and load the real engine
+        run: pnpm exec vitest run --dir test/integration duckdbDownload
+        env:
+          DATASTUDIO_TEST_DUCKDB_DOWNLOAD: 1
+
   e2e:
     name: VS Code e2e (${{ matrix.vscode }})
     runs-on: ubuntu-latest

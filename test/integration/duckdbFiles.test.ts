@@ -1,16 +1,18 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DuckDbAdapter } from '../../src/adapters/duckdb/adapter';
 import { openInstanceCount } from '../../src/adapters/duckdb/instances';
 import { errorDetailOf } from '../../src/query/errorDetail';
 import { buildFilterWhere } from '../../src/sql/filters';
+import { splitStatements } from '../../src/sql/splitStatements';
 import { buildCount, buildSelectPage } from '../../src/sql/dialect';
+import { isWindows, removeFolder, trySymlink } from '../helpers/files';
 import { duckDbSandbox, newDatabase, openAdapter, rows, run } from '../helpers/duckdbFiles';
 
 const dir = duckDbSandbox();
@@ -22,12 +24,13 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await maker.close();
-  rmSync(dir, { recursive: true, force: true });
+  removeFolder(dir);
 });
 
 /** Writes a query's result to a file in the sandbox and returns its path. */
 async function write(name: string, select: string, options = 'FORMAT parquet'): Promise<string> {
   const path = join(dir, name);
+  mkdirSync(dirname(path), { recursive: true });
   await run(maker, `COPY (${select}) TO '${path.replaceAll("'", "''")}' (${options})`);
   return path;
 }
@@ -40,6 +43,9 @@ async function withFile<T>(path: string, use: (adapter: DuckDbAdapter) => Promis
     await adapter.close();
   }
 }
+
+/** A file name that is also a pattern. */
+const PATTERN_NAME = isWindows ? 'part[1].parquet' : 'part[1]*.parquet';
 
 describe('data files', () => {
   it.each(['uncompressed', 'snappy', 'gzip', 'zstd', 'lz4', 'lz4_raw', 'brotli'])('reads Parquet compressed with %s', async (codec) => {
@@ -98,11 +104,11 @@ describe('data files', () => {
 
   it('opens files with quotes, spaces, wildcards and other scripts in their names, and only that file', async () => {
     mkdirSync(join(dir, "it's a folder"));
-    for (const name of ["it's a folder/O'Brien sales.parquet", '2024 données été.parquet', '売上.parquet', 'part[1]*.parquet', 'select.parquet']) {
+    for (const name of ["it's a folder/O'Brien sales.parquet", '2024 données été.parquet', '売上.parquet', PATTERN_NAME, 'select.parquet']) {
       await write(name, `SELECT '${name.replaceAll("'", "''")}' AS file`);
     }
-    // Would also match the pattern in "part[1]*.parquet".
-    await write('part1x.parquet', "SELECT 'wrong' AS file");
+    // Would also match PATTERN_NAME read as a pattern.
+    await write(isWindows ? 'part1.parquet' : 'part1x.parquet', "SELECT 'wrong' AS file");
     const open = async (name: string) =>
       withFile(join(dir, name), async (a) => {
         const [{ name: view, schema }] = await a.listTables('main');
@@ -111,7 +117,7 @@ describe('data files', () => {
     expect(await open("it's a folder/O'Brien sales.parquet")).toEqual(['O_Brien_sales', [["it's a folder/O'Brien sales.parquet"]]]);
     expect(await open('2024 données été.parquet')).toEqual(['_2024_données_été', [['2024 données été.parquet']]]);
     expect(await open('売上.parquet')).toEqual(['売上', [['売上.parquet']]]);
-    expect(await open('part[1]*.parquet')).toEqual(['part_1', [['part[1]*.parquet']]]);
+    expect(await open(PATTERN_NAME)).toEqual(['part_1', [[PATTERN_NAME]]]);
     expect(await open('select.parquet')).toEqual(['select', [['select.parquet']]]);
   });
 
@@ -121,6 +127,22 @@ describe('data files', () => {
     await withFile(path, async (a) => {
       expect(await rows(a, "SELECT o.id, c.name FROM orders o JOIN 'customers.csv' c ON c.id = o.customer_id")).toEqual([[1, 'Ann']]);
     });
+  });
+
+  it('runs the examples in the README', async () => {
+    const path = await write('lake/orders.parquet', 'SELECT * FROM (VALUES (1, 1, 10), (2, 1, 5), (3, 2, 7)) t(id, customer_id, amount)');
+    await write('lake/customers.parquet', "SELECT * FROM (VALUES (1, 'Ann', 'IN'), (2, 'Bo', 'NO')) t(id, name, country)");
+    await write('lake/2026/a.parquet', 'SELECT 1 AS n');
+    await write('lake/2026/b.parquet', 'SELECT 2 AS n');
+    writeFileSync(join(dir, 'lake/regions.csv'), 'country,region\nIN,Asia\nNO,Europe\n');
+    const readme = readFileSync(join(__dirname, '../../README.md'), 'utf8').replaceAll('\r\n', '\n');
+    const examples = splitStatements(/With `orders\.parquet` open.*?```sql\n(.*?)```/s.exec(readme)?.[1] ?? '');
+    const results = await withFile(path, async (a) => {
+      const found = [];
+      for (const { text } of examples) found.push(await rows(a, text));
+      return found;
+    });
+    expect(results.map((r) => [...r].sort())).toEqual([[['Ann', 15], ['Bo', 7]], [['Asia', 2], ['Europe', 1]], [[2]]]);
   });
 
   it('explains missing and damaged files', async () => {
@@ -140,10 +162,10 @@ describe('sharing a file', () => {
   it('uses one instance for every adapter, also through links, and closes it with the last', async () => {
     const first = await newDatabase(dir, 'shared.duckdb', ['CREATE TABLE t (a INT PRIMARY KEY)']);
     const path = join(dir, 'shared.duckdb');
-    symlinkSync(path, join(dir, 'symlink.duckdb'));
+    const link = trySymlink(path, join(dir, 'symlink.duckdb')) ? join(dir, 'symlink.duckdb') : path;
     linkSync(path, join(dir, 'hardlink.duckdb'));
     const before = openInstanceCount();
-    const others = await Promise.all([openAdapter(path), openAdapter(join(dir, 'symlink.duckdb')), openAdapter(join(dir, 'hardlink.duckdb'))]);
+    const others = await Promise.all([openAdapter(path), openAdapter(link), openAdapter(join(dir, 'hardlink.duckdb'))]);
     expect(openInstanceCount()).toBe(before);
     await Promise.all([first, ...others].map((a, i) => run(a, `INSERT INTO t VALUES (${i})`)));
     expect(await rows(first, 'SELECT count(*) FROM t')).toEqual([[4]]);
@@ -179,7 +201,12 @@ describe('sharing a file', () => {
 
   describe('with another process', () => {
     let holder: ChildProcess | undefined;
-    afterAll(() => void holder?.kill());
+    afterAll(async () => {
+      if (!holder) return;
+      const gone = once(holder, 'exit');
+      holder.kill();
+      await gone;
+    });
 
     it('says that the file is locked', async () => {
       await (await newDatabase(dir, 'locked.duckdb')).close();

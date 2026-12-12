@@ -25,7 +25,8 @@ PostgreSQL and MySQL sessions are set to read-only on the server, SQLite files a
 databases are opened in DuckDB's read-only mode. That mode protects the database file only: DuckDB would still
 run `COPY … TO 'file'`, `ATTACH` or `EXPORT`. Data Studio refuses those itself, based on the statement type
 DuckDB reports and on keywords, so treat it as protection against mistakes rather than a sandbox. DuckDB can
-read any file your user account can read.
+read any file your user account can read. One thing does write a file on a read-only connection: **Run Query to File…**,
+to the file you choose, and only with the result of a single statement that reads.
 
 ## Reporting a vulnerability
 

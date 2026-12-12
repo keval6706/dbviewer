@@ -7,6 +7,8 @@ import type { ConstraintInfo, DatabaseAdapter, ForeignKeyInfo, IndexInfo, QueryO
 import * as catalog from './catalog';
 import { DuckDbError, isFatalError } from './errors';
 import { openDuckDb, type DuckDbLease } from './instances';
+import { copyToParquet } from './parquetExport';
+import { readsFile } from './sourceFiles';
 import { runSql, type RunOptions, type StatementContext, type StatementOutcome } from './statements';
 import { createCellConverter, type CellConverter } from './values';
 
@@ -101,13 +103,7 @@ export class DuckDbAdapter implements DatabaseAdapter {
 
   async query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult> {
     const started = performance.now();
-    const { connection } = this.connected().lease;
-    let interrupting: ReturnType<typeof setInterval> | undefined;
-    const control = new QueryControl(options, async () => {
-      connection.interrupt();
-      interrupting = setInterval(() => connection.interrupt(), INTERRUPT_EVERY_MS);
-    });
-    try {
+    return this.controlled(options, async (control) => {
       const outcome = await this.run(sql, params, {
         maxRows: options.maxRows,
         sink: options.sink,
@@ -122,6 +118,35 @@ export class DuckDbAdapter implements DatabaseAdapter {
         truncated: outcome.truncated,
         durationMs: performance.now() - started,
       };
+    });
+  }
+
+  /** Writes the result of one reading query to a Parquet file; also on read-only connections (see parquetExport.ts). */
+  async writeParquet(sql: string, params: readonly CellValue[], filePath: string, signal?: AbortSignal): Promise<number> {
+    return this.controlled({ maxRows: 0, signal }, async (control) => {
+      const rows = await this.track((context, closed) =>
+        copyToParquet(context, sql, params, filePath, () => control.reason !== null || closed()),
+      );
+      // Cancelled just as it finished: the user expects no file.
+      control.throwIfStopped(true);
+      return rows;
+    });
+  }
+
+  readsFile(sql: string, params: readonly CellValue[], filePath: string): Promise<boolean> {
+    return readsFile(this.catalogQuery, this.options.filePath, sql, params, filePath);
+  }
+
+  /** Runs a task that the user can cancel and that may have a time limit. */
+  private async controlled<T>(options: QueryOptions, task: (control: QueryControl) => Promise<T>): Promise<T> {
+    const { connection } = this.connected().lease;
+    let interrupting: ReturnType<typeof setInterval> | undefined;
+    const control = new QueryControl(options, async () => {
+      connection.interrupt();
+      interrupting = setInterval(() => connection.interrupt(), INTERRUPT_EVERY_MS);
+    });
+    try {
+      return await task(control);
     } catch (error) {
       throw control.explain(error);
     } finally {
@@ -157,6 +182,11 @@ export class DuckDbAdapter implements DatabaseAdapter {
   }
 
   private run(sql: string, params: readonly CellValue[], options: RunOptions): Promise<StatementOutcome> {
+    return this.track((context, closed) => runSql(context, sql, params, { ...options, stopped: () => options.stopped() || closed() }));
+  }
+
+  /** Runs work on the connection so that closing waits for it, and drops the instance after a fatal error. */
+  private track<T>(work: (context: StatementContext, closed: () => boolean) => Promise<T>): Promise<T> {
     const { lease, duckdb, toCell } = this.connected();
     const context: StatementContext = {
       duckdb,
@@ -165,8 +195,7 @@ export class DuckDbAdapter implements DatabaseAdapter {
       readOnly: this.options.readOnly === true,
       checkAttach: lease.checkAttach,
     };
-    const closed = () => this.open?.lease !== lease;
-    const task = runSql(context, sql, params, { ...options, stopped: () => options.stopped() || closed() });
+    const task = work(context, () => this.open?.lease !== lease);
     this.running = task;
     return task.catch((error: unknown) => {
       if (error instanceof DuckDbError && isFatalError(error)) {

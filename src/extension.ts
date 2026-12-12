@@ -18,8 +18,9 @@ import { TransactionManager } from './query/transactions';
 import { HistoryProvider, SavedProvider, type HistoryNode } from './tree/historyViews';
 import type { FeatureContext } from './features/context';
 import { FEATURES } from './features/registry';
+import { duckDbFileOverviews } from './features/duckdbFiles';
+import type { FileOverviewStatus } from './features/openedFiles/fileOverview';
 import { sqliteFileOverviews } from './features/sqliteFiles';
-import type { SqliteOverviewStatus } from './features/sqliteFiles/overview';
 import { showRecentTables } from './features/favorites';
 import { TableShortcuts } from './features/favorites/store';
 import { isEngineDeclined } from './util/errors';
@@ -48,7 +49,9 @@ export interface DataStudioApi {
   /** Drag support of the Connections view (inserts SQL names into editors). */
   readonly dragAndDrop: ExplorerDragController;
   /** SQLite database files open in the Data Studio custom editor. */
-  readonly sqliteFiles: { readonly overviews: () => readonly SqliteOverviewStatus[] };
+  readonly sqliteFiles: { readonly overviews: () => readonly FileOverviewStatus[] };
+  /** Parquet and DuckDB files open in the Data Studio custom editor. */
+  readonly duckdbFiles: { readonly overviews: () => readonly FileOverviewStatus[] };
 }
 
 /** Wraps a command so failures show a message instead of disappearing. */
@@ -274,7 +277,7 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
   }
 
   return { store, manager: connections, editors, explorer, history, saved, transactions, shortcuts, dragAndDrop,
-    sqliteFiles: { overviews: sqliteFileOverviews } };
+    sqliteFiles: { overviews: sqliteFileOverviews }, duckdbFiles: { overviews: duckDbFileOverviews } };
 }
 
 export async function deactivate(): Promise<void> {

@@ -74,6 +74,22 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "dataStudio.duckdbFile",
+        "displayName": "Data Studio: Parquet file or DuckDB database",
+        "selector": [
+          {
+            "filenamePattern": "*.parquet"
+          },
+          {
+            "filenamePattern": "*.duckdb"
+          },
+          {
+            "filenamePattern": "*.ddb"
+          }
+        ],
+        "priority": "default"
       }
     ],
     "viewsContainers": {
@@ -455,6 +471,11 @@
         "category": "Data Studio"
       },
       {
+        "command": "dataStudio.queryWithDuckDB",
+        "title": "Query with DuckDB",
+        "category": "Data Studio"
+      },
+      {
         "command": "dataStudio.duplicateConnection",
         "title": "Duplicate Connection",
         "category": "Data Studio",
@@ -631,17 +652,17 @@
         },
         {
           "command": "dataStudio.selectTop",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/",
           "group": "1_query@2"
         },
         {
           "command": "dataStudio.openTable",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/",
           "group": "inline@2"
         },
         {
           "command": "dataStudio.openTable",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/",
           "group": "1_query@3"
         },
         {
@@ -761,7 +782,7 @@
         },
         {
           "command": "dataStudio.compareData",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/",
           "group": "3_compare@1"
         },
         {
@@ -786,7 +807,7 @@
         },
         {
           "command": "dataStudio.showCreateStatement",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/ || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/ || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
           "group": "4_schema@2"
         },
         {
@@ -796,12 +817,12 @@
         },
         {
           "command": "dataStudio.addFavorite",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?$/",
           "group": "8_favorites@1"
         },
         {
           "command": "dataStudio.removeFavorite",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?\\.favorite$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?\\.favorite$/",
           "group": "8_favorites@1"
         },
         {
@@ -836,12 +857,12 @@
         },
         {
           "command": "dataStudio.addColumn",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.column(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.duckdb)?(\\.favorite)?$/ || viewItem =~ /^object\\.column(\\.|$)/)",
           "group": "5_create@4"
         },
         {
           "command": "dataStudio.createIndex",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.(column|index)(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.duckdb)?(\\.favorite)?$/ || viewItem =~ /^object\\.(column|index)(\\.|$)/)",
           "group": "5_create@5"
         },
         {
@@ -861,7 +882,7 @@
         },
         {
           "command": "dataStudio.duplicateTable",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.duckdb)?(\\.favorite)?$/)",
           "group": "5_modify@3"
         },
         {
@@ -871,7 +892,7 @@
         },
         {
           "command": "dataStudio.truncateTable",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.duckdb)?(\\.favorite)?$/)",
           "group": "5_remove@1"
         },
         {
@@ -923,6 +944,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "dataStudio.queryWithDuckDB",
+          "when": "false"
+        },
         {
           "command": "dataStudio.listObjects",
           "when": "false"
@@ -1153,6 +1178,11 @@
           "command": "dataStudio.runSqlFolder",
           "when": "explorerResourceIsFolder",
           "group": "dataStudio@2"
+        },
+        {
+          "command": "dataStudio.queryWithDuckDB",
+          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /^\\.(parquet|csv|tsv|json|jsonl|ndjson)$/i",
+          "group": "dataStudio@3"
         }
       ],
       "dataStudio.explainMenu": [
@@ -1211,7 +1241,7 @@
         "dataStudio.sqlite.saveOpenedFiles": {
           "type": "boolean",
           "default": true,
-          "description": "When a SQLite database file is opened from the Explorer, save the connection Data Studio creates for it (in the \"Opened files\" folder). Turn off to keep such connections only until the window closes."
+          "description": "When a SQLite, DuckDB or Parquet file is opened from the Explorer, or a file is queried with DuckDB from there, save the connection Data Studio creates for it (in the \"Opened files\" folder). Turn off to keep such connections only until the window closes."
         },
         "dataStudio.monitor.refreshSeconds": {
           "type": "number",
@@ -1314,6 +1344,7 @@
     "test": "vitest run --dir test/unit",
     "test:integration": "vitest run --dir test/integration",
     "package": "pnpm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies",
+    "test:duckdb": "vitest run --dir test duckdb openedFiles",
     "test:e2e": "node esbuild.mjs && node test/e2e/runTest.mjs",
     "test:e2e:installed": "pnpm run package && node test/e2e/runInstalled.mjs",
     "site:build": "node scripts/build-site.mjs"

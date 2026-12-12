@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -8,9 +8,10 @@ import { setEngineLocator } from '../../src/duckdb/engine';
 import { EngineDeclinedError } from '../../src/duckdb/install/errors';
 import { isEngineDeclined } from '../../src/util/errors';
 import { useDevEngine } from '../helpers/duckdbEngine';
+import { removeFolder } from '../helpers/files';
 
 const dir = mkdtempSync(join(tmpdir(), 'data-studio-declined-'));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => removeFolder(dir));
 
 describe('declining the DuckDB download', () => {
   it('leaves the connection closed with an error callers can ignore, and the next attempt works', async () => {

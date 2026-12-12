@@ -14,6 +14,8 @@ body {
   background: var(--vscode-input-background);
   border-color: var(--vscode-input-border, var(--vscode-panel-border));
 }
+/* Mantine gives it no border, so in a light theme its white box was invisible. */
+.mantine-SegmentedControl-root { border-width: 1px; border-style: solid; }
 .mantine-Input-input:focus,
 .mantine-Input-input:focus-within {
   border-color: var(--vscode-focusBorder);
@@ -249,3 +251,15 @@ body.vscode-light .json-inline .j-null, body.vscode-high-contrast-light .json-in
 .header-label[draggable='true'] { cursor: pointer; }
 .columns-list { max-height: 320px; overflow-y: auto; }
 .columns-list .column-type { color: var(--vscode-descriptionForeground); font-size: 0.85em; }
+
+/* File overview: facts about the file, the first rows and the schema. */
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.facts dt { color: var(--vscode-descriptionForeground); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts-row { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.facts-row dt { font-size: 0.85em; }
+.schema-scroll, .preview-scroll { overflow-x: auto; }
+.preview-table { width: max-content; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
+.preview-table th, .preview-table td { white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.preview-table [data-number] { text-align: right; }
+.preview-null { color: var(--vscode-descriptionForeground); font-style: italic; }

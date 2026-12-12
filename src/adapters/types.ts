@@ -108,6 +108,13 @@ export interface DatabaseAdapter {
   query(sql: string, params: readonly CellValue[], options: QueryOptions): Promise<QueryResult>;
   /** Runs all statements in one transaction; rolls back on the first failure. Returns total affected rows. */
   executeInTransaction(statements: readonly SqlStatement[]): Promise<number>;
+  /**
+   * DuckDB only: runs one reading query and writes every row to a Parquet file; returns the row count.
+   * A failed or cancelled run can leave a partial file behind.
+   */
+  writeParquet?(sql: string, params: readonly CellValue[], filePath: string, signal?: AbortSignal): Promise<number>;
+  /** DuckDB only: whether running the query reads this file, so that an export does not replace it. */
+  readsFile?(sql: string, params: readonly CellValue[], filePath: string): Promise<boolean>;
 }
 
 /** Host and port the driver should dial; may point at a local SSH tunnel. */

@@ -161,7 +161,11 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
         const item = new vscode.TreeItem(node.table.name, vscode.TreeItemCollapsibleState.Collapsed);
         item.id = `${node.origin ? `${node.origin}:` : ''}table:${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`;
         item.iconPath = new vscode.ThemeIcon(KIND_ICON[node.kind]);
-        item.contextValue = relationContextValue(node.kind, this.shortcuts?.isFavorite(shortcutOf(node)) ?? false);
+        item.contextValue = relationContextValue(
+          node.kind,
+          this.shortcuts?.isFavorite(shortcutOf(node)) ?? false,
+          this.manager.store.get(node.scope.connectionId)?.dialect,
+        );
         item.tooltip = `${node.scope.database ? `${node.scope.database}: ` : ''}${node.table.schema}.${node.table.name}`;
         item.description = node.origin ? shortcutDescription(node) : undefined;
         item.command = { command: 'dataStudio.openTable', title: 'Open Table', arguments: [node] };
