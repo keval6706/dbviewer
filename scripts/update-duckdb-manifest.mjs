@@ -25,7 +25,7 @@ const PLATFORMS = [
 ];
 
 async function packument(name, version) {
-  const response = await fetch(`${REGISTRY}/${name.replace('/', '%2f')}/${version}`);
+  const response = await fetch(`${REGISTRY}/${name.replaceAll('/', '%2f')}/${version}`);
   if (!response.ok) throw new Error(`${name}@${version}: the registry answered ${response.status}`);
   return response.json();
 }
