@@ -2,7 +2,7 @@
   "name": "data-studio",
   "displayName": "Data Studio",
   "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB, SQLite and DuckDB, run SQL on Parquet, CSV and JSON files, with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publisher": "KevalGangani",
   "icon": "media/icon.png",
   "license": "MIT",
