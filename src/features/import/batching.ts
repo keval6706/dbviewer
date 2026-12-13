@@ -8,7 +8,7 @@ import type { CellValue, Dialect, SqlStatement, TableRef } from '../../shared/ty
  * Bound parameters allowed in one statement. PostgreSQL and MySQL allow 65535;
  * SQLite builds may be compiled with as few as 999, so stay under that.
  */
-const MAX_PARAMS: Record<Dialect, number> = { postgres: 65535, mysql: 65535, sqlite: 999 };
+const MAX_PARAMS: Record<Dialect, number> = { postgres: 65535, mysql: 65535, sqlite: 999, duckdb: 65535 };
 
 /** Rows that fit in one INSERT, given the number of columns and the batch size. */
 export function rowsPerStatement(dialect: Dialect, columnCount: number, batchSize: number): number {

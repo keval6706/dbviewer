@@ -1,4 +1,5 @@
 /** Text formats for copying a selected block of grid cells. Pure functions, no DOM. */
+import { hasMainSchema } from '../../src/shared/dialects';
 import type { CellValue, Dialect } from '../../src/shared/types';
 import type { CellBlock } from './selection';
 
@@ -114,7 +115,7 @@ function tableName(options: CopyOptions): string {
   const { table, dialect } = options;
   if (!table) return PLACEHOLDER_TABLE;
   const name = quoteIdentifier(table.name, dialect);
-  const omitSchema = !table.schema || (dialect === 'sqlite' && table.schema === 'main');
+  const omitSchema = !table.schema || (dialect !== undefined && hasMainSchema(dialect) && table.schema === 'main');
   return omitSchema ? name : `${quoteIdentifier(table.schema ?? '', dialect)}.${name}`;
 }
 

@@ -2,16 +2,18 @@
  * Pure helpers for the row inspector and transposed view. The webview cannot import src/sql,
  * so identifier and literal quoting mirror src/sql/dialect.ts here.
  */
+import { hasMainSchema } from '../../../src/shared/dialects';
 import type { CellValue, ColumnInfo, Dialect, TableRef } from '../../../src/shared/types';
 
-const JSON_TYPE = /json/i;
+/** JSON columns, and DuckDB's nested types, whose values arrive as JSON text. */
+const JSON_TYPE = /json|^(?:STRUCT|MAP|UNION|TUPLE)\b/i;
 
 export function quoteIdentifier(dialect: Dialect, name: string): string {
   return dialect === 'mysql' ? '`' + name.replaceAll('`', '``') + '`' : '"' + name.replaceAll('"', '""') + '"';
 }
 
 export function qualifiedTable(dialect: Dialect, table: TableRef): string {
-  if (dialect === 'sqlite' && table.schema === 'main') return quoteIdentifier(dialect, table.name);
+  if (hasMainSchema(dialect) && table.schema === 'main') return quoteIdentifier(dialect, table.name);
   return `${quoteIdentifier(dialect, table.schema)}.${quoteIdentifier(dialect, table.name)}`;
 }
 

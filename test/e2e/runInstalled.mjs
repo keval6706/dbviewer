@@ -23,6 +23,8 @@ await esbuild.build({
   format: 'cjs',
   target: 'node20',
   external: ['vscode', 'mocha', 'cpu-features', './crypto/build/Release/sshcrypto.node'],
+  // As in esbuild.mjs: the engine is not part of any bundle.
+  alias: { '@duckdb/node-bindings': './src/duckdb/nodeBindings.ts' },
 });
 
 const sandbox = mkdtempSync(join(tmpdir(), 'ds-installed-'));
@@ -41,5 +43,8 @@ await runTests({
   vscodeExecutablePath,
   extensionDevelopmentPath: stub,
   extensionTestsPath: join(root, 'dist-test/suite.js'),
+  // Outside VS Code's test mode the installed extension ignores this variable and would ask to download
+  // DuckDB, so the DuckDB tests must see it unset and skip themselves.
+  extensionTestsEnv: { DATASTUDIO_DUCKDB_ENGINE: undefined, DATASTUDIO_E2E_USER_DATA: join(sandbox, 'user') },
   launchArgs: ['--extensions-dir', extensionsDir, '--user-data-dir', join(sandbox, 'user'), '--new-window', ...platformLaunchArgs()],
 });

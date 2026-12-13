@@ -2,6 +2,8 @@
  * Field rules for the connection form. Plain functions with no dependencies, so the webview bundle
  * stays small; the extension host adds a schema shape check in connectionSchema.ts.
  */
+import { isFileDialect } from './dialects';
+import { duckDbFileIssue } from './duckdbFiles';
 import type { ConnectionFormValues } from './protocol';
 
 export const NAME_MAX = 64;
@@ -86,8 +88,9 @@ export function validateConnectionForm(v: ConnectionFormValues): FieldErrors {
   add('name', required(v.name, 'Name', NAME_MAX));
   add('folder', folderIssue(v.folder));
 
-  if (v.dialect === 'sqlite') {
-    add('filePath', pathIssue(v.filePath, 'Database file', true));
+  if (isFileDialect(v.dialect)) {
+    add('filePath', pathIssue(v.filePath, v.dialect === 'duckdb' ? 'File' : 'Database file', true));
+    if (v.dialect === 'duckdb') add('filePath', duckDbFileIssue(v.filePath));
     return errors;
   }
 

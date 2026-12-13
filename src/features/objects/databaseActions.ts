@@ -1,6 +1,7 @@
 /** Create, rename and drop databases (PostgreSQL, MySQL/MariaDB). */
 import { effectiveDatabase } from '../../connections/manager';
 import type { ConnectionConfig } from '../../connections/model';
+import { DIALECT_NAME, isFileDialect } from '../../shared/dialects';
 import { pgOtherSessions, pgServerVersion } from './catalog';
 import { runPlan, writableConfig, type ObjectDeps } from './execute';
 import { validateName, validateOptionWord } from './names';
@@ -59,8 +60,9 @@ async function mysqlCreateOptions(ui: ObjectUi, name: string): Promise<CreateDat
 export async function createDatabase(deps: ObjectDeps, target: ObjectTarget): Promise<void> {
   const config = writableConfig(deps, target.scope, 'create a database');
   if (!config) return;
-  if (config.dialect === 'sqlite') {
-    deps.ui.info('A SQLite database is a file. Add a new SQLite connection with a new file path to create one.');
+  if (isFileDialect(config.dialect)) {
+    const name = DIALECT_NAME[config.dialect];
+    deps.ui.info(`A ${name} database is a file. Add a new ${name} connection with a new file path to create one.`);
     return;
   }
   const name = await askName(deps.ui, config.dialect, { title: 'Create Database', prompt: 'Name of the new database', use: 'database' });
@@ -93,7 +95,11 @@ export async function renameDatabase(deps: ObjectDeps, target: ObjectTarget): Pr
   const config = writableConfig(deps, target.scope, 'rename a database');
   if (!config || !name) return;
   if (config.dialect !== 'postgres') {
-    deps.ui.info('MySQL cannot rename a database. Create a new one and move the tables with RENAME TABLE instead.');
+    deps.ui.info(
+      isFileDialect(config.dialect)
+        ? `A ${DIALECT_NAME[config.dialect]} database is a file; rename the file instead.`
+        : 'MySQL cannot rename a database. Create a new one and move the tables with RENAME TABLE instead.',
+    );
     return;
   }
   if (refuseConnectionDatabase(deps, config, name, 'rename')) return;
@@ -140,8 +146,8 @@ export async function dropDatabase(deps: ObjectDeps, target: ObjectTarget): Prom
   const name = databaseName(target);
   const config = writableConfig(deps, target.scope, 'drop a database');
   if (!config || !name) return;
-  if (config.dialect === 'sqlite') {
-    deps.ui.info('A SQLite database is a file; delete the file instead.');
+  if (isFileDialect(config.dialect)) {
+    deps.ui.info(`A ${DIALECT_NAME[config.dialect]} database is a file; delete the file instead.`);
     return;
   }
   if (refuseConnectionDatabase(deps, config, name, 'drop')) return;

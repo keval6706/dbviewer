@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { effectiveDatabase } from '../../connections/manager';
 import type { ScriptOptions } from '../../shared/scriptsProtocol';
 import type { Dialect } from '../../shared/types';
-import { errorMessage } from '../../util/errors';
+import { errorMessage, isEngineDeclined } from '../../util/errors';
 import type { FeatureContext } from '../context';
 import { supportsScriptTransaction } from './scriptRunner';
 
@@ -50,6 +50,7 @@ async function pickDatabase(ctx: FeatureContext, connectionId: string, preferred
   try {
     databases = await (await ctx.manager.adapter(connectionId)).listDatabases();
   } catch (error) {
+    if (isEngineDeclined(error)) throw error;
     throw new Error(`Could not connect to "${config.name}": ${errorMessage(error)}`);
   }
   if (databases.length <= 1) return databases[0] ?? fallback;

@@ -1,8 +1,10 @@
+import { DuckDbAdapter } from '../adapters/duckdb/adapter';
 import { MysqlAdapter } from '../adapters/mysql';
 import { SerializedAdapter } from '../adapters/serialized';
 import { PostgresAdapter } from '../adapters/postgres';
 import { SqliteAdapter } from '../adapters/sqlite';
 import type { DatabaseAdapter, NetworkTarget } from '../adapters/types';
+import { assertNever, isFileDialect } from '../shared/dialects';
 import { openSshTunnel, type HostKeyVerifier, type SshTunnel } from '../ssh/tunnel';
 import type { ConnectionConfig, ConnectionSecrets } from './model';
 
@@ -42,6 +44,10 @@ function createAdapter(
       return new MysqlAdapter(network);
     case 'sqlite':
       return new SqliteAdapter({ filePath: config.filePath, wasmPath, readOnly: config.readOnly });
+    case 'duckdb':
+      return new DuckDbAdapter({ filePath: config.filePath, readOnly: config.readOnly });
+    default:
+      return assertNever(config.dialect);
   }
 }
 
@@ -54,7 +60,7 @@ export async function openSession(
   const openTunnel = deps.openTunnel ?? openSshTunnel;
   let tunnel: SshTunnel | undefined;
   let target: NetworkTarget = { host: config.host, port: config.port };
-  if (config.ssh && config.dialect !== 'sqlite') {
+  if (config.ssh && !isFileDialect(config.dialect)) {
     tunnel = await openTunnel(config.ssh, secrets.sshSecret, target, deps.verifyHost);
     target = tunnel.local;
   }

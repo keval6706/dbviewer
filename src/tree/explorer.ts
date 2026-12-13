@@ -4,11 +4,12 @@ import { effectiveDatabase, type ConnectionManager } from '../connections/manage
 import { describeConnection, type ConnectionConfig } from '../connections/model';
 import type { TableRef } from '../shared/types';
 import { connectionsIn, listFolders } from '../features/connectionSetup/folders';
-import { errorMessage } from '../util/errors';
+import { assertNever, DIALECT_NAME } from '../shared/dialects';
+import { errorMessage, isEngineDeclined } from '../util/errors';
 import { shortcutChildren, shortcutDescription, shortcutFolders, shortcutOf, shortcutsItem, type ExplorerShortcuts, type ShortcutList } from './shortcutNodes';
 import type { ShortcutChange } from '../features/favorites/store';
 import { tableFolders } from './tableObjects';
-import { relationContextValue } from './contextValues';
+import { connectionContextValue, relationContextValue, schemaContextValue } from './contextValues';
 
 /** Which connection, and for PostgreSQL which database, a node belongs to. */
 export interface Scope {
@@ -71,7 +72,6 @@ export type ExplorerNode =
     }
   | { readonly type: 'message'; readonly text: string; readonly isError: boolean };
 
-const DIALECT_LABEL = { postgres: 'PostgreSQL', mysql: 'MySQL', sqlite: 'SQLite' } as const;
 const ENV_LABEL = { none: '', development: 'DEV', staging: 'STAGING', production: 'PRODUCTION' } as const;
 const ENV_COLOR: Partial<Record<ConnectionConfig['environment'], string>> = {
   development: 'charts.green',
@@ -154,15 +154,18 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
         const item = new vscode.TreeItem(node.schema, vscode.TreeItemCollapsibleState.Collapsed);
         item.id = `schema:${scopeKey(node.scope)}/${node.schema}`;
         item.iconPath = new vscode.ThemeIcon('symbol-namespace');
-        // MySQL schemas are databases: object commands offer database actions on them.
-        item.contextValue = this.manager.store.get(node.scope.connectionId)?.dialect === 'mysql' ? 'schema.mysql' : 'schema';
+        item.contextValue = schemaContextValue(this.manager.store.get(node.scope.connectionId)?.dialect);
         return item;
       }
       case 'table': {
         const item = new vscode.TreeItem(node.table.name, vscode.TreeItemCollapsibleState.Collapsed);
         item.id = `${node.origin ? `${node.origin}:` : ''}table:${scopeKey(node.scope)}/${node.table.schema}/${node.table.name}`;
         item.iconPath = new vscode.ThemeIcon(KIND_ICON[node.kind]);
-        item.contextValue = relationContextValue(node.kind, this.shortcuts?.isFavorite(shortcutOf(node)) ?? false);
+        item.contextValue = relationContextValue(
+          node.kind,
+          this.shortcuts?.isFavorite(shortcutOf(node)) ?? false,
+          this.manager.store.get(node.scope.connectionId)?.dialect,
+        );
         item.tooltip = `${node.scope.database ? `${node.scope.database}: ` : ''}${node.table.schema}.${node.table.name}`;
         item.description = node.origin ? shortcutDescription(node) : undefined;
         item.command = { command: 'dataStudio.openTable', title: 'Open Table', arguments: [node] };
@@ -233,6 +236,9 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
     try {
       return [...shortcuts, ...(await this.loadChildren(node))];
     } catch (error) {
+      if (isEngineDeclined(error)) {
+        return [...shortcuts, { type: 'message', text: 'DuckDB is not installed. Right-click the connection and choose Connect to try again.', isError: false }];
+      }
       return [...shortcuts, { type: 'message', text: errorMessage(error), isError: true }];
     }
   }
@@ -274,12 +280,18 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
   private async connectionChildren(config: ConnectionConfig): Promise<ExplorerNode[]> {
     const scope: Scope = { connectionId: config.id };
     const adapter = await this.manager.adapter(config.id);
-    if (config.dialect === 'sqlite') {
-      return this.schemaFolders(scope, 'main', adapter);
-    }
-    if (config.dialect === 'mysql') {
-      const schemas = await adapter.listSchemas();
-      return schemas.map((schema) => ({ type: 'schema', scope, schema }));
+    switch (config.dialect) {
+      case 'sqlite':
+        return this.schemaFolders(scope, 'main', adapter);
+      case 'mysql':
+      case 'duckdb': {
+        const schemas = await adapter.listSchemas();
+        return schemas.map((schema) => ({ type: 'schema', scope, schema }));
+      }
+      case 'postgres':
+        break;
+      default:
+        assertNever(config.dialect);
     }
     const defaultDb = effectiveDatabase(config);
     // A login without access to pg_database still sees the database it connected to.
@@ -354,7 +366,7 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
     const item = new vscode.TreeItem(config.name, vscode.TreeItemCollapsibleState.Collapsed);
     item.id = `connection:${config.id}:${connected ? 'on' : 'off'}`;
     item.description = [
-      DIALECT_LABEL[config.dialect],
+      DIALECT_NAME[config.dialect],
       config.environment !== 'none' ? ENV_LABEL[config.environment] : '',
       config.readOnly ? 'read-only' : '',
       connected ? '●' : '',
@@ -363,7 +375,7 @@ export class ExplorerProvider implements vscode.TreeDataProvider<ExplorerNode>, 
       .join(' · ');
     item.tooltip = `${describeConnection(config)}${config.environment !== 'none' ? `\nEnvironment: ${config.environment}` : ''}${config.readOnly ? '\nRead-only' : ''}${connected ? '\nConnected' : ''}`;
     item.iconPath = this.connectionIcon(config, connected);
-    item.contextValue = connected ? 'connection.connected' : 'connection.disconnected';
+    item.contextValue = connectionContextValue(config.dialect, connected);
     return item;
   }
 

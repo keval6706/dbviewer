@@ -1,5 +1,6 @@
 import type { DatabaseAdapter } from '../../adapters/types';
 import type { ReferencingKey } from '../../shared/protocol';
+import { assertNever } from '../../shared/dialects';
 import type { CellValue, Dialect, TableRef } from '../../shared/types';
 
 /** Catalog reads are small; a generous cap still protects against pathological schemas. */
@@ -43,6 +44,13 @@ JOIN pragma_foreign_key_list(m.name) f
 WHERE m.type = 'table' AND f."table" = ? COLLATE NOCASE
 ORDER BY m.name, f.id, f.seq`;
 
+// Foreign keys stay inside one schema in DuckDB, so the child's schema is the parent's too.
+const DUCKDB_SQL = `SELECT constraint_name AS name, schema_name AS child_schema, table_name AS child_table,
+       unnest(constraint_column_names) AS child_column, unnest(referenced_column_names) AS ref_column
+FROM (SELECT * FROM duckdb_constraints()
+      WHERE database_name = current_database() AND constraint_type = 'FOREIGN KEY' AND schema_name = $1 AND referenced_table = $2
+      ORDER BY table_name, constraint_name)`;
+
 /** Catalog query listing every foreign-key column that points at `table`, in key order. */
 export function referencingKeysQuery(dialect: Dialect, table: TableRef): { sql: string; params: CellValue[] } {
   switch (dialect) {
@@ -50,8 +58,12 @@ export function referencingKeysQuery(dialect: Dialect, table: TableRef): { sql: 
       return { sql: POSTGRES_SQL, params: [table.schema, table.name] };
     case 'mysql':
       return { sql: MYSQL_SQL, params: [table.schema, table.name] };
-    default:
+    case 'sqlite':
       return { sql: SQLITE_SQL, params: [table.name] };
+    case 'duckdb':
+      return { sql: DUCKDB_SQL, params: [table.schema, table.name] };
+    default:
+      return assertNever(dialect);
   }
 }
 

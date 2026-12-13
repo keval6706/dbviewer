@@ -1,7 +1,7 @@
 {
   "name": "data-studio",
   "displayName": "Data Studio",
-  "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB and SQLite with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
+  "description": "Free, open-source database client for VS Code: browse, query and edit PostgreSQL, MySQL/MariaDB, SQLite and DuckDB, run SQL on Parquet, CSV and JSON files, with ER diagrams, execution plans, import/export, data compare, monitoring and more.",
   "version": "1.2.0",
   "publisher": "KevalGangani",
   "icon": "media/icon.png",
@@ -22,6 +22,8 @@
     "mysql",
     "mariadb",
     "sqlite",
+    "duckdb",
+    "parquet",
     "sql client",
     "database client",
     "query",
@@ -69,6 +71,22 @@
           },
           {
             "filenamePattern": "*.sl3"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "dataStudio.duckdbFile",
+        "displayName": "Data Studio: Parquet file or DuckDB database",
+        "selector": [
+          {
+            "filenamePattern": "*.parquet"
+          },
+          {
+            "filenamePattern": "*.duckdb"
+          },
+          {
+            "filenamePattern": "*.ddb"
           }
         ],
         "priority": "default"
@@ -443,6 +461,21 @@
         "icon": "$(clear-all)"
       },
       {
+        "command": "dataStudio.installDuckDB",
+        "title": "Install DuckDB Engine",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.removeDuckDB",
+        "title": "Remove DuckDB Engine",
+        "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.queryWithDuckDB",
+        "title": "Query with DuckDB",
+        "category": "Data Studio"
+      },
+      {
         "command": "dataStudio.duplicateConnection",
         "title": "Duplicate Connection",
         "category": "Data Studio",
@@ -619,17 +652,17 @@
         },
         {
           "command": "dataStudio.selectTop",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/",
           "group": "1_query@2"
         },
         {
           "command": "dataStudio.openTable",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/",
           "group": "inline@2"
         },
         {
           "command": "dataStudio.openTable",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/",
           "group": "1_query@3"
         },
         {
@@ -644,12 +677,12 @@
         },
         {
           "command": "dataStudio.connect",
-          "when": "view == dataStudio.connections && viewItem == connection.disconnected",
+          "when": "view == dataStudio.connections && (viewItem == connection.disconnected || viewItem == connection.duckdb.disconnected)",
           "group": "2_conn"
         },
         {
           "command": "dataStudio.disconnect",
-          "when": "view == dataStudio.connections && viewItem == connection.connected",
+          "when": "view == dataStudio.connections && (viewItem == connection.connected || viewItem == connection.duckdb.connected)",
           "group": "2_conn"
         },
         {
@@ -729,7 +762,7 @@
         },
         {
           "command": "dataStudio.openMonitor",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection\\./",
+          "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
           "group": "6_admin@1"
         },
         {
@@ -739,22 +772,22 @@
         },
         {
           "command": "dataStudio.backupDatabase",
-          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database$)/",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem == database)",
           "group": "6_admin@2"
         },
         {
           "command": "dataStudio.restoreDatabase",
-          "when": "view == dataStudio.connections && viewItem =~ /^(connection\\.|database$)/",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem == database)",
           "group": "6_admin@3"
         },
         {
           "command": "dataStudio.compareData",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/",
           "group": "3_compare@1"
         },
         {
           "command": "dataStudio.moveToFolder",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem =~ /^connection\\.duckdb\\./)",
           "group": "7_folder@1"
         },
         {
@@ -774,7 +807,7 @@
         },
         {
           "command": "dataStudio.showCreateStatement",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.(view|matview|foreign))?(\\.favorite)?$/ || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?(\\.favorite)?$/ || viewItem =~ /^object\\.(routine|sequence|type|index|trigger|constraint|foreignKey)(\\.|$)/)",
           "group": "4_schema@2"
         },
         {
@@ -784,12 +817,12 @@
         },
         {
           "command": "dataStudio.addFavorite",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?$/",
           "group": "8_favorites@1"
         },
         {
           "command": "dataStudio.removeFavorite",
-          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign))?\\.favorite$/",
+          "when": "view == dataStudio.connections && viewItem =~ /^table(\\.(view|matview|foreign|duckdb))?\\.favorite$/",
           "group": "8_favorites@1"
         },
         {
@@ -804,17 +837,17 @@
         },
         {
           "command": "dataStudio.duplicateConnection",
-          "when": "view == dataStudio.connections && viewItem =~ /^connection\\.(connected|disconnected)$/",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem =~ /^connection\\.duckdb\\./)",
           "group": "3_manage@2"
         },
         {
           "command": "dataStudio.createDatabase",
-          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\./ || viewItem == database || viewItem == schema.mysql)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^connection\\.(connected|disconnected)$/ || viewItem == database || viewItem == schema.mysql)",
           "group": "5_create@1"
         },
         {
           "command": "dataStudio.createSchema",
-          "when": "view == dataStudio.connections && (viewItem == database || viewItem == schema)",
+          "when": "view == dataStudio.connections && (viewItem == database || viewItem == schema || viewItem == schema.duckdb)",
           "group": "5_create@2"
         },
         {
@@ -824,12 +857,12 @@
         },
         {
           "command": "dataStudio.addColumn",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.column(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.duckdb)?(\\.favorite)?$/ || viewItem =~ /^object\\.column(\\.|$)/)",
           "group": "5_create@4"
         },
         {
           "command": "dataStudio.createIndex",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/ || viewItem =~ /^object\\.(column|index)(\\.|$)/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.duckdb)?(\\.favorite)?$/ || viewItem =~ /^object\\.(column|index)(\\.|$)/)",
           "group": "5_create@5"
         },
         {
@@ -849,7 +882,7 @@
         },
         {
           "command": "dataStudio.duplicateTable",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.duckdb)?(\\.favorite)?$/)",
           "group": "5_modify@3"
         },
         {
@@ -859,7 +892,7 @@
         },
         {
           "command": "dataStudio.truncateTable",
-          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.favorite)?$/)",
+          "when": "view == dataStudio.connections && (viewItem =~ /^table(\\.duckdb)?(\\.favorite)?$/)",
           "group": "5_remove@1"
         },
         {
@@ -869,7 +902,7 @@
         },
         {
           "command": "dataStudio.dropSchema",
-          "when": "view == dataStudio.connections && (viewItem == schema)",
+          "when": "view == dataStudio.connections && (viewItem == schema || viewItem == schema.duckdb)",
           "group": "5_remove@2"
         },
         {
@@ -911,6 +944,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "dataStudio.queryWithDuckDB",
+          "when": "false"
+        },
         {
           "command": "dataStudio.listObjects",
           "when": "false"
@@ -1141,6 +1178,11 @@
           "command": "dataStudio.runSqlFolder",
           "when": "explorerResourceIsFolder",
           "group": "dataStudio@2"
+        },
+        {
+          "command": "dataStudio.queryWithDuckDB",
+          "when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /^\\.(parquet|csv|tsv|json|jsonl|ndjson)$/i",
+          "group": "dataStudio@3"
         }
       ],
       "dataStudio.explainMenu": [
@@ -1182,7 +1224,7 @@
           "default": 300,
           "minimum": 0,
           "maximum": 86400,
-          "description": "Cancel a PostgreSQL or MySQL statement that runs longer than this. 0 turns the limit off. SQLite statements cannot be cancelled."
+          "description": "Cancel a PostgreSQL, MySQL or DuckDB statement that runs longer than this. 0 turns the limit off. SQLite statements cannot be cancelled."
         },
         "dataStudio.history.enabled": {
           "type": "boolean",
@@ -1199,7 +1241,7 @@
         "dataStudio.sqlite.saveOpenedFiles": {
           "type": "boolean",
           "default": true,
-          "description": "When a SQLite database file is opened from the Explorer, save the connection Data Studio creates for it (in the \"Opened files\" folder). Turn off to keep such connections only until the window closes."
+          "description": "When a SQLite, DuckDB or Parquet file is opened from the Explorer, or a file is queried with DuckDB from there, save the connection Data Studio creates for it (in the \"Opened files\" folder). Turn off to keep such connections only until the window closes."
         },
         "dataStudio.monitor.refreshSeconds": {
           "type": "number",
@@ -1302,11 +1344,13 @@
     "test": "vitest run --dir test/unit",
     "test:integration": "vitest run --dir test/integration",
     "package": "pnpm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies",
+    "test:duckdb": "vitest run --dir test duckdb openedFiles",
     "test:e2e": "node esbuild.mjs && node test/e2e/runTest.mjs",
     "test:e2e:installed": "pnpm run package && node test/e2e/runInstalled.mjs",
     "site:build": "node scripts/build-site.mjs"
   },
   "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
     "@mantine/charts": "^9.9.1",
     "@mantine/code-highlight": "^9.9.1",
     "@mantine/core": "^9.9.1",

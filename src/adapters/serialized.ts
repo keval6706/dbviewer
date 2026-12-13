@@ -102,6 +102,18 @@ export class SerializedAdapter implements DatabaseAdapter {
     return this.enqueue(() => this.inner.executeInTransaction(statements));
   }
 
+  writeParquet(sql: string, params: readonly CellValue[], filePath: string, signal?: AbortSignal): Promise<number> {
+    return this.enqueue(async () => {
+      if (!this.inner.writeParquet) throw new Error('Parquet files can be written from DuckDB connections only.');
+      return this.inner.writeParquet(sql, params, filePath, signal);
+    });
+  }
+
+  /** Other databases do not read local files that a query names. */
+  readsFile(sql: string, params: readonly CellValue[], filePath: string): Promise<boolean> {
+    return this.enqueue(async () => (await this.inner.readsFile?.(sql, params, filePath)) ?? false);
+  }
+
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
     const run = this.tail.then(task, task);
     // Keep the chain going whether this task succeeds or fails.

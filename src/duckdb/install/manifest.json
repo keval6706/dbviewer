@@ -1,0 +1,53 @@
+{
+  "version": "2.0.1-r.1",
+  "platforms": {
+    "darwin-arm64": {
+      "url": "https://registry.npmjs.org/@duckdb/node-bindings-darwin-arm64/-/node-bindings-darwin-arm64-2.0.1-r.1.tgz",
+      "integrity": "sha512-QifZjrl3fev63wEIDpSNVdvClA0TdZ/4KAlBwmfdymdG57xPZihGak5PbHmT4IC4V7bgV6nzembJkz6qf/2gXQ==",
+      "size": 19779503,
+      "unpackedSize": 66000883
+    },
+    "darwin-x64": {
+      "url": "https://registry.npmjs.org/@duckdb/node-bindings-darwin-x64/-/node-bindings-darwin-x64-2.0.1-r.1.tgz",
+      "integrity": "sha512-aEHIDa/isgQLUzkxAbgOhsu4oE8IunLzBS+/90Jnxab892FQ1HJa+AcXTaoWrDZLPfhOA+HKniN68QK6ioZ1wA==",
+      "size": 21813821,
+      "unpackedSize": 68759475
+    },
+    "linux-x64": {
+      "url": "https://registry.npmjs.org/@duckdb/node-bindings-linux-x64/-/node-bindings-linux-x64-2.0.1-r.1.tgz",
+      "integrity": "sha512-BTVwKGQ1Np/CkOhNq5VNDJRJHKC6+XgVJ23wqjxviHDGdkeFmnfdCs6OzUADQ42BTKhnBzh+5bKQX1lB0gbo9A==",
+      "size": 28487362,
+      "unpackedSize": 97022413
+    },
+    "linux-arm64": {
+      "url": "https://registry.npmjs.org/@duckdb/node-bindings-linux-arm64/-/node-bindings-linux-arm64-2.0.1-r.1.tgz",
+      "integrity": "sha512-nJv2mDZo3BsGhEo/q+F4gh5Icc6ch3tYo8DvgNJNLPEiwiK8qvMds23uZG7i78uUV3n5VUxch1I0VqYsa/8ezQ==",
+      "size": 26641854,
+      "unpackedSize": 100692677
+    },
+    "linux-x64-musl": {
+      "url": "https://registry.npmjs.org/@duckdb/node-bindings-linux-x64-musl/-/node-bindings-linux-x64-musl-2.0.1-r.1.tgz",
+      "integrity": "sha512-PiEMFB3c3cH7Y1SwkTF749M/bOlzhBP/xlc/QwaHgKJPstNEfSWe8S3Q0XQrlbcYxokJJG83g3Q8EQVjnmbtkg==",
+      "size": 26743411,
+      "unpackedSize": 92304111
+    },
+    "linux-arm64-musl": {
+      "url": "https://registry.npmjs.org/@duckdb/node-bindings-linux-arm64-musl/-/node-bindings-linux-arm64-musl-2.0.1-r.1.tgz",
+      "integrity": "sha512-b4Lo5+ioDQDq+SghRTusUzAZh8FP1yM60Boe61Re0ffibhFGsh7tuIWiTuoARTDAH7uof3Yy4NYD1GCw/dpjPw==",
+      "size": 24949987,
+      "unpackedSize": 94320359
+    },
+    "win32-x64": {
+      "url": "https://registry.npmjs.org/@duckdb/node-bindings-win32-x64/-/node-bindings-win32-x64-2.0.1-r.1.tgz",
+      "integrity": "sha512-tIyo4NP52GhxRz5ReL9wy6JqcMNfsRr2mVOO40lsx9GB8jE1SRyXZEVFoIskQST8jTiSZV+ezLOPIof62Va/SA==",
+      "size": 20726172,
+      "unpackedSize": 63527426
+    },
+    "win32-arm64": {
+      "url": "https://registry.npmjs.org/@duckdb/node-bindings-win32-arm64/-/node-bindings-win32-arm64-2.0.1-r.1.tgz",
+      "integrity": "sha512-v22ziq/h3+mYkqY29EU5ej56wEh3I/wyEBFbDne0L0NmX+JF2y+1NTeZfJP23uT/CmrMqj0ehb4rBjMH+DSo/Q==",
+      "size": 19414053,
+      "unpackedSize": 58493450
+    }
+  }
+}

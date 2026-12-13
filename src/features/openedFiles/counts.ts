@@ -1,6 +1,6 @@
 /** Counts rows table by table, yielding between tables and stopping when the time budget runs out. */
 import type { DatabaseAdapter } from '../../adapters/types';
-import type { RowCount, SqliteObjectEntry } from '../../shared/sqliteFileProtocol';
+import type { FileObjectEntry, RowCount } from '../../shared/fileOverviewProtocol';
 import { buildCount } from '../../sql/dialect';
 import { errorMessage } from '../../util/errors';
 
@@ -12,13 +12,13 @@ export interface CountOptions {
   readonly budgetMs?: number;
   /** Checked between tables; true stops counting (e.g. the editor closed or a refresh started). */
   readonly cancelled: () => boolean;
-  readonly onCount: (name: string, count: RowCount) => void;
+  readonly onCount: (id: string, count: RowCount) => void;
   readonly now?: () => number;
 }
 
 const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-export async function countRows(adapter: DatabaseAdapter, objects: readonly SqliteObjectEntry[], options: CountOptions): Promise<void> {
+export async function countRows(adapter: DatabaseAdapter, objects: readonly FileObjectEntry[], options: CountOptions): Promise<void> {
   const now = options.now ?? Date.now;
   const deadline = now() + (options.budgetMs ?? COUNT_BUDGET_MS);
   for (const object of objects) {
@@ -26,14 +26,14 @@ export async function countRows(adapter: DatabaseAdapter, objects: readonly Sqli
     await yieldToEventLoop();
     if (options.cancelled()) return;
     if (now() >= deadline) {
-      options.onCount(object.name, { status: 'skipped' });
+      options.onCount(object.id, { status: 'skipped' });
       continue;
     }
     const count = await adapter
-      .query(buildCount('sqlite', { schema: 'main', name: object.name }), [], { maxRows: 1, timeoutMs: COUNT_TIMEOUT_MS })
+      .query(buildCount(adapter.dialect, { schema: object.schema, name: object.name }), [], { maxRows: 1, timeoutMs: COUNT_TIMEOUT_MS })
       .then((r): RowCount => ({ status: 'done', rows: Number(r.rows[0]?.[0] ?? 0) }))
       .catch((error: unknown): RowCount => ({ status: 'failed', message: errorMessage(error) }));
     if (options.cancelled()) return;
-    options.onCount(object.name, count);
+    options.onCount(object.id, count);
   }
 }

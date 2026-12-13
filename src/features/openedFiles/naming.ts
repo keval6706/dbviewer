@@ -1,4 +1,4 @@
-/** Names for connections created when a SQLite file is opened from the Explorer. */
+/** Names for connections created when a file is opened from the Explorer. */
 import { basename, dirname } from 'node:path';
 import { NAME_MAX } from '../../shared/connectionRules';
 
@@ -14,7 +14,7 @@ function fit(text: string, suffix: string): string {
  */
 export function uniqueFileConnectionName(filePath: string, existing: readonly string[]): string {
   const taken = new Set(existing.map((n) => n.trim().toLowerCase()));
-  const base = basename(filePath).trim() || 'SQLite database';
+  const base = basename(filePath).trim() || 'Database file';
   const parent = basename(dirname(filePath)).trim();
   const candidates = [fit(base, ''), ...(parent ? [fit(base, ` (${parent})`)] : [])];
   const free = candidates.find((c) => !taken.has(c.toLowerCase()));
@@ -24,5 +24,5 @@ export function uniqueFileConnectionName(filePath: string, existing: readonly st
     const candidate = fit(base, ` (${label} ${n})`);
     if (!taken.has(candidate.toLowerCase())) return candidate;
   }
-  throw new Error('Could not find a free name for this database; rename some connections and try again.');
+  throw new Error('Could not find a free name for this file; rename some connections and try again.');
 }

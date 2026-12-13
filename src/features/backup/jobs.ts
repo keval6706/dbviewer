@@ -113,6 +113,7 @@ async function removePartial(request: BackupRequest): Promise<void> {
 }
 
 async function backupJob(config: ConnectionConfig, request: BackupRequest, deps: JobDeps): Promise<JobResult> {
+  if (config.dialect === 'duckdb') throw new Error('Backing up DuckDB is not supported.');
   a.safePath('Output', request.outputPath);
   if (config.dialect === 'sqlite') {
     deps.onStart(`copy ${config.filePath} → ${request.outputPath}`);
@@ -172,6 +173,7 @@ async function restoreServer(config: ConnectionConfig, request: RestoreRequest, 
 }
 
 async function restoreJob(config: ConnectionConfig, request: RestoreRequest, deps: JobDeps): Promise<JobResult> {
+  if (config.dialect === 'duckdb') throw new Error('Restoring into DuckDB is not supported.');
   a.safePath('Input', request.inputPath);
   if (config.dialect === 'sqlite') {
     deps.onStart(`copy ${request.inputPath} → ${config.filePath}`);

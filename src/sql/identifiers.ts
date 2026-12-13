@@ -1,3 +1,4 @@
+import { hasMainSchema } from '../shared/dialects';
 import type { Dialect } from '../shared/types';
 import { quoteIdent } from './dialect';
 
@@ -20,25 +21,38 @@ const RESERVED: ReadonlySet<string> = new Set([
   'usage', 'use', 'user', 'using', 'values', 'variadic', 'verbose', 'view', 'when', 'where', 'window', 'with',
 ]);
 
+/** Words that only DuckDB reserves. */
+const DUCKDB_RESERVED: ReadonlySet<string> = new Set([
+  'anti', 'asof', 'at', 'columns', 'concurrently', 'generated', 'lambda', 'map', 'pivot', 'pivot_longer', 'pivot_wider',
+  'positional', 'qualify', 'semi', 'struct', 'summarize', 'try_cast', 'tuple', 'unpack', 'unpivot',
+]);
+
+function isReserved(dialect: Dialect, name: string): boolean {
+  const word = name.toLowerCase();
+  return RESERVED.has(word) || (dialect === 'duckdb' && DUCKDB_RESERVED.has(word));
+}
+
 /** Names usable without quotes. PostgreSQL folds unquoted names to lower case, so only lower case is safe there. */
 const PLAIN: Readonly<Record<Dialect, RegExp>> = {
   postgres: /^[a-z_][a-z0-9_]*$/,
   mysql: /^[A-Za-z_][A-Za-z0-9_]*$/,
   sqlite: /^[A-Za-z_][A-Za-z0-9_]*$/,
+  // Names keep their case and match in any case.
+  duckdb: /^[A-Za-z_][A-Za-z0-9_]*$/,
 };
 
 /** The name as written in SQL: bare when that is unambiguous, otherwise quoted for the dialect. */
 export function quoteIdentIfNeeded(dialect: Dialect, name: string): string {
-  if (PLAIN[dialect].test(name) && !RESERVED.has(name.toLowerCase())) {
+  if (PLAIN[dialect].test(name) && !isReserved(dialect, name)) {
     return name;
   }
   return quoteIdent(dialect, name);
 }
 
-/** `schema.name`, each part quoted only when needed. SQLite's `main` schema and a missing schema are left out. */
+/** `schema.name`, each part quoted only when needed. The `main` schema of SQLite and DuckDB and a missing schema are left out. */
 export function qualifiedNameIfNeeded(dialect: Dialect, schema: string | undefined, name: string): string {
   const object = quoteIdentIfNeeded(dialect, name);
-  if (!schema || (dialect === 'sqlite' && schema === 'main')) {
+  if (!schema || (hasMainSchema(dialect) && schema === 'main')) {
     return object;
   }
   return `${quoteIdentIfNeeded(dialect, schema)}.${object}`;
