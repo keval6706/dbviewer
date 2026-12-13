@@ -5,6 +5,8 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-13
+
 ### Added
 - **Parquet files open from the Explorer**: click a `.parquet` file to see its rows, row groups, compression, schema and first
   rows, read from the file's metadata so that files of several gigabytes open at once, with **New query**, **Open data** and
@@ -136,7 +138,8 @@ First public release: a free, open-source database client for VS Code.
   parameter prompt, which now also shows a type written next to a parameter (`$1::int`, `CAST(? AS DATE)`).
 - Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
 
-[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/keval6706/dbviewer/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/keval6706/dbviewer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/keval6706/dbviewer/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/keval6706/dbviewer/releases/tag/v1.0.0
