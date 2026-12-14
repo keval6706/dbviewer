@@ -85,5 +85,17 @@ export function defineCsvViewerTests(api: () => Promise<DataStudioApi>): void {
       const page = await viewer('the explanation', (s) => s.failure !== undefined);
       assert.match(page.failure ?? '', /doesn't contain text/);
     });
+
+    test('notices changes made right after opening, before VS Code watches the folder', async () => {
+      // A new folder each time: VS Code may already be watching one that was used before.
+      for (let round = 0; round < 5; round++) {
+        const path = join(mkdtempSync(join(tmpdir(), 'ds-e2e-csv-new-')), 'new.csv');
+        writeFileSync(path, 'id\n1\n');
+        await open(path);
+        await viewer('the first row', shows(path, 1));
+        writeFileSync(path, 'id\n1\n2\n');
+        await viewer(`the second row, round ${round + 1}`, shows(path, 2));
+      }
+    });
   });
 }

@@ -16,6 +16,8 @@ import { CsvQueryError, CsvRows } from './paging';
 export const MAX_FILE_BYTES = 500 * 1024 * 1024;
 /** Programs often write a file in several steps. */
 const CHANGE_DELAY_MS = 300;
+/** How often a visible tab compares the file with what it read. */
+const CHECK_INTERVAL_MS = 2000;
 
 const FIRST_PAGE: CsvQuery = { offset: 0, search: '', sort: null };
 
@@ -45,6 +47,9 @@ export class CsvViewerPage {
   private loads = 0;
   /** A newer query ends a query. */
   private queries = 0;
+  private loading = false;
+  /** The file's time and size when it was last read; undefined when there was no file. */
+  private loadedVersion: string | undefined;
 
   constructor(
     ctx: FeatureContext,
@@ -56,7 +61,7 @@ export class CsvViewerPage {
     panel.webview.html = renderHtml(panel.webview, ctx.extensionUri, 'csvViewer');
     const binding = bindFeaturePanel<CsvWebviewMessage, CsvHostMessage>(panel, (message) => this.handle(message));
     this.post = binding.post;
-    this.disposables.push(binding.disposable, this.watchFile());
+    this.disposables.push(binding.disposable, this.watchFile(panel));
     panel.onDidDispose(() => this.dispose());
   }
 
@@ -79,24 +84,48 @@ export class CsvViewerPage {
     return this.uri.scheme === 'file' && /\.[ct]sv$/i.test(this.uri.path);
   }
 
-  /** Shows changes made to the file in an editor or by another program. */
-  private watchFile(): vscode.Disposable {
+  /**
+   * Shows changes made to the file in an editor or by another program. VS Code reports them quickly, but not
+   * those from before its watcher has started, nor on some network drives. So a visible tab also looks itself.
+   */
+  private watchFile(panel: vscode.WebviewPanel): vscode.Disposable {
     // Every file of the folder, because the name can contain characters with a meaning in patterns.
     const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(this.uri, '..'), '*'), false, false, true);
     const changed = (uri: vscode.Uri): void => {
       if (uri.toString() !== this.uri.toString()) return;
       clearTimeout(this.changeTimer);
-      this.changeTimer = setTimeout(() => void this.load(), CHANGE_DELAY_MS);
+      this.changeTimer = setTimeout(() => void this.loadIfChanged(), CHANGE_DELAY_MS);
     };
     watcher.onDidChange(changed);
     watcher.onDidCreate(changed);
-    return watcher;
+    const timer = setInterval(() => {
+      if (panel.visible) void this.loadIfChanged();
+    }, CHECK_INTERVAL_MS);
+    return vscode.Disposable.from(watcher, { dispose: () => clearInterval(timer) });
+  }
+
+  private async loadIfChanged(): Promise<void> {
+    // A file that keeps growing would otherwise never finish loading; the next check sees the change.
+    if (this.loading) return;
+    const { loads } = this;
+    const now = await this.fileFacts().catch(() => undefined);
+    // Without a file, the rows read before stay.
+    if (now && now.version !== this.loadedVersion && loads === this.loads) await this.load();
+  }
+
+  private async fileFacts(): Promise<{ readonly size: number; readonly version: string }> {
+    const { size, time } =
+      this.uri.scheme === 'file'
+        ? await stat(this.uri.fsPath).then((facts) => ({ size: facts.size, time: facts.mtimeMs }))
+        : await vscode.workspace.fs.stat(this.uri).then((facts) => ({ size: facts.size, time: facts.mtime }));
+    return { size, version: `${time}:${size}` };
   }
 
   /** Reads the file again and shows the same rows as before where possible. */
   async load(): Promise<void> {
     const load = ++this.loads;
     const cancelled = (): boolean => load !== this.loads;
+    this.loading = true;
     if (!this.file) this.post({ type: 'loading', fileName: this.fileName });
     try {
       const bytes = await this.readBytes();
@@ -115,6 +144,8 @@ export class CsvViewerPage {
     } catch (error) {
       if (cancelled()) return;
       this.fail(error);
+    } finally {
+      if (!cancelled()) this.loading = false;
     }
   }
 
@@ -129,13 +160,15 @@ export class CsvViewerPage {
   }
 
   private async readBytes(): Promise<Buffer> {
-    const local = this.uri.scheme === 'file';
-    const { size } = local ? await stat(this.uri.fsPath) : await vscode.workspace.fs.stat(this.uri);
+    this.loadedVersion = undefined;
+    // From before reading: a change during it must count as a later one.
+    const { size, version } = await this.fileFacts();
+    this.loadedVersion = version;
     if (size > MAX_FILE_BYTES) {
       const megabytes = (n: number): string => `${Math.round(n / (1024 * 1024)).toLocaleString('en-US')} MB`;
       throw new Error(`This file is ${megabytes(size)}. The CSV viewer opens files of up to ${megabytes(MAX_FILE_BYTES)}.`);
     }
-    return local ? readFile(this.uri.fsPath) : Buffer.from(await vscode.workspace.fs.readFile(this.uri));
+    return this.uri.scheme === 'file' ? readFile(this.uri.fsPath) : Buffer.from(await vscode.workspace.fs.readFile(this.uri));
   }
 
   /** After a reload the search and the sorting stay, unless they no longer work. */
