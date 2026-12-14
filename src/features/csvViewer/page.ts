@@ -221,10 +221,10 @@ export class CsvViewerPage {
 }
 
 function formatWarning(document: CsvDocument): string | undefined {
-  const { unclosedQuoteRow, totalColumns } = document;
-  if (unclosedQuoteRow !== null) {
-    const where = unclosedQuoteRow === 0 ? 'the header' : `row ${unclosedQuoteRow.toLocaleString('en-US')}`;
-    return `A quotation mark in ${where} is never closed, so the rows from there on may not be split as intended.`;
+  const { badQuotesRow, totalColumns } = document;
+  if (badQuotesRow !== null) {
+    const where = badQuotesRow === 0 ? 'the header' : `row ${badQuotesRow.toLocaleString('en-US')}`;
+    return `The quotation marks in ${where} don't follow the rules for CSV files. That row, and any others like it, are shown as they are in the file.`;
   }
   if (totalColumns > MAX_COLUMNS) return `Showing the first ${MAX_COLUMNS} of ${totalColumns.toLocaleString('en-US')} columns.`;
   return undefined;

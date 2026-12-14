@@ -1,10 +1,11 @@
-/** Finds where every record of a CSV file starts, without creating text for any of them. */
+/** Finds where every record of a CSV file starts, so that any of them can be read without keeping them all as text. */
+import type { CsvParser, RowFormat } from './csvParser';
+import type { TextBytes } from './encoding';
 
-const QUOTE = 0x22;
-const LF = 0x0a;
-const CR = 0x0d;
-/** Bytes scanned before other work in the extension host gets a turn. */
-const SLICE_BYTES = 8 * 1024 * 1024;
+/** Bytes given to the parser at once. */
+const PIECE_BYTES = 2 * 1024 * 1024;
+/** Time spent before other work in the extension host gets a turn. */
+const SLICE_MS = 25;
 
 export interface RecordIndex {
   /** Byte offset of each record. Empty lines are not records. */
@@ -12,121 +13,87 @@ export interface RecordIndex {
   readonly count: number;
   /** Most cells in any record. */
   readonly width: number;
-  /** Record whose quote is never closed. From there on, quoted cells are taken to end on their own line. */
-  readonly unclosedQuote: number | null;
+  /** First record whose quotes are wrong. It is one line of the file, with its quotes shown as they are. */
+  readonly badQuotes: number | null;
 }
 
 export interface ScanControl {
-  /** Checked between slices; true ends the scan with null. */
+  /** Checked between pieces; true ends the scan with null. */
   readonly cancelled: () => boolean;
-  readonly sliceBytes?: number;
+  readonly pieceBytes?: number;
 }
 
 const otherWork = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-class Scanner {
+class IndexBuilder {
   private starts = new Uint32Array(1024);
   private count = 0;
   private width = 0;
-  private at = 0;
-  /** Start of the current record; -1 between records. */
-  private record = -1;
-  private cells = 1;
-  private cellStart = true;
-  /** Where the open quoted cell began; -1 outside quotes. */
-  private quoteAt = -1;
-  private unclosedQuote: number | null = null;
+  private badQuotes: number | null = null;
 
-  constructor(
-    private readonly bytes: Buffer,
-    private readonly delimiter: number,
-  ) {}
-
-  /** Scans to about `limit`; true at the end of the file. */
-  advance(limit: number): boolean {
-    const { bytes, delimiter } = this;
-    while (this.at < limit) {
-      if (this.quoteAt !== -1) {
-        this.closeQuote();
-        continue;
-      }
-      let { at, cellStart } = this;
-      for (; at < limit; at++) {
-        const byte = bytes[at];
-        if (byte === LF || byte === CR) {
-          this.endRecord();
-          cellStart = true;
-          continue;
-        }
-        if (this.record === -1) {
-          this.record = at;
-          this.cells = 1;
-        }
-        if (byte === delimiter) {
-          this.cells++;
-          cellStart = true;
-        } else if (byte === QUOTE && cellStart) {
-          this.quoteAt = at;
-          cellStart = false;
-          at++;
-          break;
-        } else {
-          cellStart = false;
-        }
-      }
-      this.at = at;
-      this.cellStart = cellStart;
-    }
-    return this.at >= bytes.length && this.quoteAt === -1;
-  }
-
-  /** Skips to the end of the quoted cell. A quote that is never closed is an ordinary character. */
-  private closeQuote(): void {
-    const { bytes } = this;
-    const lineEnd = this.unclosedQuote === null ? bytes.length : this.lineEnd(this.at);
-    let at = bytes.indexOf(QUOTE, this.at);
-    while (at !== -1 && at < lineEnd && bytes[at + 1] === QUOTE) at = bytes.indexOf(QUOTE, at + 2);
-    if (at === -1 || at >= lineEnd) {
-      this.unclosedQuote ??= this.count;
-      this.at = this.quoteAt + 1;
-    } else {
-      this.at = at + 1;
-    }
-    this.quoteAt = -1;
-  }
-
-  private lineEnd(from: number): number {
-    for (let at = from; at < this.bytes.length; at++) {
-      if (this.bytes[at] === LF || this.bytes[at] === CR) return at;
-    }
-    return this.bytes.length;
-  }
-
-  private endRecord(): void {
-    if (this.record === -1) return;
+  add(start: number, cells: number): void {
+    if (cells === 0) return;
     if (this.count === this.starts.length) {
       const larger = new Uint32Array(this.starts.length * 2);
       larger.set(this.starts);
       this.starts = larger;
     }
-    this.starts[this.count++] = this.record;
-    this.width = Math.max(this.width, this.cells);
-    this.record = -1;
+    this.starts[this.count++] = start;
+    this.width = Math.max(this.width, cells);
   }
 
-  finish(): RecordIndex {
-    this.endRecord();
-    return { starts: this.starts.slice(0, this.count), count: this.count, width: this.width, unclosedQuote: this.unclosedQuote };
+  addBadQuotes(start: number, cells: number): void {
+    this.badQuotes ??= this.count;
+    this.add(start, cells);
+  }
+
+  build(): RecordIndex {
+    return { starts: this.starts.slice(0, this.count), count: this.count, width: this.width, badQuotes: this.badQuotes };
   }
 }
 
-/** `delimiter` is one ASCII character. */
-export async function scanRecords(bytes: Buffer, delimiter: string, control: ScanControl): Promise<RecordIndex | null> {
-  const slice = control.sliceBytes ?? SLICE_BYTES;
-  const scanner = new Scanner(bytes, delimiter.charCodeAt(0));
-  for (let limit = slice; ; limit += slice) {
-    if (scanner.advance(Math.min(limit, bytes.length))) return scanner.finish();
-    await otherWork();
-    if (control.cancelled()) return null;
+export async function scanRecords(text: TextBytes, parser: CsvParser, newline: RowFormat['newline'], control: ScanControl): Promise<RecordIndex | null> {
+  const { bytes } = text;
+  const index = new IndexBuilder();
+  const largest = control.pieceBytes ?? PIECE_BYTES;
+  /** The end of the line that the byte before `from` is in, or a later one. */
+  const lineEnd = (from: number): number => {
+    const end = from < bytes.length ? bytes.indexOf(newline, from) : -1;
+    return end === -1 ? bytes.length : end + 1;
+  };
+  let size = largest;
+  let at = 0;
+  /** After a quote that is never closed every line is read on its own, or each such quote would mean reading the rest of the file again. */
+  let lineByLine = false;
+  let sliceEnd = Date.now() + SLICE_MS;
+  while (at < bytes.length) {
+    // Pieces end with a line, so that no character is cut in two.
+    const end = lineEnd(lineByLine ? at : at + size - 1);
+    const piece = text.decode(bytes, at, end);
+    const lengthOf = piece.length === end - at ? (from: number, to: number) => to - from : (from: number, to: number) => Buffer.byteLength(piece.slice(from, to));
+    const start = at;
+    let position = 0;
+    const { problem } = parser.rows(piece, lineByLine || end === bytes.length, (rowEnd, cells) => {
+      index.add(at, cells);
+      at += lengthOf(position, rowEnd);
+      position = rowEnd;
+    });
+    if (problem === 'none') {
+      // Without a whole row in the piece, only a larger one helps.
+      size = at === start ? size * 2 : Math.min(size * 2, largest);
+    } else {
+      lineByLine ||= problem === 'unclosedQuote';
+      const badEnd = lineEnd(at);
+      index.addBadQuotes(at, parser.cells(text.decode(bytes, at, badEnd)).length);
+      at = badEnd;
+      // The next rows are often like this one, and the parser looks for the end of a quote in all it gets.
+      size = 1;
+    }
+    if (Date.now() > sliceEnd) {
+      await otherWork();
+      if (control.cancelled()) return null;
+      sliceEnd = Date.now() + SLICE_MS;
+    }
   }
+  return control.cancelled() ? null : index.build();
 }

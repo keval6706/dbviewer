@@ -9,9 +9,9 @@ import { parseDelimited } from '../../src/features/import/parse';
 const never = () => false;
 const DEFAULTS: CsvOptions = { hasHeader: true, delimiter: 'auto' };
 
-async function open(content: string | Buffer, options: Partial<CsvOptions> = {}, sliceBytes?: number): Promise<CsvDocument> {
+async function open(content: string | Buffer, options: Partial<CsvOptions> = {}, pieceBytes?: number): Promise<CsvDocument> {
   const bytes = typeof content === 'string' ? Buffer.from(content) : content;
-  const document = await CsvDocument.open(readText(bytes), { ...DEFAULTS, ...options }, { cancelled: never, sliceBytes });
+  const document = await CsvDocument.open(readText(bytes), { ...DEFAULTS, ...options }, { cancelled: never, pieceBytes });
   if (!document) throw new Error('cancelled');
   return document;
 }
@@ -22,7 +22,7 @@ describe('reading records', () => {
     const d = await open('id,note\n1,"a, b"\n2,"say ""hi"""\n3,"two\nlines"\n4,\n');
     expect(d.columns).toEqual(['id', 'note']);
     expect(rowsOf(d)).toEqual([['1', 'a, b'], ['2', 'say "hi"'], ['3', 'two\nlines'], ['4', '']]);
-    expect(d.unclosedQuoteRow).toBeNull();
+    expect(d.badQuotesRow).toBeNull();
   });
 
   it('accepts every line end, empty lines and a missing last line end', async () => {
@@ -32,9 +32,20 @@ describe('reading records', () => {
     }
   });
 
-  it('keeps quotes inside a cell, and text after a closing quote', async () => {
-    const d = await open('a,b\n5" pipe,"x"y\n');
-    expect(rowsOf(d)).toEqual([['5" pipe', 'xy']]);
+  it('reads files that mix line ends', async () => {
+    const d = await open('a,b\r\n1,"x"\n2,y\r\n\r\n3,"z"\r\n');
+    expect([d.columns, rowsOf(d)]).toEqual([['a', 'b'], [['1', 'x'], ['2', 'y'], ['3', 'z']]]);
+  });
+
+  it('keeps quotes inside a cell', async () => {
+    const d = await open('a,b\n5" pipe,6"\n');
+    expect([rowsOf(d), d.badQuotesRow]).toEqual([[['5" pipe', '6"']], null]);
+  });
+
+  it('shows a row as it is in the file when text follows a closing quote, and reads on after it', async () => {
+    const d = await open(`a,b\n1,"ok, then"\n${'"Heroes" (1977),x\n'.repeat(3)}2,"fine, too"\n`);
+    expect(rowsOf(d)).toEqual([['1', 'ok, then'], ...Array(3).fill(['"Heroes" (1977)', 'x']), ['2', 'fine, too']]);
+    expect(d.badQuotesRow).toBe(2);
   });
 
   it('gives the same rows as the importer, however the file is sliced', async () => {
@@ -54,17 +65,18 @@ describe('reading records', () => {
 
   it('recovers from a quote that is never closed', async () => {
     const d = await open('a,b\n1,ok\n2,"oops\n3,"fine, really"\n4,"again\n5,end\n');
-    // The first stray quote pairs with the next one; the row after it is where the quotes stop adding up.
-    expect(d.unclosedQuoteRow).not.toBeNull();
-    expect(d.cells(d.rowCount - 1)).toEqual(['5', 'end']);
+    expect(rowsOf(d)).toEqual([['1', 'ok'], ['2', '"oops'], ['3', 'fine, really'], ['4', '"again'], ['5', 'end']]);
+    expect(d.badQuotesRow).toBe(2);
     const single = await open('a,b\n1,"oops\n2,x\n');
     expect(rowsOf(single)).toEqual([['1', '"oops'], ['2', 'x']]);
-    expect(single.unclosedQuoteRow).toBe(1);
+    expect(single.badQuotesRow).toBe(1);
   });
 
   it('stays fast when many quotes are never closed', async () => {
-    const d = await open(`a\n"x"\n${'"open\n'.repeat(200_001)}`);
-    expect(d.unclosedQuoteRow).not.toBeNull();
+    for (const line of ['"open\n', '"x"y\n', '"é\n']) {
+      const d = await open(`a\n"x"\n${line.repeat(200_001)}`);
+      expect([d.badQuotesRow, d.rowCount]).toEqual([2, 200_002]);
+    }
   }, 5000);
 
   it('names missing and repeated columns, and shows cells beyond the header', async () => {
@@ -90,7 +102,7 @@ describe('reading records', () => {
 
   it('stops when cancelled', async () => {
     const text = readText(Buffer.from('a,b\n1,2\n'.repeat(50)));
-    expect(await CsvDocument.open(text, DEFAULTS, { cancelled: () => true, sliceBytes: 16 })).toBeNull();
+    expect(await CsvDocument.open(text, DEFAULTS, { cancelled: () => true, pieceBytes: 16 })).toBeNull();
   });
 });
 
@@ -171,7 +183,7 @@ describe('sorting', () => {
     Array.from((await sortRows(d, rows, column, descending, never)) ?? []).map((row) => d.cells(row)[column] ?? '');
 
   it('compares numbers by value, with empty cells last', async () => {
-    const d = await open('n\n10\n9\n-1.5\n""\n100\n');
+    const d = await open('n,x\n10,\n9,\n-1.5,\n,\n100,\n');
     expect(await sorted(d, 0, false)).toEqual(['-1.5', '9', '10', '100', '']);
     expect(await sorted(d, 0, true)).toEqual(['100', '10', '9', '-1.5', '']);
   });
