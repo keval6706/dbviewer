@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { guessColumnTypes } from '../../src/features/csvViewer/columnTypes';
+import { CsvParser } from '../../src/features/csvViewer/csvParser';
 import { CsvDocument, CsvFormatError, MAX_COLUMNS } from '../../src/features/csvViewer/document';
 import { readText } from '../../src/features/csvViewer/encoding';
 import { searchRows, sortRows } from '../../src/features/csvViewer/rowOrder';
@@ -72,12 +73,22 @@ describe('reading records', () => {
     expect(single.badQuotesRow).toBe(1);
   });
 
-  it('stays fast when many quotes are never closed', async () => {
-    for (const line of ['"open\n', '"x"y\n', '"é\n']) {
-      const d = await open(`a\n"x"\n${line.repeat(200_001)}`);
-      expect([d.badQuotesRow, d.rowCount]).toEqual([2, 200_002]);
+  it('does not read the rest of the file again for every wrong quote', async () => {
+    const rows = vi.spyOn(CsvParser.prototype, 'rows');
+    try {
+      for (const line of ['"open\n', '"x"y\n', '"é\n', '"x"y\n"fine\nrow"\n']) {
+        rows.mockClear();
+        const text = `a\n"x"\n${line.repeat(5001)}`;
+        expect((await open(text)).badQuotesRow).toBe(2);
+        // Counted instead of timed, so that a slow machine makes no difference. Looking for the end of the first
+        // quote takes a few passes; reading on from every quote would take thousands.
+        const read = rows.mock.calls.reduce((sum, [piece]) => sum + piece.length, 0);
+        expect(read / text.length, JSON.stringify(line)).toBeLessThan(10);
+      }
+    } finally {
+      rows.mockRestore();
     }
-  }, 5000);
+  });
 
   it('names missing and repeated columns, and shows cells beyond the header', async () => {
     const d = await open('id,,id\n1,2,3,4\n5\n');

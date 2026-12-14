@@ -60,7 +60,12 @@ export class CsvParser {
   /** The cells of the first row in the text. When its quotes are wrong, the cells show them as they are. */
   cells(text: string): string[] {
     const { data, errors } = this.quoted.parse(text, 0, false);
-    return withoutReturn((errors.length > 0 ? this.plain.parse(text, 0, false).data[0] : data[0]) ?? ['']);
+    return errors.length > 0 ? this.plainCells(text) : withoutReturn(data[0] ?? ['']);
+  }
+
+  /** The cells of the first row, with quotes as ordinary characters. */
+  plainCells(text: string): string[] {
+    return withoutReturn(this.plain.parse(text, 0, false).data[0] ?? ['']);
   }
 
   /**

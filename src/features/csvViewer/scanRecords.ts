@@ -84,7 +84,7 @@ export async function scanRecords(text: TextBytes, parser: CsvParser, newline: R
     } else {
       lineByLine ||= problem === 'unclosedQuote';
       const badEnd = lineEnd(at);
-      index.addBadQuotes(at, parser.cells(text.decode(bytes, at, badEnd)).length);
+      index.addBadQuotes(at, parser.plainCells(text.decode(bytes, at, badEnd)).length);
       at = badEnd;
       // The next rows are often like this one, and the parser looks for the end of a quote in all it gets.
       size = 1;
