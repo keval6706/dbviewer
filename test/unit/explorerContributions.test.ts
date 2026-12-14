@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CSV_EXTENSIONS } from '../../src/shared/csvViewerProtocol';
 import { DUCKDB_DATA_EXTENSIONS } from '../../src/shared/duckdbFiles';
 import { RELATION_CONTEXT_VALUES, relationContextValue } from '../../src/tree/contextValues';
 import { evaluateWhen } from './helpers/whenClause';
@@ -9,7 +10,7 @@ const root = join(__dirname, '..', '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
   contributes: {
     snippets: { language: string; path: string }[];
-    customEditors: { viewType: string; selector: { filenamePattern: string }[] }[];
+    customEditors: { viewType: string; priority: unknown; selector: { filenamePattern: string }[] }[];
     menus: Record<string, { command: string; when?: string }[]>;
     configuration: { properties: Record<string, { default: unknown }> };
   };
@@ -51,12 +52,25 @@ describe('files in the Explorer', () => {
   const editors = pkg.contributes.customEditors;
   const patterns = (viewType: string) => editors.find((e) => e.viewType === viewType)?.selector.map((s) => s.filenamePattern);
 
-  it('open Parquet and DuckDB files in their own editor, and leave text formats alone', () => {
+  it('open Parquet, DuckDB and CSV files in their own editor, and leave JSON alone', () => {
     expect(patterns('dataStudio.duckdbFile')).toEqual(['*.parquet', '*.duckdb', '*.ddb']);
     expect(patterns('dataStudio.sqliteFile')).toContain('*.db');
     const all = editors.flatMap((e) => e.selector.map((s) => s.filenamePattern));
     expect(new Set(all).size).toBe(all.length);
-    expect(all.filter((p) => /csv|tsv|json/.test(p))).toEqual([]);
+    expect(patterns('dataStudio.csvViewer')).toEqual(CSV_EXTENSIONS.map((e) => `*.${e}`));
+    expect(all.filter((p) => /json/.test(p))).toEqual([]);
+  });
+
+  it('keep the text editor for changes in Git: only the plain priority, which VS Code does not use for diffs', () => {
+    for (const editor of editors) expect(editor.priority, editor.viewType).toBe('default');
+  });
+
+  it('offer the CSV viewer from the text editor of a CSV file only', () => {
+    const when = pkg.contributes.menus['editor/title'].find((m) => m.command === 'dataStudio.openCsvViewer')?.when ?? '';
+    const text = 'workbench.editors.files.textFileEditor';
+    for (const extension of CSV_EXTENSIONS) expect(evaluateWhen(when, { resourceExtname: `.${extension}`, activeEditor: text }), extension).toBe(true);
+    expect(evaluateWhen(when, { resourceExtname: '.csv', activeEditor: 'WebviewEditor' })).toBe(false);
+    expect(evaluateWhen(when, { resourceExtname: '.sql', activeEditor: text })).toBe(false);
   });
 
   it('offer Query with DuckDB on local data files only', () => {

@@ -2,6 +2,7 @@ import type * as vscode from 'vscode';
 import { register as registerCompare } from './compare';
 import { register as registerConnectionSetup } from './connectionSetup';
 import type { FeatureContext } from './context';
+import { register as registerCsvViewer } from './csvViewer';
 import { register as registerDdl } from './ddl';
 import { register as registerDuckDBEngine } from './duckdbEngine';
 import { register as registerDuckDbFiles } from './duckdbFiles';
@@ -35,4 +36,5 @@ export const FEATURES: readonly ((ctx: FeatureContext) => vscode.Disposable[])[]
   registerSqliteFiles,
   registerDuckDBEngine,
   registerDuckDbFiles,
+  registerCsvViewer,
 ];

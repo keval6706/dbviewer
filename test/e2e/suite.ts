@@ -15,6 +15,7 @@ import { OBJECT_COMMANDS, runObjectCommand } from '../../src/features/objects/in
 import type { ObjectUi } from '../../src/features/objects/ui';
 import { canonicalPath } from '../../src/features/openedFiles/paths';
 import type { FileOverviewStatus } from '../../src/features/openedFiles/fileOverview';
+import { defineCsvViewerTests } from './csvViewer';
 import { defineDuckDbTests } from './duckdb';
 import { defineParquetTests } from './parquetFiles';
 
@@ -110,6 +111,7 @@ function defineTests(): void {
         'dataStudio.installDuckDB',
         'dataStudio.removeDuckDB',
         'dataStudio.queryWithDuckDB',
+        'dataStudio.openCsvViewer',
       ]) {
         assert.ok(commands.includes(id), `${id} is registered`);
       }
@@ -733,7 +735,8 @@ export function run(): Promise<void> {
   const mocha = new Mocha({ ui: 'tdd', color: true });
   mocha.suite.emit('pre-require', globalThis, 'suite.js', mocha);
   defineTests();
-  // First: it needs a window that has not loaded DuckDB yet.
+  defineCsvViewerTests(api);
+  // Before the other DuckDB tests: it needs a window that has not loaded DuckDB yet.
   defineParquetTests(api);
   defineDuckDbTests(api);
   return new Promise((resolve, reject) => {

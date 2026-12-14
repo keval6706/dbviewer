@@ -66,8 +66,8 @@ export function bindPanel(
 /** Largest text the grid may ask the host to put on the clipboard. */
 const MAX_CLIPBOARD_CHARS = 64 * 1024 * 1024;
 
-/** Clipboard fallback for webviews, shared by every core panel. */
-async function copyToClipboard(text: unknown): Promise<void> {
+/** Clipboard fallback for webviews, shared by every panel with a grid. */
+export async function copyToClipboard(text: unknown): Promise<void> {
   if (typeof text !== 'string' || text.length > MAX_CLIPBOARD_CHARS) {
     return;
   }

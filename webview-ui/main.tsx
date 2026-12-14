@@ -11,6 +11,7 @@ import { ResultsView } from './ResultsView';
 import { TableView } from './TableView';
 import { BackupView } from './features/backup/BackupView';
 import { CompareView } from './features/compare/CompareView';
+import { CsvViewerView } from './features/csvViewer/CsvViewerView';
 import { ErdView } from './features/erd/ErdView';
 import { FileOverviewView } from './features/fileOverview/FileOverviewView';
 import { ImportView } from './features/import/ImportView';
@@ -35,6 +36,7 @@ const views: Record<WebviewKind, () => React.JSX.Element> = {
   backup: BackupView,
   scripts: ScriptsView,
   fileOverview: FileOverviewView,
+  csvViewer: CsvViewerView,
 };
 const View = views[kind] ?? ResultsView;
 

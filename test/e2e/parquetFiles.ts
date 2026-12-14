@@ -159,7 +159,7 @@ export function defineParquetTests(api: () => Promise<DataStudioApi>): void {
       assert.deepEqual(await connectionsIn(dir), known);
     });
 
-    test('queries a CSV file from the Explorer menu and leaves its editor alone', async function () {
+    test('queries a CSV file from the Explorer menu and opens it without a connection when clicked', async function () {
       needsEngine(this);
       const csv = join(dir, 'people.csv');
       writeFileSync(csv, 'id,name\n1,Ann\n');
@@ -168,7 +168,8 @@ export function defineParquetTests(api: () => Promise<DataStudioApi>): void {
       const { editors, store } = await api();
       assert.equal(canonicalPath(store.get(editors.get(editor.document) ?? '')?.filePath ?? ''), canonicalPath(csv));
       await open(csv);
-      await waitFor('the text editor', () => vscode.window.visibleTextEditors.find((e) => canonicalPath(e.document.uri.fsPath) === canonicalPath(csv)));
+      const { csvFiles } = await api();
+      await waitFor('the CSV viewer', () => csvFiles.viewers().find((v) => canonicalPath(v.uri.fsPath) === canonicalPath(csv) && v.page?.total === 1));
     });
   });
 }

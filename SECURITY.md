@@ -6,7 +6,7 @@ directly from your machine to your databases. It sends no telemetry.
 ## Network access
 
 Besides the databases and SSH servers you configure, Data Studio contacts one address, and only with your
-consent: `registry.npmjs.org`, to download the DuckDB engine that opens DuckDB databases and Parquet, CSV and JSON files. It asks the first
+consent: `registry.npmjs.org`, to download the DuckDB engine used for DuckDB databases, Parquet files and SQL on CSV and JSON files. It asks the first
 time the engine is needed, and again if an update of Data Studio needs a newer one. The download goes over
 HTTPS, redirects to other hosts are refused, and the archive is extracted and loaded only if its SHA-512
 checksum matches the one built into the extension. This check cannot be turned off and also applies to

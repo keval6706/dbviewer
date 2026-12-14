@@ -22,7 +22,9 @@ export type { CellRange } from './grid/selection';
 export type { ColumnLayout } from './grid/columnLayout';
 
 const OVERSCAN = 12;
-const ROWNUM_WIDTH = 56;
+const MIN_ROWNUM_WIDTH = 56;
+const ROWNUM_DIGIT_WIDTH = 9;
+const ROWNUM_PADDING = 18;
 
 export interface GridProps {
   readonly columns: readonly string[];
@@ -71,7 +73,7 @@ export interface GridProps {
 }
 
 /** Scrolls the grid so the cell at (row, view column) is visible below the header and right of the pinned columns. */
-function scrollCellIntoView(el: HTMLDivElement, row: number, col: number | null, widths: readonly number[], pinnedCount: number): void {
+function scrollCellIntoView(el: HTMLDivElement, row: number, col: number | null, widths: readonly number[], pinnedCount: number, rowNumberWidth: number): void {
   const top = row * ROW_HEIGHT + ROW_HEIGHT;
   if (top < el.scrollTop + ROW_HEIGHT) {
     el.scrollTop = top - ROW_HEIGHT;
@@ -79,7 +81,7 @@ function scrollCellIntoView(el: HTMLDivElement, row: number, col: number | null,
     el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
   }
   if (col === null) return;
-  const view = { scrollLeft: el.scrollLeft, clientWidth: el.clientWidth, rowNumberWidth: ROWNUM_WIDTH };
+  const view = { scrollLeft: el.scrollLeft, clientWidth: el.clientWidth, rowNumberWidth };
   el.scrollLeft = columnScrollLeft(view, widths, col, pinnedCount);
 }
 
@@ -98,6 +100,10 @@ export function Grid(props: GridProps) {
   const [headerTargets, setHeaderTargets] = useState<readonly number[] | null>(null);
   // The column hook moves the selection along with its columns; the selection hook needs the column count.
   const setSelectionRef = useRef<Dispatch<SetStateAction<GridSelection | null>> | null>(null);
+  const rowNumberWidth = useMemo(() => {
+    const largest = rows.reduce((max, row) => Math.max(max, row.number ?? 0), (props.rowNumberOffset ?? 0) + rows.length);
+    return Math.max(MIN_ROWNUM_WIDTH, String(largest).length * ROWNUM_DIGIT_WIDTH + ROWNUM_PADDING);
+  }, [rows, props.rowNumberOffset]);
   const cols = useGridColumns({
     columns,
     types: props.columnTypes,
@@ -105,7 +111,7 @@ export function Grid(props: GridProps) {
     layout: props.columnLayout,
     onLayoutChange: props.onColumnLayoutChange,
     setSelection: (update) => setSelectionRef.current?.(update),
-    rowNumberWidth: ROWNUM_WIDTH,
+    rowNumberWidth,
   });
   const { visible } = cols;
   const bounds = useMemo(() => ({ rows: rows.length, cols: visible.length }), [rows.length, visible.length]);
@@ -135,7 +141,7 @@ export function Grid(props: GridProps) {
   useEffect(() => {
     const el = scroller.current;
     const row = props.selectedRow;
-    if (el && row !== null && row !== undefined) scrollCellIntoView(el, row, null, cols.widths, cols.pinnedCount);
+    if (el && row !== null && row !== undefined) scrollCellIntoView(el, row, null, cols.widths, cols.pinnedCount, rowNumberWidth);
   }, [props.selectedRow]);
 
   const onScroll = useCallback(() => {
@@ -170,7 +176,7 @@ export function Grid(props: GridProps) {
     const el = scroller.current;
     if (!revealAfterMove.current || !el || !selection) return;
     revealAfterMove.current = false;
-    scrollCellIntoView(el, selection.anchor.row, selection.anchor.col, cols.widths, cols.pinnedCount);
+    scrollCellIntoView(el, selection.anchor.row, selection.anchor.col, cols.widths, cols.pinnedCount, rowNumberWidth);
   }, [selection]);
 
   /** Alt+Shift+Left/Right: moves the column of the active cell; the selection moves with it. */
@@ -199,7 +205,7 @@ export function Grid(props: GridProps) {
       // Keyboard moves keep the moving corner in view; mouse selections never scroll.
       const focus = result.selection?.focus;
       const selectAllKey = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a';
-      if (focus && scroller.current && !selectAllKey) scrollCellIntoView(scroller.current, focus.row, focus.col, cols.widths, cols.pinnedCount);
+      if (focus && scroller.current && !selectAllKey) scrollCellIntoView(scroller.current, focus.row, focus.col, cols.widths, cols.pinnedCount, rowNumberWidth);
     }
   };
 
@@ -275,7 +281,7 @@ export function Grid(props: GridProps) {
                   visible={visible}
                   pinnedCount={cols.pinnedCount}
                   offsets={cols.offsets}
-                  rowNumber={(props.rowNumberOffset ?? 0) + index + 1}
+                  rowNumber={row.number ?? (props.rowNumberOffset ?? 0) + index + 1}
                   selection={selection}
                   range={range}
                   handlers={sel}

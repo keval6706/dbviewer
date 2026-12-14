@@ -248,4 +248,5 @@ export type WebviewKind =
   | 'monitor'
   | 'backup'
   | 'scripts'
-  | 'fileOverview';
+  | 'fileOverview'
+  | 'csvViewer';
