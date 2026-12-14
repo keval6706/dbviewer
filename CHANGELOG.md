@@ -5,6 +5,13 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **CSV viewer**: clicking a `.csv`, `.tsv` or `.tab` file opens it as a table, without a connection and without DuckDB. Search
+  all columns, sort, arrange columns, see a row vertically and copy in several formats. The separator and the encoding are
+  detected, files of up to 500 MB open, and the table follows changes to the file. **Edit as text** switches to the text editor
+  and a button in its title bar switches back; Git diffs stay text. To open CSV files as text by default, set
+  `"workbench.editorAssociations": { "*.csv": "default" }`.
+
 ## [1.3.0] - 2026-12-13
 
 ### Added

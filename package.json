@@ -90,6 +90,22 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "dataStudio.csvViewer",
+        "displayName": "Data Studio: CSV viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.csv"
+          },
+          {
+            "filenamePattern": "*.tsv"
+          },
+          {
+            "filenamePattern": "*.tab"
+          }
+        ],
+        "priority": "default"
       }
     ],
     "viewsContainers": {
@@ -474,6 +490,12 @@
         "command": "dataStudio.queryWithDuckDB",
         "title": "Query with DuckDB",
         "category": "Data Studio"
+      },
+      {
+        "command": "dataStudio.openCsvViewer",
+        "title": "Open in CSV Viewer",
+        "category": "Data Studio",
+        "icon": "$(table)"
       },
       {
         "command": "dataStudio.duplicateConnection",
@@ -938,12 +960,21 @@
           "group": "navigation@20"
         },
         {
+          "command": "dataStudio.openCsvViewer",
+          "when": "resourceExtname =~ /^\\.(csv|tsv|tab)$/i && activeEditor == workbench.editors.files.textFileEditor",
+          "group": "navigation@1"
+        },
+        {
           "submenu": "dataStudio.explainMenu",
           "when": "editorLangId == sql",
           "group": "navigation@5"
         }
       ],
       "commandPalette": [
+        {
+          "command": "dataStudio.openCsvViewer",
+          "when": "resourceExtname =~ /^\\.(csv|tsv|tab)$/i && activeEditor == workbench.editors.files.textFileEditor"
+        },
         {
           "command": "dataStudio.queryWithDuckDB",
           "when": "false"

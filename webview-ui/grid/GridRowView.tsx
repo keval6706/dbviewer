@@ -9,6 +9,8 @@ export const ROW_HEIGHT = 26;
 export interface GridRow {
   readonly key: string;
   readonly cells: readonly CellValue[];
+  /** Shown instead of the row's position, e.g. its place in a file when only some rows are shown. */
+  readonly number?: number;
   readonly state?: 'deleted' | 'inserted';
   /** Columns with unsaved changes in this row. */
   readonly changed?: ReadonlySet<number>;

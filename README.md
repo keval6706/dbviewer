@@ -6,7 +6,7 @@ Browse, query and edit **PostgreSQL**, **MySQL/MariaDB**, **SQLite** and **DuckD
 
 Free and open source under the [MIT license](LICENSE). Website: <https://keval6706.github.io/dbviewer/>. No account, no telemetry: Data Studio connects straight from
 your machine to your databases and keeps passwords in your operating system's keychain.
-The only thing it downloads is the DuckDB engine, used for DuckDB databases and Parquet, CSV and JSON files: from the npm registry, the first time you need it, and only after you agree. DuckDB extensions are downloaded only if you run `INSTALL` yourself.
+The only thing it downloads is the DuckDB engine, used for DuckDB databases, Parquet files and SQL on CSV and JSON files: from the npm registry, the first time you need it, and only after you agree. DuckDB extensions are downloaded only if you run `INSTALL` yourself.
 
 ## Features
 
@@ -52,9 +52,17 @@ Passwords, SSH passwords and key passphrases are stored in VS Code's SecretStora
 - A `.db` file can also be a DuckDB database; the page then offers **Open with DuckDB**.
 - Files that aren't SQLite databases (or are empty), and files that can't be opened (damaged, locked, no permission), show a short message with **Open with the text editor**. *Reopen Editor With…* also switches between Data Studio and other editors.
 
+### CSV files
+- **Click a `.csv`, `.tsv` or `.tab` file in the Explorer** and it opens as a table. It is read straight from the file: no connection is created, and nothing is downloaded.
+- **Search** every column (Cmd/Ctrl+F), **sort** by clicking a header (numbers by value), hide, pin, move and resize columns, double-click a row to see it vertically, and copy cells as CSV, JSON, Markdown or SQL. Row numbers are always the row's place in the file.
+- The separator (comma, semicolon, tab or pipe) and the encoding (UTF-8, UTF-16, or the Windows encoding of older Excel files) are detected. You can choose the separator, and say whether the first row is a header.
+- Files of up to 500 MB open, with up to 5,000 rows per page. Sorting works for up to a million rows. For more, **Query with DuckDB** opens a SQL editor on the file.
+- The viewer never changes the file. **Edit as text** switches to the text editor, whose title bar has a button to come back. The table follows changes saved to the file, and diffs in Git stay text.
+- To keep opening CSV files as text, add this to your settings: `"workbench.editorAssociations": { "*.csv": "default" }`.
+
 ### DuckDB and data files
 - **Click a Parquet file in the Explorer** (`.parquet`) and it opens in Data Studio: path and size, number of rows and row groups, compression, the program that wrote it, the first rows, and the schema with each column's type, nulls and compressed size. All but the first rows comes from the file's metadata, so a file of several gigabytes opens as fast as a small one. **New query** opens a SQL editor with a query on the file, **Open data** the table grid with sorting, filters and paging, and **Export…** writes it in another format. `.duckdb` and `.ddb` files open with their tables and views.
-- **Query with DuckDB** (Explorer context menu) on a `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson` file opens a SQL editor with a query on it. Text files keep opening in the text editor when you click them.
+- **Query with DuckDB** (Explorer context menu) on a `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson` file opens a SQL editor with a query on it. This is separate from clicking a CSV file, which needs no connection, and JSON files keep opening in the text editor.
 - Opened files get a connection in the **Opened files** folder, as SQLite files do, and `dataStudio.sqlite.saveOpenedFiles` applies to them too. If the DuckDB engine is not installed, the page says so and has a **Download DuckDB** button; clicking a file never downloads anything by itself.
 - **Query a file with SQL**: or add a connection of type **DuckDB** yourself and choose a `.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl` or `.ndjson` file. It appears as one view named after the file (`city sales.parquet` becomes `city_sales`), which you can browse, filter, sort, search, query, compare and export like a table. Results arrive a page at a time, and from Parquet only the columns a query uses are read, so files of many millions of rows open quickly.
 - **Join files**: other files in the same folder can be used by name, as in `SELECT * FROM sales JOIN 'customers.csv' c ON c.id = sales.customer_id`. Any other file works with its full path. With `orders.parquet` open, and `customers.parquet` and `regions.csv` beside it:

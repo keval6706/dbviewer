@@ -18,6 +18,8 @@ import { TransactionManager } from './query/transactions';
 import { HistoryProvider, SavedProvider, type HistoryNode } from './tree/historyViews';
 import type { FeatureContext } from './features/context';
 import { FEATURES } from './features/registry';
+import { csvViewers } from './features/csvViewer';
+import type { CsvViewerStatus } from './features/csvViewer/page';
 import { duckDbFileOverviews } from './features/duckdbFiles';
 import type { FileOverviewStatus } from './features/openedFiles/fileOverview';
 import { sqliteFileOverviews } from './features/sqliteFiles';
@@ -52,6 +54,8 @@ export interface DataStudioApi {
   readonly sqliteFiles: { readonly overviews: () => readonly FileOverviewStatus[] };
   /** Parquet and DuckDB files open in the Data Studio custom editor. */
   readonly duckdbFiles: { readonly overviews: () => readonly FileOverviewStatus[] };
+  /** CSV files open in the CSV viewer. */
+  readonly csvFiles: { readonly viewers: () => readonly CsvViewerStatus[] };
 }
 
 /** Wraps a command so failures show a message instead of disappearing. */
@@ -277,7 +281,7 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
   }
 
   return { store, manager: connections, editors, explorer, history, saved, transactions, shortcuts, dragAndDrop,
-    sqliteFiles: { overviews: sqliteFileOverviews }, duckdbFiles: { overviews: duckDbFileOverviews } };
+    sqliteFiles: { overviews: sqliteFileOverviews }, duckdbFiles: { overviews: duckDbFileOverviews }, csvFiles: { viewers: csvViewers } };
 }
 
 export async function deactivate(): Promise<void> {

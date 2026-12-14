@@ -152,6 +152,7 @@
           <h3>Manage the database</h3>
           <ul>
             <li>Create, rename and drop databases, schemas, tables, columns and indexes.</li>
+            <li>Click a CSV file to see it as a table you can search and sort, with no connection to set up.</li>
             <li>Import CSV, JSON or Excel; export results or stream a whole query to a file, with DuckDB to Parquet too.</li>
             <li>Compare data between tables, watch sessions and locks, back up and restore.</li>
           </ul>
@@ -168,7 +169,7 @@
           <li><strong>Production connections</strong> ask before every write, and an <code>UPDATE</code> or <code>DELETE</code> without <code>WHERE</code> always asks first.</li>
           <li><strong>Drops and truncates</strong> show the exact SQL and make you type the object's name.</li>
           <li><strong>Passwords</strong> live in your operating system's keychain, never in settings files.</li>
-          <li><strong>Nothing phones home.</strong> Data Studio talks only to the databases you connect to. It downloads one thing, the DuckDB engine for DuckDB databases and Parquet, CSV and JSON files, and only after asking you.</li>
+          <li><strong>Nothing phones home.</strong> Data Studio talks only to the databases you connect to. It downloads one thing, the DuckDB engine for DuckDB databases, Parquet files and SQL on CSV and JSON files, and only after asking you.</li>
         </ul>
       </div>
     </section>
