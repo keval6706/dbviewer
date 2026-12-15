@@ -3,6 +3,7 @@ import { IconExternalLink, IconKey, IconLink } from '@tabler/icons-react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { memo } from 'react';
 import type { ErdTable } from '../../../src/shared/erdProtocol';
+import { useBodyPan } from './bodyPan';
 import { handleId, type Side } from './graph';
 
 export interface TableNodeData extends Record<string, unknown> {
@@ -38,8 +39,9 @@ function ColumnHandles({ column }: { readonly column: string }) {
 function TableNodeView({ data, selected }: NodeProps<TableFlowNode>) {
   const { table, label, matched, highlighted, onOpen } = data;
   const classes = ['erd-table', matched ? 'erd-match' : '', selected ? 'erd-selected' : ''].filter(Boolean).join(' ');
+  const pan = useBodyPan();
   return (
-    <div className={classes} title={`${table.schema}.${table.name}`}>
+    <div className={classes} title={`${table.schema}.${table.name}`} {...pan}>
       <div className="erd-table-header">
         <span className="erd-table-name">{label}</span>
         <Tooltip label="Open table" withArrow openDelay={400}>

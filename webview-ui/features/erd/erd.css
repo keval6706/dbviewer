@@ -38,6 +38,7 @@
 }
 .erd-root .react-flow__controls button svg { fill: currentColor; }
 .erd-table {
+  cursor: grab;
   min-width: 180px;
   max-width: 380px;
   background: var(--vscode-editorWidget-background);
@@ -66,7 +67,8 @@
   background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorGroupHeader-tabsBackground));
   border-bottom: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border));
   border-radius: 6px 6px 0 0;
-  cursor: grab;
+  /* The title bar moves the table; the rest of it pans the diagram like the empty canvas. */
+  cursor: move;
 }
 .erd-table-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .erd-column {
