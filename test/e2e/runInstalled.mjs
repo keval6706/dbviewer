@@ -1,12 +1,11 @@
 // Runs the e2e suite against the packaged .vsix, installed into a throwaway VS Code profile,
 // so the test exercises exactly what the team installs (minified bundle, packaged files only).
-import { runTests } from '@vscode/test-electron';
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { codeCli, platformLaunchArgs, vscodeExecutable } from './vscode.mjs';
+import { codeCli, platformLaunchArgs, vscodeExecutable, runTestsAndExit } from './vscode.mjs';
 
 const root = resolve('.');
 // The packaged file is named after package.json's name and version.
@@ -39,7 +38,7 @@ writeFileSync(
   JSON.stringify({ name: 'ds-test-stub', publisher: 'internal', version: '0.0.0', engines: { vscode: '^1.90.0' } }),
 );
 
-await runTests({
+await runTestsAndExit({
   vscodeExecutablePath,
   extensionDevelopmentPath: stub,
   extensionTestsPath: join(root, 'dist-test/suite.js'),

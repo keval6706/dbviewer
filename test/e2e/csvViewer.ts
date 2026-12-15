@@ -64,7 +64,9 @@ export function defineCsvViewerTests(api: () => Promise<DataStudioApi>): void {
       await page.send({ type: 'openAsText' });
       assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath, vscode.Uri.file(file).fsPath);
       await vscode.commands.executeCommand('workbench.action.closeOtherEditors');
-      await vscode.commands.executeCommand('dataStudio.openCsvViewer');
+      // As the title-bar button does. Without the file the command falls back to the active
+      // editor, which can briefly be unset while the other tabs close.
+      await vscode.commands.executeCommand('dataStudio.openCsvViewer', vscode.Uri.file(file));
       await viewer('the table again', shows(file, 3));
     });
 
