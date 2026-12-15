@@ -68,8 +68,9 @@ export async function openSession(
   try {
     await adapter.connect();
   } catch (error) {
+    const refusal = tunnel?.refusal();
     await tunnel?.close();
-    throw error;
+    throw refusal ?? error;
   }
   return {
     config,

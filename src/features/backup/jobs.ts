@@ -60,6 +60,8 @@ async function withEndpoint<T>(config: ConnectionConfig, deps: JobDeps, fn: (end
   );
   try {
     return await fn({ host: tunnel.local.host, port: tunnel.local.port, user: config.user });
+  } catch (error) {
+    throw tunnel.refusal() ?? error;
   } finally {
     await tunnel.close();
   }

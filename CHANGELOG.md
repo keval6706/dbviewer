@@ -5,6 +5,10 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **SSH tunnels**: when the SSH server refuses to open a tunnel to the database (port forwarding is off, or the address is
+  not allowed), the error now says so and names the server setting to check, instead of "Connection terminated unexpectedly".
+
 ## [1.4.0] - 2026-12-14
 
 ### Added
