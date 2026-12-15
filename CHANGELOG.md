@@ -5,6 +5,8 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-15
+
 ### Changed
 - **ER diagram**: dragging a table no longer moves it unless you grab its title bar. Dragging anywhere else on a table moves
   the whole diagram, as dragging the empty canvas does, so large diagrams are easy to move around.
@@ -155,7 +157,8 @@ First public release: a free, open-source database client for VS Code.
   parameter prompt, which now also shows a type written next to a parameter (`$1::int`, `CAST(? AS DATE)`).
 - Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
 
-[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/keval6706/dbviewer/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/keval6706/dbviewer/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/keval6706/dbviewer/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/keval6706/dbviewer/compare/v1.1.0...v1.2.0
