@@ -5,6 +5,10 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **ER diagram**: dragging a table no longer moves it unless you grab its title bar. Dragging anywhere else on a table moves
+  the whole diagram, as dragging the empty canvas does, so large diagrams are easy to move around.
+
 ## [1.4.0] - 2026-12-14
 
 ### Added
