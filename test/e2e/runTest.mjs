@@ -1,11 +1,10 @@
 // Builds the extension, then runs the e2e suite inside a real VS Code instance.
-import { runTests } from '@vscode/test-electron';
 import * as esbuild from 'esbuild';
 import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { platformLaunchArgs, vscodeExecutable } from './vscode.mjs';
+import { platformLaunchArgs, vscodeExecutable, runTestsAndExit } from './vscode.mjs';
 
 const root = resolve('.');
 await esbuild.build({
@@ -27,7 +26,7 @@ const engine = createRequire(bindings).resolve(`@duckdb/node-bindings-${process.
 
 const userData = mkdtempSync(join(tmpdir(), 'ds-e2e-'));
 const vscodeExecutablePath = await vscodeExecutable();
-await runTests({
+await runTestsAndExit({
   vscodeExecutablePath,
   extensionDevelopmentPath: root,
   extensionTestsPath: join(root, 'dist-test/suite.js'),

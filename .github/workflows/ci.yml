@@ -131,9 +131,12 @@ jobs:
       - name: Start PostgreSQL for the transaction test
         run: docker compose -f docker-compose.test.yml -p datastudio-test up -d --wait postgres
       - name: Run e2e suite
+        # The suite takes about 2 minutes; fail fast if VS Code hangs rather than wait for the job limit.
+        timeout-minutes: 10
         run: xvfb-run -a pnpm run test:e2e
       - name: Run e2e suite against the packaged .vsix
         if: matrix.vscode == 'stable'
+        timeout-minutes: 10
         run: xvfb-run -a pnpm run test:e2e:installed
       - name: Stop test databases
         if: always()
