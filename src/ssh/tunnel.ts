@@ -19,6 +19,11 @@ export function fingerprintOf(key: Buffer): string {
 export interface SshTunnel {
   /** Local address the database driver should connect to. */
   readonly local: NetworkTarget;
+  /**
+   * Why the SSH server last refused to open a tunnel to the database, if it did.
+   * The driver only sees its socket close, so callers use this to explain the failure.
+   */
+  refusal(): Error | undefined;
   close(): Promise<void>;
 }
 
@@ -96,14 +101,23 @@ export async function openSshTunnel(
   );
 
   const sockets = new Set<Socket>();
+  let refusal: Error | undefined;
   const server = createServer((socket) => {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
+    // Errors on the local socket (the driver hanging up early) need a listener, or Node treats them as uncaught.
+    socket.on('error', () => undefined);
     client.forwardOut('127.0.0.1', socket.localPort ?? 0, remote.host, remote.port, (error, stream) => {
       if (error) {
-        socket.destroy(error);
+        refusal = new Error(
+          `SSH server ${ssh.host} refused to open a tunnel to ${remote.host}:${remote.port} (${error.message}). ` +
+            'Check that the SSH server allows port forwarding (AllowTcpForwarding, PermitOpen) ' +
+            'and that the database address is correct as seen from the SSH server.',
+        );
+        socket.destroy();
         return;
       }
+      refusal = undefined;
       socket.pipe(stream).pipe(socket);
       stream.on('error', () => socket.destroy());
       socket.on('error', () => stream.destroy());
@@ -123,6 +137,7 @@ export async function openSshTunnel(
 
   return {
     local: { host: '127.0.0.1', port: address.port },
+    refusal: () => refusal,
     close: () =>
       new Promise<void>((resolve) => {
         sockets.forEach((s) => s.destroy());
