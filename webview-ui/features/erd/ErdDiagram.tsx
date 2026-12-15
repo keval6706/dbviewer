@@ -7,6 +7,7 @@ import { postMessage } from '../../vscode';
 import { ErdToolbar } from './ErdToolbar';
 import { runExport, type ErdExportKind } from './exportActions';
 import { edgeSides, handleId, matchTables, relationColumns, relationLabel, tableLabel, visibleTableIds, type ViewFilter } from './graph';
+import { TABLE_DRAG_HANDLE } from './bodyPan';
 import { estimateTableSize, layoutDiagram, type Size } from './layout';
 import type { SvgColors } from './svgExport';
 import { TableNode, type TableFlowNode } from './TableNode';
@@ -40,6 +41,8 @@ function initialNodes(model: ErdModel): TableFlowNode[] {
     id: table.id,
     type: 'table',
     position: { x: 0, y: 0 },
+    // Move a table by its title bar; dragging the rest of it pans the diagram.
+    dragHandle: TABLE_DRAG_HANDLE,
     data: { table, label: tableLabel(model, table), matched: false, highlighted: NONE, onOpen: openTable },
   }));
   return arrange(nodes, new Set(nodes.map((n) => n.id)), model);

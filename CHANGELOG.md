@@ -5,6 +5,10 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **ER diagram**: dragging a table no longer moves it unless you grab its title bar. Dragging anywhere else on a table moves
+  the whole diagram, as dragging the empty canvas does, so large diagrams are easy to move around.
+
 ### Fixed
 - **SSH tunnels**: when the SSH server refuses to open a tunnel to the database (port forwarding is off, or the address is
   not allowed), the error now says so and names the server setting to check, instead of "Connection terminated unexpectedly".
