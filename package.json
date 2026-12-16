@@ -8,12 +8,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/keval6706/dbviewer.git"
+    "url": "https://github.com/kevalgangani/dbviewer.git"
   },
   "bugs": {
-    "url": "https://github.com/keval6706/dbviewer/issues"
+    "url": "https://github.com/kevalgangani/dbviewer/issues"
   },
-  "homepage": "https://keval6706.github.io/dbviewer/",
+  "homepage": "https://kevalgangani.github.io/dbviewer/",
   "keywords": [
     "database",
     "sql",

@@ -4,7 +4,7 @@
 
 Browse, query and edit **PostgreSQL**, **MySQL/MariaDB**, **SQLite** and **DuckDB** databases, and run SQL on **Parquet, CSV and JSON files**, without leaving VS Code.
 
-Free and open source under the [MIT license](LICENSE). Website: <https://keval6706.github.io/dbviewer/>. No account, no telemetry: Data Studio connects straight from
+Free and open source under the [MIT license](LICENSE). Website: <https://kevalgangani.github.io/dbviewer/>. No account, no telemetry: Data Studio connects straight from
 your machine to your databases and keeps passwords in your operating system's keychain.
 The only thing it downloads is the DuckDB engine, used for DuckDB databases, Parquet files and SQL on CSV and JSON files: from the npm registry, the first time you need it, and only after you agree. DuckDB extensions are downloaded only if you run `INSTALL` yourself.
 

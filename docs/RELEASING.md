@@ -2,7 +2,7 @@
 
 ## One-time setup
 
-1. **Repository details** are set in `package.json` (`keval6706/dbviewer`); the packager turns README links
+1. **Repository details** are set in `package.json` (`kevalgangani/dbviewer`); the packager turns README links
    into full GitHub URLs for the Marketplace page.
 2. **Marketplace publisher.** Done: publisher `KevalGangani`
    (<https://marketplace.visualstudio.com/manage/publishers/KevalGangani>), set as `"publisher"` in `package.json`.

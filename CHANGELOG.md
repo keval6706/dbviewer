@@ -157,10 +157,10 @@ First public release: a free, open-source database client for VS Code.
   parameter prompt, which now also shows a type written next to a parameter (`$1::int`, `CAST(? AS DATE)`).
 - Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
 
-[Unreleased]: https://github.com/keval6706/dbviewer/compare/v1.4.1...HEAD
-[1.4.1]: https://github.com/keval6706/dbviewer/compare/v1.4.0...v1.4.1
-[1.4.0]: https://github.com/keval6706/dbviewer/compare/v1.3.0...v1.4.0
-[1.3.0]: https://github.com/keval6706/dbviewer/compare/v1.2.0...v1.3.0
-[1.2.0]: https://github.com/keval6706/dbviewer/compare/v1.1.0...v1.2.0
-[1.1.0]: https://github.com/keval6706/dbviewer/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/keval6706/dbviewer/releases/tag/v1.0.0
+[Unreleased]: https://github.com/kevalgangani/dbviewer/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/kevalgangani/dbviewer/compare/v1.4.0...v1.4.1
+[1.4.0]: https://github.com/kevalgangani/dbviewer/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/kevalgangani/dbviewer/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/kevalgangani/dbviewer/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/kevalgangani/dbviewer/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/kevalgangani/dbviewer/releases/tag/v1.0.0
