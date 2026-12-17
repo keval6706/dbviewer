@@ -7,6 +7,7 @@ import { mkdtemp, open, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConnectionConfig, ConnectionSecrets } from '../../connections/model';
+import { writeAtomically, writeDirectoryAtomically } from '../../export/atomicFile';
 import type { BackupRequest, RestoreRequest } from '../../shared/backupProtocol';
 import { openSshTunnel, type HostKeyVerifier } from '../../ssh/tunnel';
 import { errorMessage } from '../../util/errors';
@@ -94,24 +95,31 @@ function pgEnv(config: ConnectionConfig, deps: JobDeps): Record<string, string> 
   return a.pgEnvironment(deps.secrets.password, config.ssl, config.sslVerify);
 }
 
-async function backupServer(config: ConnectionConfig, request: BackupRequest, deps: JobDeps): Promise<ToolExit> {
+async function backupServer(config: ConnectionConfig, request: BackupRequest, outputPath: string, deps: JobDeps): Promise<ToolExit> {
   const options = request.options;
   return withEndpoint(config, deps, async (endpoint) => {
     if (options.kind === 'postgres') {
-      const args = a.pgDumpArgs(endpoint, request.database, options, request.outputPath);
+      const args = a.pgDumpArgs(endpoint, request.database, options, outputPath);
       return execute({ command: deps.tools.pgDump, args, env: pgEnv(config, deps) }, deps);
     }
     if (options.kind !== 'mysql') throw new Error('Unsupported backup type.');
     return withMysqlDefaults(config, deps, (file) =>
-      execute({ command: deps.tools.mysqldump, args: a.mysqldumpArgs(file, endpoint, request.database, options, request.outputPath) }, deps),
+      execute({ command: deps.tools.mysqldump, args: a.mysqldumpArgs(file, endpoint, request.database, options, outputPath) }, deps),
     );
   });
 }
 
-/** Removes what a failed or cancelled dump left behind, so a partial file is never mistaken for a backup. */
-async function removePartial(request: BackupRequest): Promise<void> {
+/**
+ * Dumps into a temporary file (or folder, for pg_dump's directory format) beside the chosen path and
+ * moves it into place only when the tool succeeds. A failed or cancelled backup leaves an existing
+ * backup at that path as it was, and never leaves a partial one behind.
+ */
+function dumpAtomically(config: ConnectionConfig, request: BackupRequest, deps: JobDeps): Promise<ToolExit> {
   const isDirectory = request.options.kind === 'postgres' && request.options.format === 'directory';
-  if (!isDirectory) await rm(request.outputPath, { force: true }).catch(() => undefined);
+  const write = isDirectory ? writeDirectoryAtomically : writeAtomically;
+  return write(request.outputPath, (temporary) => backupServer(config, request, temporary, deps), {
+    commit: (exit) => !exit.cancelled && exit.exitCode === 0,
+  });
 }
 
 async function backupJob(config: ConnectionConfig, request: BackupRequest, deps: JobDeps): Promise<JobResult> {
@@ -123,10 +131,8 @@ async function backupJob(config: ConnectionConfig, request: BackupRequest, deps:
     const size = (await stat(request.outputPath)).size;
     return { ok: true, cancelled: false, exitCode: 0, message: `Copied ${size.toLocaleString()} bytes.`, path: request.outputPath };
   }
-  const exit = await backupServer(config, request, deps);
-  const result = outcome(exit, request.outputPath, 'Backup finished.');
-  if (!result.ok) await removePartial(request);
-  return result;
+  const exit = await dumpAtomically(config, request, deps);
+  return outcome(exit, request.outputPath, 'Backup finished.');
 }
 
 async function readHeader(path: string): Promise<{ header: Buffer; isDirectory: boolean }> {
