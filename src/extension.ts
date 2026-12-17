@@ -37,7 +37,11 @@ type TableNode = Extract<ExplorerNode, { type: 'table' }>;
 
 let manager: ConnectionManager | undefined;
 
-/** Returned from activate() so the extension-host tests can drive the extension directly. */
+/**
+ * Returned from activate() so the extension-host tests can drive the extension directly. Only returned in
+ * test and development mode: every other installed extension can read an extension's exports, and this
+ * object reaches the saved connections and their passwords.
+ */
 export interface DataStudioApi {
   readonly store: ConnectionStore;
   readonly manager: ConnectionManager;
@@ -70,7 +74,7 @@ function safe<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) =>
   };
 }
 
-export function activate(extensionContext: vscode.ExtensionContext): DataStudioApi {
+export function activate(extensionContext: vscode.ExtensionContext): DataStudioApi | undefined {
   // Every reader of globalState/workspaceState sees this window's latest writes (see latestMemento).
   const context = withLatestState(extensionContext);
   const extensionUri = context.extensionUri;
@@ -280,6 +284,7 @@ export function activate(extensionContext: vscode.ExtensionContext): DataStudioA
     context.subscriptions.push(...register(featureContext));
   }
 
+  if (extensionContext.extensionMode === vscode.ExtensionMode.Production) return undefined;
   return { store, manager: connections, editors, explorer, history, saved, transactions, shortcuts, dragAndDrop,
     sqliteFiles: { overviews: sqliteFileOverviews }, duckdbFiles: { overviews: duckDbFileOverviews }, csvFiles: { viewers: csvViewers } };
 }

@@ -5,6 +5,11 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+- Other installed extensions can no longer reach Data Studio's saved connections. The extension used to hand an internal test
+  interface to any extension that asked for it, and that interface could read saved passwords. It is now only available
+  while Data Studio's own tests run.
+
 ## [1.4.1] - 2026-12-15
 
 ### Changed
