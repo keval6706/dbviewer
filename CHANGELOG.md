@@ -5,6 +5,13 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Backup**: when you save a backup over an existing one, the old backup is now kept until the new one is complete. A
+  failed or cancelled backup no longer deletes the file you chose to overwrite. Folder backups (PostgreSQL directory format)
+  go to a new or empty folder; a folder that already holds files is refused instead of being written into.
+- **Run Query to File**: writing over an existing file no longer empties or deletes it when the query fails or is cancelled,
+  for example after a typo in the SQL. The file is replaced only once the export has finished.
+
 ## [1.4.1] - 2026-12-15
 
 ### Changed

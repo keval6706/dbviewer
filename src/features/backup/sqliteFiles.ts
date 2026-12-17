@@ -4,6 +4,7 @@
 import { constants } from 'node:fs';
 import { copyFile, open, rename, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { writeAtomically } from '../../export/atomicFile';
 import { isSqliteHeader, SQLITE_HEADER_BYTES } from '../monitor/sqliteHeader';
 
 async function exists(path: string): Promise<boolean> {
@@ -39,7 +40,8 @@ export async function backupSqliteFile(source: string, destination: string): Pro
   if (resolve(source) === resolve(destination)) throw new Error('Choose a backup file other than the database itself.');
   await assertSqliteFile(source);
   await assertNoWal(source, 'back it up');
-  await copyFile(source, destination);
+  // Copied beside the destination first, so a failed copy keeps an earlier backup there intact.
+  await writeAtomically(destination, (temporary) => copyFile(source, temporary));
 }
 
 function timestamp(date: Date): string {
