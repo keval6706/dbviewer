@@ -198,3 +198,42 @@ describe('isReadOnlyStatement with the shared splitter', () => {
     expect(isReadOnlyStatement('/*!50000 DROP TABLE t */', true)).toBe(false);
   });
 });
+
+describe('isReadOnlyStatement and side-effect functions', () => {
+  it.each([
+    ['postgres', `SELECT "set_config"('default_transaction_read_only','off',false)`],
+    ['postgres', `SELECT pg_catalog."set_config"('default_transaction_read_only', 'off', false)`],
+    ['postgres', `SELECT "pg_advisory_lock"(1)`],
+    ['mysql', 'SELECT `get_lock`(\'x\', 10)'],
+    ['postgres', "SELECT dblink('x','delete from t')"],
+    ['postgres', "SELECT dblink_send_query('x', 'delete from t')"],
+    ['postgres', "SELECT dblink_open('x', 'c', 'select 1')"],
+    ['postgres', 'SELECT pg_advisory_lock(1)'],
+    ['postgres', 'SELECT pg_advisory_lock_shared(1)'],
+    ['postgres', 'SELECT pg_try_advisory_lock(1, 2)'],
+    ['postgres', 'SELECT pg_advisory_xact_lock(1)'],
+    ['postgres', 'SELECT pg_try_advisory_xact_lock_shared(1)'],
+    ['postgres', 'SELECT pg_advisory_unlock_all()'],
+    ['postgres', 'SELECT lo_create(0)'],
+    ['postgres', 'SELECT lo_creat(-1)'],
+    ['postgres', "SELECT lowrite(0, 'abc')"],
+    ['postgres', 'SELECT lo_truncate(0, 10)'],
+    ['mysql', "SELECT GET_LOCK('x', 10)"],
+    ['mysql', "SELECT RELEASE_LOCK('x')"],
+    ['mysql', 'SELECT RELEASE_ALL_LOCKS()'],
+  ] as const)('%s writes: %s', (dialect, sql) => {
+    expect(isReadOnlyStatement(sql, dialect)).toBe(false);
+    expect(isReadOnlyStatement(sql)).toBe(false);
+  });
+
+  it.each([
+    ['postgres', "SELECT dblink_connect('x', 'dbname=y')"],
+    ['postgres', 'SELECT dblink_name, lowriter FROM t'],
+    ['postgres', 'SELECT pg_advisory_locks FROM t'],
+    ['postgres', `SELECT "lock_id" FROM "advisory_locks"`],
+    ['mysql', "SELECT LOAD_FILE('/tmp/x')"],
+    ['mysql', "SELECT IS_FREE_LOCK('x')"],
+  ] as const)('%s reads: %s', (dialect, sql) => {
+    expect(isReadOnlyStatement(sql, dialect)).toBe(true);
+  });
+});

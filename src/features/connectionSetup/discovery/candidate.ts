@@ -1,6 +1,7 @@
 /** What workspace discovery finds: a connection suggestion with where it came from. */
 import type { ParsedConnectionUrl } from '../../../shared/connectionUrl';
 import { DIALECT_NAME, isFileDialect } from '../../../shared/dialects';
+import type { Environment } from '../../../connections/model';
 import type { Dialect } from '../../../shared/types';
 
 export interface DiscoveredConnection {
@@ -101,4 +102,19 @@ export function dedupeCandidates(candidates: readonly DiscoveredConnection[]): D
 export function describeTarget(fields: { dialect: Dialect; host: string; database: string; filePath: string }): string {
   if (isFileDialect(fields.dialect)) return fields.filePath.split(/[\\/]/).pop() || DIALECT_NAME[fields.dialect];
   return fields.database ? `${fields.database} on ${fields.host}` : fields.host;
+}
+
+const PRODUCTION = /(?:^|[^a-z])(?:prod|production|live)(?:[^a-z]|$)/i;
+const STAGING = /(?:^|[^a-z])(?:stage|staging|preprod|uat)(?:[^a-z]|$)/i;
+
+/**
+ * The environment a discovered connection most likely belongs to, from its file, its place in the file and
+ * its target (e.g. `.env.production`, Rails `production:`, a Spring `prod` profile, host `prod-db`). Guessing
+ * production when unsure is the safe side: it only adds confirmations.
+ */
+export function guessEnvironment(c: DiscoveredConnection): Environment {
+  const text = [c.source, c.origin, c.name, c.host, c.database].join(' ');
+  if (PRODUCTION.test(text)) return 'production';
+  if (STAGING.test(text)) return 'staging';
+  return 'none';
 }

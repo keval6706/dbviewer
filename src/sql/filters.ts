@@ -144,7 +144,7 @@ export function buildFilterWhere(dialect: Dialect, columns: readonly ColumnInfo[
 
   const where = query.where.trim();
   if (where) {
-    const blanked = blankCommentsAndStrings(where, dialect === 'mysql');
+    const blanked = blankCommentsAndStrings(where, dialect);
     if (blanked.includes(';')) {
       throw new Error('The WHERE condition cannot contain a semicolon.');
     }

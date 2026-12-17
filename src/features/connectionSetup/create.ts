@@ -1,7 +1,7 @@
 /** Saving connections created by commands (URL, workspace discovery). */
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import { validateConnection, type ConnectionConfig } from '../../connections/model';
+import { validateConnection, type ConnectionConfig, type Environment } from '../../connections/model';
 import type { ConnectionStore } from '../../connections/store';
 import { NAME_MAX, normalizeHost } from '../../shared/connectionRules';
 import { isFileDialect } from '../../shared/dialects';
@@ -18,6 +18,8 @@ export interface NewConnectionFields {
   readonly ssl: boolean;
   readonly sslVerify: boolean;
   readonly filePath: string;
+  /** Defaults to 'none'. */
+  readonly environment?: Environment;
 }
 
 /** Validates and saves a new connection; the password goes to SecretStorage only. */
@@ -28,7 +30,7 @@ export async function saveNewConnection(store: ConnectionStore, fields: NewConne
     name: fields.name.slice(0, NAME_MAX),
     host: normalizeHost(fields.host),
     ssh: null,
-    environment: 'none',
+    environment: fields.environment ?? 'none',
     readOnly: false,
   });
   if (!result.ok) {

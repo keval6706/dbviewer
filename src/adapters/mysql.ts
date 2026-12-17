@@ -358,6 +358,10 @@ export class MysqlAdapter implements DatabaseAdapter {
 
   async executeInTransaction(statements: readonly SqlStatement[]): Promise<number> {
     const connection = this.connection();
+    // START TRANSACTION would silently commit a transaction the user opened with BEGIN in an editor on this
+    // shared session. DO 0 does nothing; its reply carries the server's "in transaction" flag.
+    const [probe] = await connection.query('DO 0');
+    assertNoOpenTransaction(isResultHeader(probe) ? probe.serverStatus : undefined);
     await connection.beginTransaction();
     let affected = 0;
     try {
@@ -417,3 +421,16 @@ export function enumValuesOf(columnType: string): { enumValues?: string[]; multi
   return match[1].toLowerCase() === 'set' ? { enumValues: values, multiValue: true } : { enumValues: values };
 }
 
+
+/** The SERVER_STATUS_IN_TRANS bit of a MySQL OK reply. */
+const SERVER_STATUS_IN_TRANS = 1;
+
+/** Refuses to start a transaction of our own inside one the user opened. */
+export function assertNoOpenTransaction(serverStatus: number | undefined): void {
+  if (serverStatus !== undefined && (serverStatus & SERVER_STATUS_IN_TRANS) !== 0) {
+    throw new Error(
+      'A transaction is open on this connection (started with BEGIN, or autocommit is off, in a SQL editor). ' +
+        'Run COMMIT or ROLLBACK there first, then try again.',
+    );
+  }
+}

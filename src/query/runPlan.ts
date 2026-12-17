@@ -4,6 +4,7 @@
  */
 import { splitStatements, statementAt, type StatementSpan } from '../sql/splitStatements';
 import { statementTitle } from './statementTitle';
+import { usesMysqlSyntax, type SqlSyntax } from '../sql/sqlLexer';
 
 /** One statement of a run: its text, its offset in the document, and its `-- title:` name. */
 export interface PlannedStatement {
@@ -32,14 +33,14 @@ const TITLE_LOOKBEHIND = 2000;
 /** `DELIMITER xx` lines are not SQL; a `-- title:` comment above one still names the statement below it. */
 const DELIMITER_LINE = /^[ \t]*delimiter[ \t]+\S+[ \t]*(?:(?:--[ \t]|#)[^\n]*)?(?:\r?\n|$)/gim;
 
-function titleOf(documentText: string, sql: string, offset: number, mysqlSyntax: boolean): string | undefined {
+function titleOf(documentText: string, sql: string, offset: number, syntax: SqlSyntax): string | undefined {
   const preceding = documentText.slice(Math.max(0, offset - TITLE_LOOKBEHIND), offset);
-  return statementTitle(sql, mysqlSyntax ? preceding.replace(DELIMITER_LINE, '') : preceding);
+  return statementTitle(sql, usesMysqlSyntax(syntax) ? preceding.replace(DELIMITER_LINE, '') : preceding);
 }
 
-function planned(documentText: string, span: StatementSpan, base: number, mysqlSyntax: boolean): PlannedStatement {
+function planned(documentText: string, span: StatementSpan, base: number, syntax: SqlSyntax): PlannedStatement {
   const offset = base + span.start;
-  return { sql: span.text, offset, title: titleOf(documentText, span.text, offset, mysqlSyntax) };
+  return { sql: span.text, offset, title: titleOf(documentText, span.text, offset, syntax) };
 }
 
 /** Where a statement of an earlier run is now: the same place if the text there is unchanged, else its first occurrence. */
@@ -56,15 +57,15 @@ function relocate(documentText: string, statement: PlannedStatement): PlannedSta
  * and column) and its tab title. A cursor or range target is one statement exactly as the splitter
  * found it in the whole document, so a routine body or a DELIMITER block is never split again.
  */
-export function planRun(documentText: string, target: RunTarget, mysqlSyntax: boolean): PlannedStatement[] {
+export function planRun(documentText: string, target: RunTarget, syntax: SqlSyntax): PlannedStatement[] {
   switch (target.kind) {
     case 'all':
-      return splitStatements(documentText, mysqlSyntax).map((span) => planned(documentText, span, 0, mysqlSyntax));
+      return splitStatements(documentText, syntax).map((span) => planned(documentText, span, 0, syntax));
     case 'selection':
-      return splitStatements(documentText.slice(target.start, target.end), mysqlSyntax).map((span) => planned(documentText, span, target.start, mysqlSyntax));
+      return splitStatements(documentText.slice(target.start, target.end), syntax).map((span) => planned(documentText, span, target.start, syntax));
     case 'cursor': {
-      const span = statementAt(splitStatements(documentText, mysqlSyntax), target.offset);
-      return span ? [planned(documentText, span, 0, mysqlSyntax)] : [];
+      const span = statementAt(splitStatements(documentText, syntax), target.offset);
+      return span ? [planned(documentText, span, 0, syntax)] : [];
     }
     case 'range': {
       const raw = documentText.slice(target.start, target.end);
@@ -72,7 +73,7 @@ export function planRun(documentText: string, target: RunTarget, mysqlSyntax: bo
       if (!sql) return [];
       const start = raw.length - raw.trimStart().length;
       const span: StatementSpan = { text: sql, start, end: start + sql.length };
-      return [planned(documentText, span, target.start, mysqlSyntax)];
+      return [planned(documentText, span, target.start, syntax)];
     }
     case 'statements':
       return target.statements.map((statement) => relocate(documentText, statement));

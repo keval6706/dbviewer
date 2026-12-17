@@ -3,26 +3,25 @@
  * and production confirmations. Works on text with comments and string literals blanked out,
  * so keywords inside them are ignored.
  */
-import type { Dialect } from '../shared/types';
 import { isReadOnlyDuckDb, namesQuotedWriteFunction } from './duckdbSafety';
 import { splitStatements } from './splitStatements';
+import { skipNonCode, usesMysqlSyntax, type SqlSyntax } from './sqlLexer';
 
-/** A dialect, or just whether the text uses MySQL's lexical rules. */
-export type SqlSyntax = Dialect | boolean;
-
-function usesMysqlSyntax(syntax: SqlSyntax): boolean {
-  return syntax === true || syntax === 'mysql';
-}
+export type { SqlSyntax } from './sqlLexer';
 
 /**
- * Replaces comments, string literals and quoted identifiers with spaces, keeping offsets.
+ * Replaces comments, string literals and quoted identifiers with spaces, keeping offsets. Uses the
+ * same lexer as the statement splitter, so both agree on where comments and strings end (nested
+ * PostgreSQL/DuckDB comments, `E'…'` strings, MySQL backslash escapes). Pass the dialect for the
+ * PostgreSQL/DuckDB-only rules; `true` means MySQL.
  *
- * With `mysqlSyntax`, MySQL executable comments (`/*! ... *\/`, `/*!50000 ... *\/`) are not
+ * With MySQL syntax, MySQL executable comments (`/*! ... *\/`, `/*!50000 ... *\/`) are not
  * blanked: MySQL runs their contents, so only the `/*!NNNNN` marker and the closing `*\/` are
  * blanked and the body is scanned like normal SQL. Optimizer hints (`/*+ ... *\/`) cannot hold
  * statements and stay blanked like any other comment.
  */
-export function blankCommentsAndStrings(sql: string, mysqlSyntax = false): string {
+export function blankCommentsAndStrings(sql: string, syntax: SqlSyntax = false): string {
+  const mysqlSyntax = usesMysqlSyntax(syntax);
   let out = '';
   let i = 0;
   let inExecutableComment = false;
@@ -33,55 +32,22 @@ export function blankCommentsAndStrings(sql: string, mysqlSyntax = false): strin
       out += '  ';
       i += 2;
       inExecutableComment = false;
-    } else if ((ch === '-' && next === '-') || (mysqlSyntax && ch === '#')) {
-      const end = sql.indexOf('\n', i);
-      const stop = end === -1 ? sql.length : end;
-      out += ' '.repeat(stop - i);
-      i = stop;
-    } else if (mysqlSyntax && !inExecutableComment && ch === '/' && next === '*' && sql[i + 2] === '!') {
+      continue;
+    }
+    if (mysqlSyntax && !inExecutableComment && ch === '/' && next === '*' && sql[i + 2] === '!') {
       const marker = /^\/\*!\d*/.exec(sql.slice(i))?.[0] ?? '/*!';
       out += ' '.repeat(marker.length);
       i += marker.length;
       inExecutableComment = true;
-    } else if (ch === '/' && next === '*') {
-      const end = sql.indexOf('*/', i + 2);
-      const stop = end === -1 ? sql.length : end + 2;
-      out += ' '.repeat(stop - i);
-      i = stop;
-    } else if (ch === "'" || ch === '"' || ch === '`') {
-      let j = i + 1;
-      while (j < sql.length) {
-        if (mysqlSyntax && sql[j] === '\\') {
-          j += 2;
-          continue;
-        }
-        if (sql[j] === ch) {
-          if (sql[j + 1] === ch) {
-            j += 2;
-            continue;
-          }
-          break;
-        }
-        j += 1;
-      }
-      const stop = Math.min(j + 1, sql.length);
-      out += ' '.repeat(stop - i);
-      i = stop;
-    } else if (ch === '$' && !mysqlSyntax) {
-      // PostgreSQL dollar quoting: $$...$$ or $tag$...$tag$
-      const tag = /^\$[A-Za-z_]*\$/.exec(sql.slice(i))?.[0];
-      if (tag) {
-        const end = sql.indexOf(tag, i + tag.length);
-        const stop = end === -1 ? sql.length : end + tag.length;
-        out += ' '.repeat(stop - i);
-        i = stop;
-      } else {
-        out += ch;
-        i += 1;
-      }
-    } else {
+      continue;
+    }
+    const stop = skipNonCode(sql, i, syntax);
+    if (stop === -1) {
       out += ch;
       i += 1;
+    } else {
+      out += ' '.repeat(stop - i);
+      i = stop;
     }
   }
   return out;
@@ -103,8 +69,28 @@ const SESSION_FIRST_WORDS = new Set(['begin', 'start', 'commit', 'rollback', 'en
  * function does not count. Words elsewhere (column names, REPLACE(), FOR UPDATE) are ignored.
  */
 const EMBEDDED_WRITE = /(?:^|[();])\s*(?:insert|update|delete|merge)\b(?!\s*\()/i;
-/** Functions that change settings, data or files, or run SQL elsewhere, from inside a SELECT. */
-const WRITE_FUNCTIONS = /\b(?:set_config|dblink_exec|lo_import|lo_export|lo_unlink|lo_from_bytea|lo_put|setval|nextval|pg_reload_conf|pg_terminate_backend|pg_cancel_backend|pg_rotate_logfile|pg_promote|pg_switch_wal|pg_create_restore_point|pg_file_write|pg_file_rename|pg_file_unlink|pg_drop_replication_slot|pg_create_physical_replication_slot|pg_create_logical_replication_slot)\s*\(/i;
+/**
+ * Functions that change settings, data or files, take locks, or run SQL elsewhere, from inside a
+ * SELECT (PostgreSQL and MySQL names; patterns, not plain names). dblink() and its cursor forms can
+ * run any statement on the remote server. MySQL LOAD_FILE only reads, so it is not listed.
+ */
+const WRITE_FUNCTION_NAMES: readonly string[] = [
+  'set_config', 'dblink', 'dblink_exec', 'dblink_send_query', 'dblink_open',
+  'lo_import', 'lo_export', 'lo_unlink', 'lo_from_bytea', 'lo_put', 'lo_create', 'lo_creat', 'lowrite', 'lo_truncate(?:64)?',
+  'setval', 'nextval',
+  'pg_(?:try_)?advisory_(?:xact_)?lock(?:_shared)?', 'pg_advisory_unlock(?:_shared|_all)?',
+  'pg_reload_conf', 'pg_terminate_backend', 'pg_cancel_backend', 'pg_rotate_logfile', 'pg_promote', 'pg_switch_wal',
+  'pg_create_restore_point', 'pg_file_write', 'pg_file_rename', 'pg_file_unlink', 'pg_drop_replication_slot',
+  'pg_create_physical_replication_slot', 'pg_create_logical_replication_slot',
+  'get_lock', 'release_lock', 'release_all_locks',
+];
+const WRITE_FUNCTIONS = new RegExp(`\\b(?:${WRITE_FUNCTION_NAMES.join('|')})\\s*\\(`, 'i');
+/**
+ * One of those functions named as a quoted identifier (`"set_config"(…)`, `` `get_lock`(…) ``).
+ * Blanking hides quoted names, so this looks at the original SQL, as duckdbSafety.ts does; a table
+ * or text with exactly that name is refused too.
+ */
+const QUOTED_WRITE_FUNCTION = new RegExp(`(["\`])(?:${WRITE_FUNCTION_NAMES.join('|')})\\1`, 'i');
 /** SELECT ... INTO <table> (PostgreSQL) and INTO OUTFILE/DUMPFILE (MySQL); INTO @var only sets a variable. */
 const SELECT_INTO = /\binto\b(?!\s*@)/i;
 /** SET/RESET forms that can lift read-only mode, switch privileges or change server-wide settings. */
@@ -195,13 +181,12 @@ function isReadOnlyBlanked(blanked: string): boolean {
  * reads only if every one of them does.
  */
 export function isReadOnlyStatement(sql: string, syntax: SqlSyntax = false): boolean {
-  const mysqlSyntax = usesMysqlSyntax(syntax);
   const isRead = syntax === 'duckdb' ? isReadOnlyDuckDb : isReadOnlyBlanked;
-  if (syntax === 'duckdb' && namesQuotedWriteFunction(sql)) return false;
+  if (syntax === 'duckdb' ? namesQuotedWriteFunction(sql) : QUOTED_WRITE_FUNCTION.test(sql)) return false;
   // Split like Run does (DELIMITER lines, routine bodies), then also at every semicolon left after
   // blanking: MySQL executes the body of `/*! … */` comments, which may hold more statements.
-  return splitStatements(sql, mysqlSyntax).every((span) =>
-    blankCommentsAndStrings(span.text, mysqlSyntax).split(';').every(isRead),
+  return splitStatements(sql, syntax).every((span) =>
+    blankCommentsAndStrings(span.text, syntax).split(';').every(isRead),
   );
 }
 
@@ -227,8 +212,7 @@ function hasTopLevelWhere(blanked: string, from: number): boolean {
 
 /** Finds UPDATE or DELETE statements without a WHERE clause, which change every row. */
 export function findMissingWhere(sql: string, syntax: SqlSyntax = false): MissingWhere | null {
-  const mysqlSyntax = usesMysqlSyntax(syntax);
-  const blanked = blankCommentsAndStrings(sql, mysqlSyntax);
+  const blanked = blankCommentsAndStrings(sql, syntax);
   // Skip a leading WITH … so "WITH x AS (…) DELETE FROM t" is still checked.
   const match = /^\s*(?:with\b[\s\S]*?\)\s*)?(update|delete\s+from|delete)\b/i.exec(blanked);
   if (!match) return null;
@@ -242,6 +226,6 @@ export function findMissingWhere(sql: string, syntax: SqlSyntax = false): Missin
 
 /** DROP, TRUNCATE and ALTER: worth a warning on production even with a WHERE nowhere in sight. */
 export function isSchemaChange(sql: string, syntax: SqlSyntax = false): boolean {
-  const first = words(blankCommentsAndStrings(sql, usesMysqlSyntax(syntax)))[0];
+  const first = words(blankCommentsAndStrings(sql, syntax))[0];
   return first === 'drop' || first === 'truncate' || first === 'alter';
 }

@@ -16,7 +16,7 @@ export class RunCodeLensProvider implements vscode.CodeLensProvider {
   provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
     const connectionId = this.editors.get(document);
     const dialect = connectionId ? this.manager.store.get(connectionId)?.dialect : undefined;
-    const spans = splitStatements(document.getText(), dialect === 'mysql').slice(0, MAX_LENSES);
+    const spans = splitStatements(document.getText(), dialect).slice(0, MAX_LENSES);
     return spans.map((span) => {
       const range = new vscode.Range(document.positionAt(span.start), document.positionAt(span.start));
       return new vscode.CodeLens(range, {

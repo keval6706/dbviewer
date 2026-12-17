@@ -59,7 +59,7 @@ export function cleanStatement(sql: string): string {
 
 /** True when the statement is itself an EXPLAIN/ANALYZE, which cannot be explained again. */
 export function isExplainStatement(sql: string, dialect: Dialect): boolean {
-  const first = /^\s*([a-z_]+)/i.exec(blankCommentsAndStrings(sql, dialect === 'mysql'))?.[1]?.toLowerCase();
+  const first = /^\s*([a-z_]+)/i.exec(blankCommentsAndStrings(sql, dialect))?.[1]?.toLowerCase();
   return first === 'explain' || first === 'analyze' || first === 'analyse';
 }
 

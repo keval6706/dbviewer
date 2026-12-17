@@ -23,7 +23,7 @@ async function runToFile(ctx: FeatureContext, arg: unknown): Promise<void> {
   const connectionId = await ctx.editors.resolve(document);
   if (!connectionId) return;
   const config = ctx.manager.config(connectionId);
-  const statements = statementForEditor(editor, config.dialect === 'mysql');
+  const statements = statementForEditor(editor, config.dialect);
   if (statements.length !== 1) {
     void vscode.window.showInformationMessage(
       statements.length === 0 ? 'Put the cursor in a statement, or select one, to run it to a file.' : 'Select a single statement to run to a file; the selection holds several.',

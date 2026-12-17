@@ -3,6 +3,7 @@
  */
 import type { ScriptStatement } from '../../shared/scriptsProtocol';
 import { splitStatements } from '../../sql/splitStatements';
+import type { SqlSyntax } from '../../sql/sqlLexer';
 
 export interface ScriptFile {
   /** File name shown in the panel. */
@@ -28,12 +29,12 @@ export function lineAt(text: string, offset: number): number {
 /** Splits every file into statements, in file order, all pending. */
 export function buildStatements(
   files: readonly ScriptFile[],
-  mysqlSyntax: boolean,
+  syntax: SqlSyntax,
 ): { readonly statements: ScriptStatement[]; readonly sources: StatementSource[] } {
   const statements: ScriptStatement[] = [];
   const sources: StatementSource[] = [];
   files.forEach((file, fileIndex) => {
-    for (const span of splitStatements(file.text, mysqlSyntax)) {
+    for (const span of splitStatements(file.text, syntax)) {
       statements.push({
         index: statements.length,
         file: file.name,

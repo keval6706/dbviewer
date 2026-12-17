@@ -8,7 +8,7 @@
  * Only statements that start with CREATE and name one of those object kinds are tracked, so a
  * transaction `BEGIN;` elsewhere is untouched. Pure: every step returns a new state.
  */
-import { skipSpaceAndComments, startsArgumentList, wordEnd } from './sqlLexer';
+import { skipSpaceAndComments, startsArgumentList, wordEnd, type SqlSyntax } from './sqlLexer';
 
 export interface BlockState {
   /** First word of the statement, lower case. */
@@ -44,25 +44,25 @@ export function insideBlock(state: BlockState): boolean {
   return state.depth > 0;
 }
 
-function nextWord(source: string, from: number, mysqlSyntax: boolean): string {
-  const start = skipSpaceAndComments(source, from, mysqlSyntax);
+function nextWord(source: string, from: number, syntax: SqlSyntax): string {
+  const start = skipSpaceAndComments(source, from, syntax);
   return source.slice(start, wordEnd(source, start)).toLowerCase();
 }
 
 /** Statement IF, not `IF NOT EXISTS`, `IF EXISTS` or the IF(a, b, c) function. */
-function opensIf(state: BlockState, source: string, end: number, mysqlSyntax: boolean): boolean {
+function opensIf(state: BlockState, source: string, end: number, syntax: SqlSyntax): boolean {
   if (!state.atStart) return false;
-  const following = nextWord(source, end, mysqlSyntax);
-  return following !== 'not' && following !== 'exists' && !startsArgumentList(source, end, mysqlSyntax);
+  const following = nextWord(source, end, syntax);
+  return following !== 'not' && following !== 'exists' && !startsArgumentList(source, end, syntax);
 }
 
 /** LOOP, WHILE and REPEAT open a block at the start of a statement or after a label, but not the REPEAT(s, n) function. */
-function opensLoop(state: BlockState, word: string, source: string, end: number, mysqlSyntax: boolean): boolean {
+function opensLoop(state: BlockState, word: string, source: string, end: number, syntax: SqlSyntax): boolean {
   if (!state.atStart && !state.afterLabel) return false;
-  return word !== 'repeat' || !startsArgumentList(source, end, mysqlSyntax);
+  return word !== 'repeat' || !startsArgumentList(source, end, syntax);
 }
 
-function routineWord(state: BlockState, word: string, source: string, end: number, mysqlSyntax: boolean): BlockState {
+function routineWord(state: BlockState, word: string, source: string, end: number, syntax: SqlSyntax): BlockState {
   const base = { ...state, atStart: false, afterLabel: false, afterEnd: false, previous: word };
   switch (word) {
     case 'begin':
@@ -72,11 +72,11 @@ function routineWord(state: BlockState, word: string, source: string, end: numbe
     case 'end':
       return { ...base, depth: Math.max(0, state.depth - 1), afterEnd: true };
     case 'if':
-      return opensIf(state, source, end, mysqlSyntax) ? { ...base, depth: state.depth + 1 } : base;
+      return opensIf(state, source, end, syntax) ? { ...base, depth: state.depth + 1 } : base;
     case 'loop':
     case 'while':
     case 'repeat':
-      return opensLoop(state, word, source, end, mysqlSyntax)
+      return opensLoop(state, word, source, end, syntax)
         ? { ...base, depth: state.depth + 1, atStart: word !== 'while' }
         : base;
     default:
@@ -88,7 +88,7 @@ function routineWord(state: BlockState, word: string, source: string, end: numbe
  * Feeds one keyword-like word (starting with a letter or `_`, not qualified by `.` or `@`) that
  * ends at `end` in `source`.
  */
-export function onWord(state: BlockState, rawWord: string, source: string, end: number, mysqlSyntax: boolean): BlockState {
+export function onWord(state: BlockState, rawWord: string, source: string, end: number, syntax: SqlSyntax): BlockState {
   const word = rawWord.toLowerCase();
   if (state.first === undefined) {
     return { ...state, first: word, previous: word };
@@ -100,7 +100,7 @@ export function onWord(state: BlockState, rawWord: string, source: string, end: 
   if (!routine) {
     return { ...state, previous: word };
   }
-  return routineWord({ ...state, routine }, word, source, end, mysqlSyntax);
+  return routineWord({ ...state, routine }, word, source, end, syntax);
 }
 
 /** Feeds any other non-blank code character. */
