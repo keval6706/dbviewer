@@ -21,7 +21,7 @@ export class ExpandStarCodeActionProvider implements vscode.CodeActionProvider {
     const catalog = catalogFor(document, this.manager, this.editors, this.cache);
     if (!catalog) return [];
     const offset = document.offsetAt(range.start);
-    const statement = statementAtCaret(document, offset, catalog.scope.dialect === 'mysql');
+    const statement = statementAtCaret(document, offset, catalog.scope.dialect);
     try {
       const target = starAt(parseScope(statement.text, catalog.scope.dialect), statement.caret, 'touching');
       if (!target) return [];

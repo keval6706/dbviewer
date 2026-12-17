@@ -5,6 +5,16 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Running scripts**: SQL inside a comment or string is no longer run as a separate statement. On PostgreSQL and DuckDB,
+  a comment inside another comment (`/* … /* … */ … */`) now hides everything up to its last `*/`, and backslash escapes
+  in `E'…'` strings are honoured; on MySQL, backslash escapes in double-quoted strings are honoured too. MySQL and
+  SQLite comments still end at the first `*/`, as those databases read them.
+- **Read-only connections**: statements that call functions with side effects are now refused, including functions
+  named in quotes (`"set_config"(…)`), PostgreSQL `dblink(…)` and its query and cursor forms, advisory locks
+  (`pg_advisory_lock` and related), large-object writes (`lo_create`, `lowrite`, `lo_truncate`), and MySQL
+  `GET_LOCK` / `RELEASE_LOCK`.
+
 ## [1.4.1] - 2026-12-15
 
 ### Changed

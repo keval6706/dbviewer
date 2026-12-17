@@ -112,7 +112,7 @@ function parameterAt(scan: string, i: number, dialect: Dialect, last: number, do
 
 /** Every parameter in order of appearance. `lastPositional` is the highest `?` number of earlier statements. */
 export function scanParameters(sql: string, dialect: Dialect, lastPositional = 0): ParameterScan {
-  const scan = blankCommentsAndStrings(sql, dialect === 'mysql');
+  const scan = blankCommentsAndStrings(sql, dialect);
   const dollars = (dialect === 'postgres' || dialect === 'duckdb') && !ARGUMENT_CONTEXT.test(scan);
   const separators = dialect === 'duckdb' ? separatorColons(sql, scan) : undefined;
   const occurrences: ParameterOccurrence[] = [];
