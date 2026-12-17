@@ -422,6 +422,9 @@ export class PostgresAdapter implements DatabaseAdapter {
 
   async executeInTransaction(statements: readonly SqlStatement[]): Promise<number> {
     const client = this.connection();
+    // A BEGIN typed in an editor leaves this shared session inside a transaction. A second BEGIN would only
+    // warn, and the COMMIT below would then commit (or the ROLLBACK discard) the user's own work.
+    assertNoOpenTransaction(client.getTransactionStatus());
     await client.query('BEGIN');
     let affected = 0;
     try {
@@ -470,3 +473,13 @@ function isCancelError(error: unknown): boolean {
   return error instanceof pg.DatabaseError && error.code === '57014';
 }
 
+
+/** Refuses to start a transaction of our own inside one the user opened (status from the server: I, T or E). */
+export function assertNoOpenTransaction(status: string | null | undefined): void {
+  if (status === 'T' || status === 'E') {
+    throw new Error(
+      (status === 'E' ? 'A transaction on this connection has failed and is still open' : 'A transaction is open on this connection') +
+        ' (started with BEGIN in a SQL editor). Run COMMIT or ROLLBACK there first, then try again.',
+    );
+  }
+}
