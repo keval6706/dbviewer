@@ -5,6 +5,8 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-17
+
 ### Security
 - Other installed extensions can no longer reach Data Studio's saved connections. The extension used to hand an internal test
   interface to any extension that asked for it, and that interface could read saved passwords. It is now only available
@@ -191,7 +193,8 @@ First public release: a free, open-source database client for VS Code.
   parameter prompt, which now also shows a type written next to a parameter (`$1::int`, `CAST(? AS DATE)`).
 - Connections in the explorer show their database's logo (PostgreSQL, MySQL, SQLite), in full colour when connected and faded when not.
 
-[Unreleased]: https://github.com/kevalgangani/dbviewer/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/kevalgangani/dbviewer/compare/v1.4.2...HEAD
+[1.4.2]: https://github.com/kevalgangani/dbviewer/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/kevalgangani/dbviewer/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/kevalgangani/dbviewer/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/kevalgangani/dbviewer/compare/v1.2.0...v1.3.0
