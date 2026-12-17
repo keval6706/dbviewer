@@ -21,7 +21,7 @@ await esbuild.build({
   platform: 'node',
   format: 'cjs',
   target: 'node20',
-  external: ['vscode', 'mocha', 'cpu-features', './crypto/build/Release/sshcrypto.node'],
+  external: ['vscode', 'mocha', 'cpu-features', './crypto/build/Release/sshcrypto.node', '@aws-sdk/client-s3'],
   // As in esbuild.mjs: the engine is not part of any bundle.
   alias: { '@duckdb/node-bindings': './src/duckdb/nodeBindings.ts' },
 });

@@ -15,6 +15,9 @@ All notable changes to Data Studio are listed here. The format follows
   `production:` section, a Spring `prod` profile, a `prod-db` host) now start unticked in the list, and are saved with that
   environment, so production confirmations apply to them. Before, every connection found was ticked and saved without an
   environment.
+- Updated the zip library used to read `.xlsx` files (unzipper 0.12.5) and its ID library (uuid 11), which had published
+  security advisories. Data Studio's own use was not affected, but the bundled versions are now the fixed ones. CI now
+  checks every dependency for advisories, not only the ones marked for production (there are none, so it checked nothing).
 
 ## [1.4.1] - 2026-12-15
 
