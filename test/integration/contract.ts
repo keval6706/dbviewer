@@ -95,6 +95,26 @@ export function runAdapterContract(setup: ContractSetup): void {
       expect(check.rows[0][1]).toBe("O'Brien");
     });
 
+    it('refuses to save edits inside a transaction the user opened, and leaves it to the user', async (context) => {
+      // The SQLite adapter writes the file after every modifying statement, which ends a typed BEGIN, so a
+      // transaction never stays open between runs there.
+      if (adapter.dialect === 'sqlite') context.skip();
+      const firstRow = buildSelectPage(adapter.dialect, table, { limit: 1, offset: 0, tiebreak: ['id'] });
+      await adapter.query('BEGIN', [], opts);
+      try {
+        await adapter.query(`UPDATE ${setup.schema ? `${setup.schema}.` : ''}ds_people SET name = 'Uncommitted' WHERE id = 1`, [], opts);
+        const edit = buildEditStatements(adapter.dialect, table, [{ kind: 'update', key: { id: 2 }, changes: { name: 'Edit' } }]);
+        await expect(adapter.executeInTransaction(edit)).rejects.toThrow();
+      } finally {
+        await adapter.query('ROLLBACK', [], opts);
+      }
+      // The user's change was rolled back by the user's ROLLBACK, so nothing committed it.
+      expect((await adapter.query(firstRow, [], opts)).rows[0][1]).toBe("O'Brien");
+      // With the transaction closed, saving works again.
+      const edit = buildEditStatements(adapter.dialect, table, [{ kind: 'update', key: { id: 2 }, changes: { name: 'Bea' } }]);
+      expect(await adapter.executeInTransaction(edit)).toBe(1);
+    });
+
     it('rolls back when an edited row no longer exists', async () => {
       const statements = buildEditStatements(adapter.dialect, table, [
         { kind: 'update', key: { id: 1 }, changes: { name: 'Should not stick' } },
