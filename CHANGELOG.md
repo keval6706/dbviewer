@@ -31,6 +31,11 @@ All notable changes to Data Studio are listed here. The format follows
   named in quotes (`"set_config"(…)`), PostgreSQL `dblink(…)` and its query and cursor forms, advisory locks
   (`pg_advisory_lock` and related), large-object writes (`lo_create`, `lowrite`, `lo_truncate`), and MySQL
   `GET_LOCK` / `RELEASE_LOCK`.
+### Fixed
+- **SQLite in WAL mode**: a database whose latest changes are still in its `-wal` file (because another program has it open,
+  or did not finish cleanly) is no longer opened with out-of-date data. Data Studio now says so and explains how to fix it:
+  close the other program, or run `PRAGMA wal_checkpoint(TRUNCATE)`. Saving a change is likewise refused if another program
+  has written to the `-wal` file since the database was opened, so those changes are no longer lost.
 
 ## [1.4.1] - 2026-12-15
 
