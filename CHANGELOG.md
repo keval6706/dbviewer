@@ -5,6 +5,12 @@ All notable changes to Data Studio are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **SQLite in WAL mode**: a database whose latest changes are still in its `-wal` file (because another program has it open,
+  or did not finish cleanly) is no longer opened with out-of-date data. Data Studio now says so and explains how to fix it:
+  close the other program, or run `PRAGMA wal_checkpoint(TRUNCATE)`. Saving a change is likewise refused if another program
+  has written to the `-wal` file since the database was opened, so those changes are no longer lost.
+
 ## [1.4.1] - 2026-12-15
 
 ### Changed

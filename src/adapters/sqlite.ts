@@ -5,6 +5,7 @@ import type { ConstraintInfo, DatabaseAdapter, ForeignKeyInfo, IndexInfo, QueryO
 import { toCellRow } from './values';
 import { QueryCancelledError } from './queryControl';
 import { rowMissingError } from '../sql/dialect';
+import { assertNoPendingWal, assertNoWalBeforeWrite } from './sqliteWal';
 
 /** While streaming, how often to yield to the event loop and check for a cancel. */
 const CANCEL_CHECK_ROWS = 1000;
@@ -212,6 +213,9 @@ export class SqliteAdapter implements DatabaseAdapter {
     if (!this.sql) {
       throw new Error('SQLite engine is not initialised');
     }
+    // A non-empty -wal holds committed changes the main file does not have yet; see sqliteWal.ts. This is checked
+    // whatever the header's journal mode says, because SQLite replays any non-empty -wal it finds.
+    await assertNoPendingWal(this.options.filePath);
     const info = await stat(this.options.filePath);
     const db = new this.sql.Database(await readFile(this.options.filePath));
     try {
@@ -234,12 +238,18 @@ export class SqliteAdapter implements DatabaseAdapter {
     return `${changes}:${schema}`;
   }
 
-  /** Writes to disk; if that fails, reloads the file so memory never shows unsaved changes. */
+  /**
+   * Writes to disk; if that fails, reloads the file so memory never shows unsaved changes.
+   * If the reload fails too (say a -wal file appeared), the database is closed instead, so the next use reconnects.
+   */
   private async persistOrReload(): Promise<void> {
     try {
       await this.persist();
     } catch (error) {
-      await this.load().catch(() => undefined);
+      await this.load().catch(() => {
+        this.db?.close();
+        this.db = undefined;
+      });
       throw error;
     }
   }
@@ -306,8 +316,19 @@ export class SqliteAdapter implements DatabaseAdapter {
     }
   }
 
-  /** Writes the in-memory database back to disk, refusing if another program changed the file meanwhile. */
+  /**
+   * Writes the in-memory database back to disk, refusing if another program changed the file meanwhile.
+   *
+   * In WAL mode another program's writes go to `<file>-wal` and leave the main file's mtime alone, so the -wal is
+   * checked as well: once it is non-empty, writing the main file would let SQLite replay that log over our file.
+   *
+   * sql.js exports the image in rollback-journal mode (header bytes 18 and 19 become 1), so saving a WAL-mode
+   * database switches it to rollback mode. That is safe: the -wal was empty or missing when checked, and SQLite
+   * opens a rollback-mode file with an empty -wal and a leftover -shm normally (it finds no frames to replay and
+   * reads the main file). Programs that want WAL mode turn it back on with PRAGMA journal_mode=WAL.
+   */
   private async persist(): Promise<void> {
+    await assertNoWalBeforeWrite(this.options.filePath);
     const current = await stat(this.options.filePath).catch(() => undefined);
     if (current && current.mtimeMs !== this.loadedMtimeMs) {
       throw new Error(
