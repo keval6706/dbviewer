@@ -18,8 +18,9 @@ const extension = {
   platform: 'node',
   format: 'cjs',
   target: 'node20',
-  // vscode is provided by the host; the ssh2 native add-ons are optional and have JS fallbacks.
-  external: ['vscode', 'cpu-features', './crypto/build/Release/sshcrypto.node'],
+  // vscode is provided by the host; the ssh2 native add-ons are optional and have JS fallbacks. unzipper (inside
+  // exceljs) requires the AWS SDK only to open zip files stored in S3, which Data Studio never does.
+  external: ['vscode', 'cpu-features', './crypto/build/Release/sshcrypto.node', '@aws-sdk/client-s3'],
   // DuckDB's native engine is downloaded on first use, so the bundle must not look for it in node_modules.
   alias: { '@duckdb/node-bindings': './src/duckdb/nodeBindings.ts' },
 };

@@ -26,3 +26,11 @@ allowBuilds:
   esbuild: true
   cpu-features: false
   ssh2: false
+
+# Security fixes for packages pulled in by other packages, until those packages update them.
+# unzipper and uuid come with exceljs (bundled); glob and minimatch with mocha and vsce (tests and packaging only).
+overrides:
+  unzipper@<0.12.5: ^0.12.5
+  uuid@<11.1.1: ^11.1.1
+  glob@<14.0.6: ^14.0.6
+  minimatch@<11.0.8: ^11.0.8
