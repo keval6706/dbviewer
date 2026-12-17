@@ -7,6 +7,7 @@ import { completionContext } from './context';
 import type { SchemaCache } from './schemaCache';
 import { smartCompletions, type StatementAtCaret } from './smartCompletions';
 import { parseScope, refByQualifier, visibleRefs, type ScopedRef } from './sqlScope';
+import type { SqlSyntax } from '../sql/sqlLexer';
 
 function item(label: string, kind: vscode.CompletionItemKind, detail: string): vscode.CompletionItem {
   const completion = new vscode.CompletionItem(label, kind);
@@ -17,9 +18,9 @@ function item(label: string, kind: vscode.CompletionItemKind, detail: string): v
 }
 
 /** The statement containing `offset` in the document. */
-export function statementAtCaret(document: vscode.TextDocument, offset: number, mysqlSyntax: boolean): StatementAtCaret {
+export function statementAtCaret(document: vscode.TextDocument, offset: number, syntax: SqlSyntax): StatementAtCaret {
   const fullText = document.getText();
-  const statement = statementAt(splitStatements(fullText, mysqlSyntax), offset);
+  const statement = statementAt(splitStatements(fullText, syntax), offset);
   if (!statement || statement.start > offset) {
     return { text: '', start: offset, caret: 0 };
   }
@@ -53,7 +54,7 @@ export class SqlCompletionProvider implements vscode.CompletionItemProvider {
   async provideCompletionItems(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.CompletionItem[]> {
     const catalog = catalogFor(document, this.manager, this.editors, this.cache);
     if (!catalog) return [];
-    const statement = statementAtCaret(document, document.offsetAt(position), catalog.scope.dialect === 'mysql');
+    const statement = statementAtCaret(document, document.offsetAt(position), catalog.scope.dialect);
     try {
       const smart = await smartCompletions(document, statement, catalog);
       if (smart.exclusive) return smart.items;

@@ -84,7 +84,12 @@ describe('DuckDB read-only connections', () => {
   it('are refused by the keyword rules alone, before DuckDB sees the statement', () => {
     // query() runs SELECT only, so DuckDB refuses these; the rules cannot see inside strings.
     const boundOnly = ATTACKS.filter((a) => /query\('copy/.test(a));
-    expect(ATTACKS.filter((a) => isReadOnlyStatement(a, 'duckdb') && !boundOnly.includes(a))).toEqual([]);
+    // DuckDB, like PostgreSQL, reads E'…' strings with backslash escapes and nests block comments, so in
+    // these the COPY is inside a string or a comment: they are syntax errors, not writes (the test above
+    // runs them and checks that DuckDB refuses them and nothing is written).
+    const insideStringOrComment = [`select E'\\'; copy t to 'OUT' --'`, `select /* /* */ 1; copy t to 'OUT' -- */ */`];
+    expect(insideStringOrComment.every((a) => ATTACKS.includes(a))).toBe(true);
+    expect(ATTACKS.filter((a) => isReadOnlyStatement(a, 'duckdb') && !boundOnly.includes(a) && !insideStringOrComment.includes(a))).toEqual([]);
   });
 
   it('know every DuckDB function that can write', async () => {

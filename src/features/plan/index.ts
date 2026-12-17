@@ -4,13 +4,14 @@ import type { FeatureContext } from '../context';
 import { executeExplain } from './explainRunner';
 import { cleanStatement, isExplainStatement } from './explainSql';
 import { PlanPanel } from './planPanel';
+import type { SqlSyntax } from '../../sql/sqlLexer';
 
 /** The selection, or the statement under the cursor; exactly one statement. */
-function statementToExplain(editor: vscode.TextEditor, mysqlSyntax: boolean): string | { readonly error: string } {
+function statementToExplain(editor: vscode.TextEditor, syntax: SqlSyntax): string | { readonly error: string } {
   const document = editor.document;
   const spans = editor.selection.isEmpty
-    ? [statementAt(splitStatements(document.getText(), mysqlSyntax), document.offsetAt(editor.selection.active))].filter((s) => s !== undefined)
-    : splitStatements(document.getText(editor.selection), mysqlSyntax);
+    ? [statementAt(splitStatements(document.getText(), syntax), document.offsetAt(editor.selection.active))].filter((s) => s !== undefined)
+    : splitStatements(document.getText(editor.selection), syntax);
   if (spans.length === 0) return { error: 'Put the cursor in a statement, or select one, to explain it.' };
   if (spans.length > 1) return { error: 'Select a single statement to explain; the selection holds several.' };
   return cleanStatement(spans[0].text);
@@ -25,7 +26,7 @@ async function explain(ctx: FeatureContext, analyze: boolean): Promise<void> {
   const connectionId = await ctx.editors.resolve(editor.document);
   if (!connectionId) return;
   const config = ctx.manager.config(connectionId);
-  const sql = statementToExplain(editor, config.dialect === 'mysql');
+  const sql = statementToExplain(editor, config.dialect);
   if (typeof sql !== 'string') {
     void vscode.window.showInformationMessage(sql.error);
     return;

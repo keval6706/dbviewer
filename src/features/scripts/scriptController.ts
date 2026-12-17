@@ -11,6 +11,7 @@ import { pickOptions, pickTarget, type ScriptTarget } from './pickTarget';
 import { runScript, type StatementOutcome } from './scriptRunner';
 import { buildStatements, sortScriptFileNames, type StatementSource } from './scriptStatements';
 import { ScriptsPanel } from './scriptsPanel';
+import type { SqlSyntax } from '../../sql/sqlLexer';
 
 interface ScriptRequest {
   readonly title: string;
@@ -113,11 +114,11 @@ export class ScriptController {
   }
 
   /** Reads the files (open editors win, so unsaved edits run) and splits them into statements. */
-  private async load(uris: readonly vscode.Uri[], mysqlSyntax: boolean): Promise<LoadedRun> {
+  private async load(uris: readonly vscode.Uri[], syntax: SqlSyntax): Promise<LoadedRun> {
     const files = await Promise.all(
       uris.map(async (uri) => ({ name: basename(uri), text: (await vscode.workspace.openTextDocument(uri)).getText() })),
     );
-    return { uris, ...buildStatements(files, mysqlSyntax) };
+    return { uris, ...buildStatements(files, syntax) };
   }
 
   private async execute(request: ScriptRequest): Promise<void> {
@@ -126,7 +127,7 @@ export class ScriptController {
       return;
     }
     const config = this.ctx.manager.config(request.target.connectionId);
-    const loaded = await this.load(request.uris, config.dialect === 'mysql');
+    const loaded = await this.load(request.uris, config.dialect);
     if (loaded.statements.length === 0) {
       void vscode.window.showInformationMessage('The script has no SQL statements to run.');
       return;

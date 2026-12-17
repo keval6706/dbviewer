@@ -17,6 +17,7 @@ import type { EditorConnections } from './editorConnections';
 import type { Dialect } from '../shared/types';
 import { bindAllParameters, parameterSpecs, type BoundStatement } from '../features/parameters/namedParameters';
 import type { ParameterPrompt } from '../features/parameters/promptParameters';
+import type { SqlSyntax } from '../sql/sqlLexer';
 
 export type RunScope =
   | 'all'
@@ -46,8 +47,8 @@ export function queryTimeoutMs(): number {
  * as the splitter found it, so it is not split again), or the selection or whole file, split. Each
  * keeps its document offset (for error positions) and its `-- title:` name.
  */
-function statementsToRun(editor: vscode.TextEditor, scope: RunScope, mysqlSyntax: boolean): PlannedStatement[] {
-  return planRun(editor.document.getText(), runTarget(editor, scope), mysqlSyntax);
+function statementsToRun(editor: vscode.TextEditor, scope: RunScope, syntax: SqlSyntax): PlannedStatement[] {
+  return planRun(editor.document.getText(), runTarget(editor, scope), syntax);
 }
 
 function runTarget(editor: vscode.TextEditor, scope: RunScope): RunTarget {
@@ -65,8 +66,8 @@ function runTarget(editor: vscode.TextEditor, scope: RunScope): RunTarget {
 }
 
 /** The statement the cursor is in, or the selection's statements, with titles. Used by Run Query to File. */
-export function statementForEditor(editor: vscode.TextEditor, mysqlSyntax: boolean): PlannedStatement[] {
-  return statementsToRun(editor, 'selectionOrStatement', mysqlSyntax);
+export function statementForEditor(editor: vscode.TextEditor, syntax: SqlSyntax): PlannedStatement[] {
+  return statementsToRun(editor, 'selectionOrStatement', syntax);
 }
 
 export class QueryRunner implements vscode.Disposable {
@@ -109,7 +110,7 @@ export class QueryRunner implements vscode.Disposable {
       return;
     }
     const config = this.manager.config(connectionId);
-    const planned = statementsToRun(editor, scope, config.dialect === 'mysql');
+    const planned = statementsToRun(editor, scope, config.dialect);
     const statements = planned.map((s) => s.sql);
     if (statements.length === 0) {
       void vscode.window.showInformationMessage('There is no SQL to run here.');
