@@ -10,6 +10,12 @@ All notable changes to Data Studio are listed here. The format follows
   interface to any extension that asked for it, and that interface could read saved passwords. It is now only available
   while Data Studio's own tests run.
 
+### Fixed
+- **Find Connections in Workspace**: connections that look like production or staging (a `.env.production` file, a Rails
+  `production:` section, a Spring `prod` profile, a `prod-db` host) now start unticked in the list, and are saved with that
+  environment, so production confirmations apply to them. Before, every connection found was ticked and saved without an
+  environment.
+
 ## [1.4.1] - 2026-12-15
 
 ### Changed

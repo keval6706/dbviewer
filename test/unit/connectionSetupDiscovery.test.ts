@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { candidateKey, dedupeCandidates } from '../../src/features/connectionSetup/discovery/candidate';
+import { candidateKey, dedupeCandidates, guessEnvironment } from '../../src/features/connectionSetup/discovery/candidate';
 import { candidatesFromCompose } from '../../src/features/connectionSetup/discovery/compose';
 import { interpolate, parseDotEnv } from '../../src/features/connectionSetup/discovery/dotenv';
 import { candidatesFromEnv } from '../../src/features/connectionSetup/discovery/envCandidates';
@@ -268,5 +268,30 @@ describe('discovery dispatch and dedupe', () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ password: 'pw', source: 'first' });
     expect(candidateKey(a)).toBe(candidateKey(b));
+  });
+});
+
+describe('guessEnvironment', () => {
+  const base = { name: 'db', source: '.env', origin: 'DATABASE_URL', dialect: 'postgres' as const, host: 'localhost', port: 5432,
+    user: 'app', password: '', database: 'app', ssl: false, sslVerify: false, filePath: '' };
+
+  it('treats production files, sections, profiles and hosts as production', () => {
+    expect(guessEnvironment({ ...base, source: '.env.production' })).toBe('production');
+    expect(guessEnvironment({ ...base, source: 'config/database.yml', origin: 'production environment' })).toBe('production');
+    expect(guessEnvironment({ ...base, source: 'src/main/resources/application-prod.yml' })).toBe('production');
+    expect(guessEnvironment({ ...base, host: 'prod-db.example.com' })).toBe('production');
+  });
+
+  it('recognises staging and leaves everything else unset', () => {
+    expect(guessEnvironment({ ...base, source: '.env.staging' })).toBe('staging');
+    expect(guessEnvironment(base)).toBe('none');
+    // Only whole words count.
+    expect(guessEnvironment({ ...base, database: 'product_catalog', host: 'livestock.local' })).toBe('none');
+  });
+
+  it('finds Rails production sections as production', () => {
+    const yaml = 'production:\n  adapter: postgresql\n  host: db.internal\n  database: app\n';
+    const [candidate] = candidatesFromRails(yaml);
+    expect(candidate && guessEnvironment({ ...candidate, source: 'config/database.yml' })).toBe('production');
   });
 });

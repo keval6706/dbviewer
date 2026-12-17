@@ -5,20 +5,24 @@ import { DIALECT_NAME, isFileDialect } from '../../shared/dialects';
 import { errorMessage } from '../../util/errors';
 import { log } from '../../util/log';
 import { saveNewConnection, takenNames } from './create';
-import { candidateKey, dedupeCandidates, type DiscoveredConnection } from './discovery/candidate';
+import { candidateKey, dedupeCandidates, guessEnvironment, type DiscoveredConnection } from './discovery/candidate';
 import { scanWorkspace } from './scan';
 import { uniqueName } from './transfer';
 
 type Item = vscode.QuickPickItem & { readonly candidate: DiscoveredConnection };
 
-/** What the pick list shows: never the password, only whether one was found. */
+/**
+ * What the pick list shows: never the password, only whether one was found. Connections that look like
+ * production or staging start unticked, so pressing Enter does not add them by accident.
+ */
 function toItem(c: DiscoveredConnection): Item {
+  const environment = guessEnvironment(c);
   const target = isFileDialect(c.dialect) ? c.filePath : `${c.user}@${c.host}:${c.port}${c.database ? `/${c.database}` : ''}`;
   return {
     label: c.name,
     description: `${DIALECT_NAME[c.dialect]} · ${target}`,
-    detail: `${c.source} · ${c.origin}${!isFileDialect(c.dialect) ? (c.password ? ' · password found' : ' · no password') : ''}`,
-    picked: true,
+    detail: `${environment === 'none' ? '' : `${environment} · `}${c.source} · ${c.origin}${!isFileDialect(c.dialect) ? (c.password ? ' · password found' : ' · no password') : ''}`,
+    picked: environment === 'none',
     candidate: c,
   };
 }
@@ -30,7 +34,7 @@ async function createAll(store: ConnectionStore, candidates: readonly Discovered
   for (const c of candidates) {
     const name = uniqueName(c.name, taken);
     try {
-      await saveNewConnection(store, { ...c, name }, c.password);
+      await saveNewConnection(store, { ...c, name, environment: guessEnvironment(c) }, c.password);
       taken.add(name.toLowerCase());
       added.push(name);
     } catch (error) {
