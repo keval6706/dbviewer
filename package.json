@@ -1414,7 +1414,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3",
-    "sql-formatter": "^15.10.0",
+    "sql-formatter": "^15.10.1",
     "sql.js": "^1.17.0",
     "ssh2": "^1.17.0",
     "typescript": "^7.0.2",
