@@ -1389,7 +1389,7 @@
     "@mantine/form": "^9.9.1",
     "@mantine/hooks": "^9.9.1",
     "@mantine/notifications": "^9.9.1",
-    "@tabler/icons-react": "^3.57.0",
+    "@tabler/icons-react": "^3.59.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "^24.19.5",
     "@types/papaparse": "^5.5.2",
